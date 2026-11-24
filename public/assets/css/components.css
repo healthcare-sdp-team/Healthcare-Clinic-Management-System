@@ -1273,3 +1273,50 @@ a.ui-stat-card:focus-visible {
     .ui-calendar .fc .fc-col-header-cell .fc-col-header-cell-cushion { font-size: .625rem; }
     .ui-calendar__pill-time { display: none; }
 }
+
+
+/* Shared chart card, plot and wrapping status legend */
+.ui-chart {
+    width: min(100%, var(--chart-width));
+    min-width: 0;
+    margin: 0;
+    padding: clamp(.75rem, 3vw, 1.5rem);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-primary);
+}
+.ui-chart__heading { display: flex; justify-content: space-between; gap: 1rem; }
+.ui-chart__heading strong { font-size: 1.25rem; }
+.ui-chart__heading p { margin: .25rem 0 0; color: var(--text-secondary); }
+.ui-chart__total { text-align: end; overflow-wrap: anywhere; }
+.ui-chart__total span {
+    display: block;
+    color: var(--text-secondary);
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+.ui-chart__plot { position: relative; height: var(--chart-height); }
+.ui-chart__notice { position: absolute; inset: 35% 0 auto; text-align: center; }
+.ui-chart__empty { padding: 2rem 0; text-align: center; color: var(--text-secondary); }
+.ui-chart__legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem .875rem;
+    padding: 0;
+    margin: .5rem 0 0;
+    list-style: none;
+    font-size: .875rem;
+}
+.ui-chart__legend li { display: flex; align-items: center; gap: .35rem; }
+.ui-chart__legend span { flex: none; width: .625rem; height: .625rem; border-radius: 50%; }
+
+/* Line chart values remain accessible without hover or canvas rendering. */
+.ui-chart__data { margin-top: .65rem; color: var(--text-secondary); font-size: .8125rem; }
+.ui-chart__data summary { cursor: pointer; }
+.ui-chart__data-scroll { overflow-x: auto; }
+.ui-chart__data table { margin-top: .5rem; border-collapse: collapse; }
+.ui-chart__data :is(th, td) { padding: .35rem .5rem; border-bottom: 1px solid var(--border); text-align: start; }
