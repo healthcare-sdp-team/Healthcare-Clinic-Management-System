@@ -71,7 +71,7 @@
         <div class="showcase-row">
 
             <div class="theme-box"
-                 style="background: var(--success); color: white;">
+                 style="background: var(--success); color: var(--text-primary);">
                 Success
             </div>
 
@@ -86,7 +86,7 @@
             </div>
 
             <div class="theme-box"
-                 style="background: var(--info); color: white;">
+                 style="background: var(--info); color: black;">
                 Info
             </div>
 

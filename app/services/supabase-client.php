@@ -2,8 +2,16 @@
 
 declare(strict_types=1);
 
-final class SupabaseException extends RuntimeException
+class SupabaseException extends RuntimeException
 {
+}
+
+final class PasswordCompletionPreflightException extends SupabaseException
+{
+    public function __construct(public readonly string $category, int $status = 0)
+    {
+        parent::__construct('Password setup is unavailable.', $status);
+    }
 }
 
 final class SupabaseClient
@@ -13,7 +21,8 @@ final class SupabaseClient
         #[SensitiveParameter] private string $apiKey,
         private bool $legacyKey,
         private int $connectTimeout,
-        private int $timeout
+        private int $timeout,
+        #[SensitiveParameter] private string $passwordChangeSecret = ''
     ) {
     }
 
@@ -49,7 +58,61 @@ final class SupabaseClient
             throw new SupabaseException('Enable the PHP cURL extension.');
         }
 
-        return new self($url, $apiKey, $legacyKey, $connectTimeout, $timeout);
+        return new self($url, $apiKey, $legacyKey, $connectTimeout, $timeout, $config['CLINIC_PASSWORD_CHANGE_SECRET']);
+    }
+
+    public function assertPasswordCompletionConfigured(): void
+    {
+        // Null IDs cannot match accounts or sessions, so this probes routing and credentials without a write.
+        $key = $this->passwordCompletionKey();
+        try {
+            if ($this->passwordCompletionRequest(null, null, null, $key) === false) {
+                return;
+            }
+        } catch (SupabaseException $failure) {
+            throw new PasswordCompletionPreflightException(
+                $failure->getCode() === 0 ? 'rpc_transport_or_response' : 'rpc_http_error',
+                $failure->getCode()
+            );
+        }
+        throw new PasswordCompletionPreflightException('rpc_unexpected_result');
+    }
+
+    public function completeFirstLoginPasswordChange(
+        string $id,
+        string $role,
+        #[SensitiveParameter] string $verifiedAccessToken
+    ): bool {
+        $sessionId = self::jwtClaims($verifiedAccessToken)['session_id'] ?? null;
+        if (!is_string($sessionId) || !preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $sessionId)) {
+            throw new SupabaseException('Password setup could not confirm the replacement session.');
+        }
+        return $this->passwordCompletionRequest($id, $role, $sessionId, $this->passwordCompletionKey()) === true;
+    }
+
+    private function passwordCompletionRequest(
+        ?string $id,
+        ?string $role,
+        ?string $sessionId,
+        #[SensitiveParameter] string $key
+    ): mixed {
+        // The privileged transport is only available here and only calls this fixed RPC.
+        $server = new self($this->url, $key, false, $this->connectTimeout, $this->timeout);
+        return $server->request('POST', '/rest/v1/rpc/complete_first_login_password_change', [
+            'account_id' => $id, 'expected_role' => $role, 'replacement_session_id' => $sessionId,
+        ]);
+    }
+
+    private function passwordCompletionKey(): string
+    {
+        $key = $this->passwordChangeSecret;
+        if ($key === '') {
+            throw new PasswordCompletionPreflightException('runtime_secret_missing');
+        }
+        if (!preg_match('/\Asb_secret_[A-Za-z0-9_-]+\z/', $key)) {
+            throw new PasswordCompletionPreflightException('runtime_secret_malformed');
+        }
+        return $key;
     }
 
     /**
@@ -136,13 +199,17 @@ final class SupabaseClient
     // This checks token type only. Supabase verifies signatures and enforces permissions.
     private static function jwtRole(#[SensitiveParameter] string $token): ?string
     {
+        $role = self::jwtClaims($token)['role'] ?? null;
+        return is_string($role) ? $role : null;
+    }
+
+    private static function jwtClaims(#[SensitiveParameter] string $token): array
+    {
         if (!preg_match('/\A[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\z/', $token, $matches)) {
-            return null;
+            return [];
         }
         $payload = base64_decode(strtr($matches[1], '-_', '+/'), true);
         $claims = $payload === false ? null : json_decode($payload, true);
-        $role = $claims['role'] ?? null;
-
-        return is_string($role) ? $role : null;
+        return is_array($claims) ? $claims : [];
     }
 }

@@ -3,14 +3,14 @@
     const percent = (value, total) => Math.round(value / total * 100) + "%";
 
     /** Draw leader lines and percentages where there is room for readable labels. */
-    function percentageLabels(config, font, lineColor) {
+    function percentageLabels(config, font, lineColor, textColor) {
         return {
             id: "healthcarePercentages",
             afterDatasetsDraw(chart) {
                 const { ctx, width, height } = chart;
                 const occupied = [];
                 ctx.save();
-                ctx.font = "600 14px " + font;
+                ctx.font = font;
                 ctx.textBaseline = "middle";
                 chart.getDatasetMeta(0).data.forEach((arc, index) => {
                     if (!config.data[index]) return;
@@ -34,7 +34,7 @@
                     ctx.lineTo(x, y);
                     ctx.stroke();
                     ctx.textAlign = right ? "left" : "right";
-                    ctx.fillStyle = config.colors[index];
+                    ctx.fillStyle = textColor;
                     ctx.fillText(label, x, y);
                 });
                 ctx.restore();
@@ -151,7 +151,7 @@
         };
     }
 
-    function pieOptions(config, styles, token) {
+    function pieOptions(config, labelFont, token) {
         const padding = config.percentages ? 44 : 12;
         return {
             type: config.type,
@@ -171,7 +171,9 @@
                     },
                 },
             },
-            plugins: config.percentages ? [percentageLabels(config, styles.fontFamily, token("--text-secondary"))] : [],
+            plugins: config.percentages
+                ? [percentageLabels(config, labelFont, token("--text-secondary"), token("--text-primary"))]
+                : [],
         };
     }
 
@@ -182,20 +184,24 @@
         const notice = root.querySelector("[data-chart-notice]");
         const styles = getComputedStyle(root);
         const token = name => styles.getPropertyValue(name).trim();
+        const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const captionSize = parseFloat(token("--font-size-xs")) * rootFontSize;
+        const labelFont = `${token("--font-weight-semibold")} ${token("--font-size-sm")} ${styles.fontFamily}`;
         try {
             const config = JSON.parse(source.textContent);
             const builders = { line: lineOptions, bar: barOptions };
-            const chart = builders[config.type]?.(config, token) ?? pieOptions(config, styles, token);
+            const chart = builders[config.type]?.(config, token) ?? pieOptions(config, labelFont, token);
             Object.assign(chart.options, {
                 responsive: true, maintainAspectRatio: false, animation: false,
                 color: token("--text-primary"),
-                font: { family: styles.fontFamily, size: 12 },
+                font: { family: styles.fontFamily, size: captionSize },
             });
             Object.assign(chart.options.plugins.tooltip, {
                 enabled: config.tooltips, backgroundColor: token("--text-primary"),
                 padding: 10, cornerRadius: 6,
             });
-            new Chart(canvas, chart);
+            const instance = new Chart(canvas, chart);
+            document.fonts.ready.then(() => instance.update("none"));
         } catch {
             canvas.hidden = true;
             notice.hidden = false;

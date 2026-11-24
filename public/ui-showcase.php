@@ -77,6 +77,7 @@ $content = ob_get_clean();
     <link rel="stylesheet" href="assets/css/theme.css">
     <link rel="stylesheet" href="assets/css/components.css">
     <link rel="stylesheet" href="assets/css/layout.css">
+    <?php if ($current === 'typography'): ?><link rel="stylesheet" href="assets/css/auth.css"><?php endif; ?>
     <link rel="stylesheet" href="assets/css/showcase.css">
     <script defer src="assets/js/button.js"></script>
     <script defer src="assets/js/layout.js"></script>

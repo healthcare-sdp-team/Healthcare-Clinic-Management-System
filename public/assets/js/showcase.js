@@ -20,4 +20,16 @@
         const button = event.target.closest("[data-showcase-copy]");
         if (button) copySnippet(button);
     });
+
+    const specimens = library.querySelectorAll("[data-type-specimen]");
+    if (specimens.length) {
+        const measure = () => specimens.forEach(specimen => {
+            const target = specimen.querySelector(specimen.dataset.typeSpecimen);
+            const { fontSize, fontWeight, lineHeight } = getComputedStyle(target);
+            specimen.querySelector("[data-type-metrics]").textContent =
+                `${fontSize} size · ${fontWeight} weight · ${lineHeight} line height`;
+        });
+        measure();
+        window.addEventListener("resize", measure);
+    }
 })();

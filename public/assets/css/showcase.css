@@ -4,8 +4,8 @@
     display: block;
     margin-top: .2rem;
     color: var(--text-secondary);
-    font-size: .75rem;
-    font-weight: 400;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-regular);
 }
 
 .showcase-dashboard .dashboard-topbar > .dashboard-profile-trigger {
@@ -37,13 +37,8 @@
     margin-top: 0;
 }
 
-.showcase-dashboard :is(.showcase-section, .showcase-preview, .showcase-category) h2 {
-    font-size: 1.25rem;
-}
-
 .showcase-dashboard .showcase-section h3 {
     margin: 1.5rem 0 .75rem;
-    font-size: 1rem;
 }
 
 .showcase-dashboard .showcase-row {
@@ -63,9 +58,9 @@
 .showcase-dashboard .showcase-grid > * { min-width: 0; }
 .showcase-dashboard .showcase-demo { margin-bottom: 1.25rem; }
 .showcase-dashboard .showcase-divider { margin: 1.75rem 0; border: 0; border-top: 1px solid var(--border); }
-.showcase-dashboard .showcase-note { color: var(--text-secondary); font-size: .8125rem; }
+.showcase-dashboard .showcase-note { color: var(--text-secondary); font-size: var(--font-size-sm); }
 .showcase-dashboard .showcase-library-card h3 { margin: .75rem 0 .35rem; }
-.showcase-dashboard .showcase-library-card p { color: var(--text-secondary); line-height: 1.5; }
+.showcase-dashboard .showcase-library-card p { color: var(--text-secondary); line-height: var(--line-height-body); }
 .showcase-dashboard .showcase-library-card svg { color: var(--primary-dark); }
 .showcase-dashboard .dashboard-main a:not(.ui-btn) { color: var(--primary-dark); }
 .showcase-dashboard .dashboard-main a:not(.ui-btn):hover { color: var(--primary-hover); }
@@ -76,8 +71,8 @@
     padding: 1.5rem .9rem;
     border-radius: var(--radius-md);
     text-align: center;
-    font-size: .875rem;
-    font-weight: 500;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
 }
 
 .showcase-dashboard .theme-panel {
@@ -91,7 +86,7 @@
     width: 100%;
     border-collapse: collapse;
     overflow-wrap: anywhere;
-    font-size: .875rem;
+    font-size: var(--font-size-sm);
 }
 
 .showcase-dashboard .showcase-badge-table caption { padding-bottom: .625rem; text-align: left; color: var(--text-secondary); }
@@ -110,8 +105,8 @@
     border-radius: var(--radius-md);
     background: var(--background);
     color: var(--text-primary);
-    font-size: .875rem;
-    line-height: 1.6;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-prose);
     white-space: pre;
 }
 
@@ -119,7 +114,7 @@
     display: inline-block;
     margin: .35rem .5rem;
     color: var(--text-secondary);
-    font-size: .875rem;
+    font-size: var(--font-size-sm);
 }
 
 @media (max-width: 460px) {
@@ -134,8 +129,33 @@
 }
 
 /* Configuration descriptions share the same width constraints as code examples. */
-.showcase-dashboard .showcase-properties dt { font-weight: 700; }
+.showcase-dashboard .showcase-properties dt { font-weight: var(--font-weight-bold); }
 .showcase-dashboard .showcase-properties dd {
     margin: .2rem 0 .75rem;
     color: var(--text-secondary);
 }
+
+.showcase-type-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 1rem;
+}
+
+.showcase-type-specimen {
+    display: grid;
+    align-content: start;
+    gap: .75rem;
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.showcase-dashboard .showcase-type-specimen h3 {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-support);
+}
+
+.showcase-type-example > p,
+.showcase-type-specimen > p { margin: 0; }

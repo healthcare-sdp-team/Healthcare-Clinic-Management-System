@@ -1,4 +1,12 @@
 
+@font-face {
+    font-family: 'Inter';
+    src: url('../fonts/InterVariable.woff2') format('woff2');
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+}
+
 :root {
     /* Primary Blue Theme */
     --primary: #2563EB;
@@ -13,12 +21,46 @@
     /* Typography */
     --text-primary: #0F172A;
     --text-secondary: #64748B;
+    --text-success: #166534;
+    --text-error: #991B1B;
+
+    /* Typography scale and semantic roles */
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-size-xs: .75rem;
+    --font-size-sm: .875rem;
+    --font-size-base: 1rem;
+    --font-size-lg: 1.125rem;
+    --font-size-xl: 1.25rem;
+    --font-size-section: clamp(1.25rem, 1.1rem + .5vw, 1.625rem);
+    --font-size-page: clamp(1.5rem, 1.25rem + 1vw, 2.125rem);
+    --font-size-display: clamp(1.875rem, 1.325rem + 1.65vw, 3.5rem);
+    --font-size-stat: clamp(1.5rem, 1.375rem + .45vw, 1.875rem);
+    --font-size-body: var(--font-size-base);
+    --font-size-support: var(--font-size-sm);
+    --font-size-caption: var(--font-size-xs);
+    --font-size-card: var(--font-size-lg);
+    --font-weight-regular: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
+    --font-weight-extrabold: 800;
+    --line-height-display: 1.1;
+    --line-height-heading: 1.25;
+    --line-height-control: 1.4;
+    --line-height-body: 1.5;
+    --line-height-prose: 1.6;
+    --letter-spacing-display: -.035em;
+    --letter-spacing-heading: -.02em;
+    --letter-spacing-body: normal;
+    --numeric-variant: tabular-nums;
 
     /* Status Colors */
     --success: #16A34A;
+    --success-strong: #15803D;
     --warning: #F59E0B;
     --danger: #DC2626;
     --info: #0284C7;
+    --info-strong: #0369A1;
 
     /* Borders */
     --border: #E2E8F0;
@@ -43,7 +85,46 @@
 
 body {
     margin: 0;
-    font-family: Arial, sans-serif;
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-body);
+    letter-spacing: var(--letter-spacing-body);
     background-color: var(--background);
     color: var(--text-primary);
 }
+
+:where(button, input, select, textarea, optgroup) {
+    font: inherit;
+    letter-spacing: inherit;
+}
+
+:where(label) { font-weight: var(--font-weight-medium); }
+
+:where(h1, h2, h3, h4, h5, h6, .type-display, .type-page, .type-section, .type-card) {
+    line-height: var(--line-height-heading);
+    letter-spacing: var(--letter-spacing-heading);
+    overflow-wrap: anywhere;
+}
+
+:where(h1) { font-size: var(--font-size-page); font-weight: var(--font-weight-bold); }
+:where(h2) { font-size: var(--font-size-section); font-weight: var(--font-weight-semibold); }
+:where(h3) { font-size: var(--font-size-card); font-weight: var(--font-weight-semibold); }
+:where(h4, h5, h6) { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+
+.type-display {
+    font-size: var(--font-size-display);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-display);
+    letter-spacing: var(--letter-spacing-display);
+}
+
+.type-page { font-size: var(--font-size-page); font-weight: var(--font-weight-bold); }
+.type-section { font-size: var(--font-size-section); font-weight: var(--font-weight-semibold); }
+.type-card { font-size: var(--font-size-card); font-weight: var(--font-weight-semibold); }
+:where(p) { margin-block: 0 1em; }
+:where(strong, b) { font-weight: var(--font-weight-semibold); }
+:where(.type-support, .type-caption) { color: var(--text-secondary); }
+:where(.type-support) { font-size: var(--font-size-support); }
+:where(small, figcaption, .type-caption) { font-size: var(--font-size-caption); }
+:where(.type-numeric, time) { font-variant-numeric: var(--numeric-variant); }

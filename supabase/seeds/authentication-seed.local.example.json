@@ -1,0 +1,11 @@
+{
+    "environment": "development",
+    "supabase_url": "https://xkpikqcytpfjezzgaxgf.supabase.co",
+    "provisioning_secret": "",
+    "passwords": {
+        "admin": "",
+        "doctor": "",
+        "receptionist": "",
+        "patient": ""
+    }
+}

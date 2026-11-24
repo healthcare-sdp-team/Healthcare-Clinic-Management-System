@@ -8,6 +8,7 @@ $defaults = [
     'SUPABASE_ANON_KEY' => '',
     'SUPABASE_CONNECT_TIMEOUT_SECONDS' => '5',
     'SUPABASE_TIMEOUT_SECONDS' => '15',
+    'CLINIC_PASSWORD_CHANGE_SECRET' => '',
 ];
 
 $envFile = dirname(__DIR__, 2) . '/.env';

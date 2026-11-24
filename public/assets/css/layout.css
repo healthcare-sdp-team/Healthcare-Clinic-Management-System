@@ -61,9 +61,9 @@
     padding: 14px 18px;
     border-bottom: 1px solid var(--border);
     color: var(--primary-dark);
-    font-size: 1.0625rem;
-    font-weight: 700;
-    line-height: 1.2;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-heading);
 }
 
 .dashboard-logo,
@@ -140,11 +140,10 @@
     display: block;
     padding: 0 9px 8px;
     color: var(--text-secondary);
-    font-size: .6875rem;
-    font-weight: 600;
-    line-height: 1.35;
-    letter-spacing: .045em;
-    text-transform: uppercase;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-control);
+    letter-spacing: var(--letter-spacing-body);
 }
 
 .dashboard-nav-link {
@@ -155,9 +154,9 @@
     padding: 7px 9px;
     border-radius: var(--radius-sm);
     color: var(--text-primary);
-    font-size: .875rem;
-    font-weight: 400;
-    line-height: 1.35;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-control);
     text-decoration: none;
 }
 
@@ -176,7 +175,7 @@
 .dashboard-nav-link[aria-current="page"] {
     background: var(--primary-light);
     color: var(--primary-dark);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
 }
 
 .dashboard-nav-link[aria-current="page"]:hover {
@@ -199,16 +198,16 @@
     margin-top: auto;
     padding: 12px 18px;
     border-top: 1px solid var(--border);
-    font-size: .8125rem;
-    line-height: 1.35;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-control);
 }
 
 .dashboard-sidebar-user strong {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
 }
 
 .dashboard-sidebar-user span {
-    font-size: .75rem;
+    font-size: var(--font-size-xs);
 }
 
 .dashboard-sidebar-user span,
@@ -319,7 +318,7 @@
     flex-wrap: wrap;
     gap: 4px 10px;
     color: var(--text-secondary);
-    font-size: .75rem;
+    font-size: var(--font-size-xs);
 }
 
 .dashboard-breadcrumbs li + li::before {
@@ -353,7 +352,7 @@ summary.dashboard-profile-trigger {
 .dashboard-profile-text {
     display: grid;
     min-width: 0;
-    font-size: .875rem;
+    font-size: var(--font-size-sm);
 }
 
 .dashboard-profile-links {
@@ -398,13 +397,9 @@ summary.dashboard-profile-trigger {
     margin: 0;
 }
 
-.dashboard-page-heading h1 {
-    font-size: clamp(1.4rem, 3vw, 2rem);
-}
-
 .dashboard-page-heading p {
     margin-top: 6px;
-    line-height: 1.5;
+    line-height: var(--line-height-body);
 }
 
 .dashboard-actions {
@@ -503,3 +498,5 @@ summary.dashboard-profile-trigger {
         transition: none;
     }
 }
+
+.dashboard-nav-label, .dashboard-profile-text, .dashboard-breadcrumbs li { overflow-wrap: anywhere; }
