@@ -1,0 +1,2 @@
+-- Local development seed entry point. Applied after migrations by the Supabase CLI.
+-- Register future seed files in dependency order using [db.seed].sql_paths.

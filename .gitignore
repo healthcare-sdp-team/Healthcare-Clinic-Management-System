@@ -2,6 +2,12 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+supabase/.temp/
+supabase/.branches/
 
 # Dependencies
 /vendor/
@@ -9,6 +15,8 @@
 
 # Logs
 *.log
+*.tmp
+*.swp
 
 # OS files
 .DS_Store

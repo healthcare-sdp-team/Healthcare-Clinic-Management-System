@@ -1,0 +1,4 @@
+# Use public/ as the document root. Deny environment files if Apache serves this directory.
+<FilesMatch "(?i)^\.env(?:\.|$)">
+    Require all denied
+</FilesMatch>
