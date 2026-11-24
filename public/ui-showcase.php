@@ -7,6 +7,9 @@ require_once __DIR__ . '/../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../app/components/ui/badge.php';
 require_once __DIR__ . '/../app/components/ui/table.php';
 require_once __DIR__ . '/../app/components/ui/calendar.php';
+require_once __DIR__ . '/../app/components/ui/pie-chart.php';
+require_once __DIR__ . '/../app/components/ui/line-chart.php';
+require_once __DIR__ . '/../app/components/ui/bar-chart.php';
 
 /** Build a local component-library URL from a configured route key. */
 function showcaseUrl(string $component): string
@@ -81,6 +84,7 @@ $content = ob_get_clean();
     <script defer src="assets/js/showcase.js"></script>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <?php if ($current === 'calendar'): ?><?= renderCalendarAssets() ?><?php endif; ?>
+    <?php if (in_array($current, ['pie-chart', 'line-chart', 'bar-chart'], true)): ?><?= renderChartAssets() ?><?php endif; ?>
 </head>
 <body>
 <?= renderDashboardLayout([
