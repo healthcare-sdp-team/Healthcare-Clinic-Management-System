@@ -1,0 +1,6 @@
+[
+    {"username":"Admin","email":"admin@clinic-auth.example.com","role":"admin","status":"active","must_change_password":true},
+    {"username":"Doctor","email":"doctor@clinic-auth.example.com","role":"doctor","status":"active","must_change_password":true},
+    {"username":"Receptionist","email":"receptionist@clinic-auth.example.com","role":"receptionist","status":"active","must_change_password":true},
+    {"username":"Patient","email":"patient@clinic-auth.example.com","role":"patient","status":"active","must_change_password":false}
+]

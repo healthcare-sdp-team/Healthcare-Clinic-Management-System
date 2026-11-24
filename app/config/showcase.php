@@ -1,10 +1,12 @@
 <?php
 
-// Route identifiers map to fixed view files. Theme is a reference, so it is excluded from component counts.
+// Reference pages are excluded from component counts.
 return [
     'overview' => ['name' => 'Overview', 'icon' => 'layout-grid', 'view' => 'overview.php'],
     'theme' => ['name' => 'Theme', 'icon' => 'palette', 'view' => 'theme.php',
         'description' => 'Healthcare blue, semantic colours, typography, spacing and surface tokens.'],
+    'typography' => ['name' => 'Typography', 'icon' => 'type', 'view' => 'typography.php',
+        'description' => 'Inter, responsive headings and text styles used across the application.'],
     'buttons' => ['name' => 'Buttons', 'icon' => 'mouse-pointer-2', 'view' => 'buttons.php', 'group' => 'Shared UI',
         'properties' => ['variant' => 'default, primary, secondary, ghost, danger, success, outline (default: default)', 'size' => 'small, medium, large, xl (default: medium)', 'loading / disabled' => 'Boolean state flags (default: false)'],
         'description' => 'Actions with consistent variants, spacing and feedback states.', 'file' => 'app/components/ui/button.php',

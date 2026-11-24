@@ -337,7 +337,7 @@ function renderTable(array $options = []): string
                             <tr data-table-row="<?= $e($rowId) ?>" class="<?= $e($rowClass) ?>">
                                 <?php if ($selectable): ?><td><input type="checkbox" data-table-select data-table-enhance hidden value="<?= $e($rowId) ?>" aria-label="Select record <?= $e($rowId) ?>"></td><?php endif; ?>
                                 <?php foreach ($columns as $column): ?>
-                                    <td class="ui-table__align-<?= $column['alignment'] ?> <?= $e(tableClasses($column['className'] ?? '')) ?>"
+                                    <td class="ui-table__align-<?= $column['alignment'] ?> <?= $e(tableClasses($column['className'] ?? '')) ?><?= in_array($column['type'], ['number', 'currency'], true) ? ' type-numeric' : '' ?>"
                                         <?php if (!$server): ?>
                                             data-table-key="<?= $e($column['key']) ?>"
                                             data-sort-value="<?= $e(tableCellValue($column, $row, 'sort')) ?>"

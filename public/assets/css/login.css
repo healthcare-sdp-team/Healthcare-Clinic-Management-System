@@ -1,0 +1,643 @@
+/* ==========================================================================
+   Clinic Login — modern sign-in page (cardless form)
+   ========================================================================== */
+
+.clinic-login {
+    --clinic-ring: color-mix(in srgb, var(--primary) 30%, transparent);
+    --clinic-photo-fade: color-mix(in srgb, var(--primary-dark) 78%, transparent);
+    --clinic-dot: color-mix(in srgb, var(--primary) 18%, transparent);
+    --clinic-field-bg: color-mix(in srgb, var(--background) 65%, var(--surface));
+    --clinic-field-border: color-mix(in srgb, var(--text-secondary) 20%, transparent);
+
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100svh;
+    background: var(--surface);
+    color: var(--text-primary);
+}
+
+/* ---------- Left brand panel (unchanged) ------------------------------ */
+
+.clinic-login__brand {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.5rem, 3.2vh, 2.75rem);
+    padding: clamp(1.75rem, 4.2vw, 4.5rem);
+    min-width: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 90% at 100% 0%, var(--primary-light) 0%, transparent 55%),
+        radial-gradient(80% 60% at 0% 100%, color-mix(in srgb, var(--primary) 12%, var(--background)) 0%, transparent 60%),
+        var(--background);
+}
+
+.clinic-login__brand::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(var(--clinic-dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    -webkit-mask-image: radial-gradient(ellipse at 30% 20%, #000 30%, transparent 75%);
+            mask-image: radial-gradient(ellipse at 30% 20%, #000 30%, transparent 75%);
+    pointer-events: none;
+}
+
+.clinic-login__wordmark {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: .75rem;
+    align-self: flex-start;
+    color: var(--text-primary);
+    font-weight: var(--font-weight-bold);
+    text-decoration: none;
+    border-radius: var(--radius-md);
+}
+
+.clinic-login__wordmark:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+}
+
+.clinic-login__wordmark-text {
+    font-size: var(--font-size-base);
+    line-height: var(--line-height-heading);
+    letter-spacing: var(--letter-spacing-heading);
+}
+
+.clinic-login__wordmark-text small {
+    display: block;
+    margin-top: .2rem;
+    color: var(--primary-dark);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--letter-spacing-body);
+}
+
+.clinic-login__mark {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: 0 0 2.75rem;
+    place-items: center;
+    border-radius: var(--radius-md);
+    color: var(--surface);
+    background: linear-gradient(145deg, var(--primary), var(--primary-dark));
+    box-shadow: var(--shadow-sm);
+}
+
+.clinic-login__mark svg { width: 1.5rem; height: 1.5rem; }
+
+.clinic-login__story {
+    position: relative;
+    max-width: 32rem;
+}
+
+.clinic-login__headline { margin: 0; }
+.clinic-login__headline span { color: var(--primary-dark); }
+
+.clinic-login__story p:not(.clinic-login__headline) {
+    margin: .9rem 0 0;
+    color: var(--text-primary);
+    line-height: var(--line-height-body);
+    font-size: var(--font-size-base);
+}
+
+.clinic-login__points {
+    margin: 1.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: .55rem;
+}
+
+.clinic-login__points li {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.clinic-login__points svg {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: 0 0 1.05rem;
+    padding: .18rem;
+    box-sizing: content-box;
+    border-radius: 999px;
+    color: var(--primary-dark);
+    background: var(--primary-light);
+}
+
+.clinic-login__photo {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 16rem;
+    margin: 0;
+    border-radius: calc(var(--radius-lg) + 8px);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    isolation: isolate;
+}
+
+.clinic-login__photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 32%;
+}
+
+.clinic-login__photo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, transparent 45%, var(--clinic-photo-fade) 100%);
+}
+
+.clinic-login__photo figcaption {
+    position: absolute;
+    inset: auto 1.1rem 1.1rem 1.1rem;
+    z-index: 1;
+    color: #fff;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-control);
+    letter-spacing: var(--letter-spacing-body);
+    text-wrap: balance;
+}
+
+/* ---------- Right / main panel ---------------------------------------- */
+
+.clinic-login__main {
+    position: relative;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    align-items: center;
+    justify-items: center;
+    padding: clamp(1.5rem, 5vw, 5rem) clamp(1.5rem, 4vw, 4rem);
+    min-width: 0;
+    background: var(--surface);
+}
+
+/* ---------- Cardless content wrapper ---------------------------------- */
+
+.clinic-login__card {
+    width: min(100%, 24.5rem);
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+/* ---------- Intro ------------------------------------------------------ */
+
+.clinic-login__intro { margin-bottom: 2.25rem; }
+
+.clinic-login__intro p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: var(--line-height-body);
+    max-width: 28ch;
+}
+
+.clinic-login__intro .clinic-login__eyebrow {
+    margin-bottom: .65rem;
+    color: var(--primary-dark);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.clinic-login__intro h1 {
+    margin: 0 0 .55rem;
+    font-size: clamp(1.65rem, 2.6vw, 2rem);
+    line-height: 1.15;
+    letter-spacing: -.035em;
+    font-weight: var(--font-weight-bold);
+}
+
+/* soft variant of the mark — used inside the intro header */
+.clinic-login__mark--soft {
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: 0 0 2.25rem;
+    margin-bottom: 1rem;
+    border-radius: var(--radius-md);
+    color: var(--primary-dark);
+    background: var(--primary-light);
+    box-shadow: none;
+}
+
+.clinic-login__mark--soft svg { width: 1.15rem; height: 1.15rem; }
+
+/* ---------- Form ------------------------------------------------------- */
+
+.clinic-login__form { gap: 1.35rem; }
+.clinic-login__field { display: grid; gap: .5rem; }
+
+.clinic-login__field label {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    color: var(--text-primary);
+    letter-spacing: var(--letter-spacing-body);
+}
+
+.clinic-login__label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.clinic-login__link {
+    color: var(--primary-dark);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    border-radius: 4px;
+}
+
+.clinic-login__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.clinic-login__link:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+/* ---------- Inputs ----------------------------------------------------- */
+
+.clinic-login__input { position: relative; }
+
+.clinic-login__input > svg {
+    position: absolute;
+    inset: 0 auto 0 1.05rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-block: auto;
+    color: var(--text-secondary);
+    pointer-events: none;
+    transition: color .15s ease;
+}
+
+.clinic-login__form .clinic-login__input input {
+    width: 100%;
+    min-height: 3.25rem;
+    padding: .85rem 1rem .85rem 2.85rem;
+    font-size: var(--font-size-base);
+    color: var(--text-primary);
+    background: var(--clinic-field-bg);
+    border: 1px solid var(--clinic-field-border);
+    border-radius: var(--radius-md);
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.clinic-login__form .clinic-login__input input::placeholder {
+    color: var(--text-secondary);
+    opacity: .85;
+}
+
+.clinic-login__form .clinic-login__input input:hover {
+    border-color: color-mix(in srgb, var(--primary-dark) 30%, transparent);
+    background: var(--surface);
+}
+
+.clinic-login__form .clinic-login__input input:focus {
+    outline: none;
+    background: var(--surface);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px var(--clinic-ring);
+}
+
+.clinic-login__input:focus-within > svg { color: var(--primary-dark); }
+
+.clinic-login__form .clinic-login__input--password input { padding-right: 3rem; }
+
+/* ---------- Password toggle ------------------------------------------- */
+
+.clinic-login .clinic-login__toggle {
+    position: absolute;
+    inset: 0 .35rem 0 auto;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-block: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color .15s ease, background-color .15s ease;
+}
+
+.clinic-login .clinic-login__toggle:hover {
+    color: var(--primary-dark);
+    background: var(--primary-light);
+}
+
+.clinic-login .clinic-login__toggle:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.clinic-login [data-password-toggle][hidden] { display: none; }
+
+.clinic-login__toggle-icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    grid-area: 1 / 1;
+}
+
+.clinic-login__toggle-icon--hide { display: none; }
+.clinic-login__toggle[aria-pressed="true"] .clinic-login__toggle-icon--show { display: none; }
+.clinic-login__toggle[aria-pressed="true"] .clinic-login__toggle-icon--hide { display: block; }
+
+/* ---------- Submit button --------------------------------------------- */
+
+.clinic-login .clinic-login__submit {
+    min-height: 3.25rem;
+    margin-top: .75rem;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--letter-spacing-body);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.clinic-login .clinic-login__submit:hover { background: var(--primary-hover); }
+
+.clinic-login .clinic-login__submit:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--clinic-ring), 0 8px 20px -10px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+/* ---------- Error ------------------------------------------------------ */
+
+.clinic-login__error {
+    margin: 0 0 .25rem;
+    padding: .85rem 1rem;
+    border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, #ef4444 7%, var(--surface));
+    color: var(--text-error);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+}
+
+/* ---------- Trust line + footer --------------------------------------- */
+
+.clinic-login__security {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    margin: 1.75rem 0 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-control);
+}
+
+.clinic-login__security svg {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 1rem;
+    color: var(--primary-dark);
+}
+
+.clinic-login__footer {
+    padding-top: 2rem;
+    color: var(--text-secondary);
+    text-align: center;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-control);
+    opacity: .8;
+}
+
+/* ==========================================================================
+   Password setup (first-login flow) — extends the cardless login system
+   ========================================================================== */
+
+.password-setup { gap: 1.15rem; }
+.password-setup .clinic-login__field { gap: .45rem; }
+
+/* ---------- Guidance / strength / requirements ------------------------ */
+
+.password-setup__guidance {
+    margin-top: .35rem;
+    display: grid;
+    gap: .7rem;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+}
+
+.password-setup__guidance > p {
+    margin: 0;
+}
+
+/* Strength meter */
+.password-setup__strength:not([hidden]) {
+    display: grid;
+    gap: .35rem;
+}
+
+.password-setup__strength[hidden] { display: none; }
+
+.password-setup__strength label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .2rem .5rem;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+    color: var(--text-secondary);
+}
+
+#password-strength-label {
+    color: var(--text-primary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.password-setup__strength meter {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    height: .45rem;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
+    overflow: hidden;
+}
+
+.password-setup__strength meter::-webkit-meter-bar {
+    background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
+    border: 0;
+    border-radius: 999px;
+}
+
+.password-setup__strength meter::-webkit-meter-optimum-value {
+    background: linear-gradient(90deg, #ef4444, #f59e0b, var(--primary), #10b981);
+    border-radius: 999px;
+    transition: width .2s ease;
+}
+
+.password-setup__strength meter::-moz-meter-bar {
+    background: linear-gradient(90deg, #ef4444, #f59e0b, var(--primary), #10b981);
+    border-radius: 999px;
+    transition: width .2s ease;
+}
+
+/* Requirements list */
+.password-setup__guidance ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .35rem;
+}
+
+.password-setup__guidance li {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    transition: color .15s ease;
+}
+
+.password-setup__guidance li span[aria-hidden="true"] {
+    display: inline-grid;
+    place-items: center;
+    width: 1.1rem;
+    height: 1.1rem;
+    flex: 0 0 1.1rem;
+    border-radius: 999px;
+    border: 1.5px solid color-mix(in srgb, var(--text-secondary) 45%, transparent);
+    font-size: 0;
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+
+.password-setup__guidance li span[aria-hidden="true"]::before {
+    content: "";
+    width: .55rem;
+    height: .55rem;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: .55;
+    transition: opacity .15s ease, transform .15s ease;
+}
+
+/* met state */
+.password-setup__guidance li.is-met {
+    color: var(--text-success, #15803d);
+}
+
+.password-setup__guidance li.is-met span[aria-hidden="true"] {
+    color: var(--surface);
+    background: var(--text-success, #15803d);
+    border-color: var(--text-success, #15803d);
+}
+
+.password-setup__guidance li.is-met span[aria-hidden="true"]::before {
+    width: .55rem;
+    height: .32rem;
+    border-radius: 0;
+    background: transparent;
+    border-left: 2px solid var(--surface);
+    border-bottom: 2px solid var(--surface);
+    transform: rotate(-45deg) translateY(-1px);
+    opacity: 1;
+}
+
+/* Inline validation message */
+.password-setup .auth-error {
+    margin: .35rem 0 0;
+    padding: .6rem .8rem;
+    border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, #ef4444 7%, var(--surface));
+    color: var(--text-error);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+}
+
+.password-setup .auth-error:not([hidden]) { display: block; }
+.password-setup .auth-error[hidden] { display: none; }
+
+/* ---------- Submit + logout ------------------------------------------- */
+
+.password-setup .clinic-login__submit { margin-top: .35rem; }
+
+.password-setup__logout {
+    margin-top: 1.35rem;
+    padding-top: 1.15rem;
+    border-top: 1px dashed color-mix(in srgb, var(--text-secondary) 22%, transparent);
+    text-align: center;
+}
+
+.password-setup__logout .ui-btn {
+    width: auto;
+    min-height: auto;
+    padding: .35rem .6rem;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+}
+
+.password-setup__logout .ui-btn:hover {
+    background: var(--primary-light);
+    color: var(--primary-dark);
+}
+
+.password-setup__logout .ui-btn:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* ---------- Responsive ------------------------------------------------ */
+
+@media (max-width: 960px) {
+    .clinic-login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .clinic-login__brand {
+        display: block;
+        padding: 1.1rem max(1.25rem, calc((100% - 24.5rem) / 2));
+        background: var(--background);
+    }
+    .clinic-login__brand::before { display: none; }
+    .clinic-login__story,
+    .clinic-login__photo { display: none; }
+    .clinic-login__main {
+        padding: 1.5rem 1.25rem 2rem;
+        align-items: flex-start;
+    }
+    .clinic-login__card { padding-top: .75rem; }
+
+    .password-setup { gap: 1rem; }
+    .password-setup__guidance { font-size: var(--font-size-xs); }
+    .password-setup__guidance li { font-size: var(--font-size-xs); }
+    .password-setup__logout { margin-top: 1rem; padding-top: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clinic-login .clinic-login__input input,
+    .clinic-login .clinic-login__input > svg,
+    .clinic-login .clinic-login__toggle,
+    .clinic-login .ui-btn,
+    .password-setup__strength meter::-webkit-meter-optimum-value,
+    .password-setup__strength meter::-moz-meter-bar,
+    .password-setup__guidance li,
+    .password-setup__guidance li span[aria-hidden="true"],
+    .password-setup__guidance li span[aria-hidden="true"]::before {
+        transition: none;
+    }
+}

@@ -12,6 +12,7 @@ supabase/.branches/
 # Dependencies
 /vendor/
 /node_modules/
+/var/login-limit/
 
 # Logs
 *.log
