@@ -712,3 +712,564 @@ a.ui-stat-card:focus-visible {
         transform: none;
     }
 }
+/*===== SHARED BADGE COMPONENT ===== */
+/* Base styles and the default neutral, soft, medium pill. */
+.ui-badge {
+    --badge-ink: #334155;
+    --badge-fill: #475569;
+    --badge-tint: #f1f5f9;
+    --badge-icon-size: 1em;
+
+    display: inline-flex;
+    align-items: center;
+    gap: .35em;
+    min-width: 0;
+    max-width: 100%;
+    padding: .2em .65em;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-color: var(--badge-tint);
+    color: var(--badge-ink);
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    vertical-align: middle;
+    white-space: normal;
+}
+
+/* Semantic palettes define text, solid background, and soft tint independently. */
+.ui-badge--color-success {
+    --badge-ink: #166534;
+    --badge-fill: #15803d;
+    --badge-tint: #dcfce7;
+}
+
+.ui-badge--color-primary {
+    --badge-ink: var(--primary-dark);
+    --badge-fill: var(--primary);
+    --badge-tint: var(--primary-light);
+}
+
+.ui-badge--color-info {
+    --badge-ink: #075985;
+    --badge-fill: #0369a1;
+    --badge-tint: #e0f2fe;
+}
+
+.ui-badge--color-warning {
+    --badge-ink: #78350f;
+    --badge-fill: #92400e;
+    --badge-tint: #fef3c7;
+}
+
+.ui-badge--color-danger {
+    --badge-ink: #991b1b;
+    --badge-fill: var(--danger);
+    --badge-tint: #fee2e2;
+}
+
+.ui-badge--color-purple {
+    --badge-ink: #6b21a8;
+    --badge-fill: #7e22ce;
+    --badge-tint: #f3e8ff;
+}
+
+/* Visual variants share the palette selected by the color modifier. */
+.ui-badge--solid {
+    background-color: var(--badge-fill);
+    color: var(--surface);
+}
+
+.ui-badge--outline {
+    border-color: currentColor;
+    background-color: transparent;
+}
+
+/* Size modifiers scale spacing and decorative elements with the font. */
+.ui-badge--size-small {
+    padding: .12em .5em;
+    font-size: .75rem;
+}
+
+.ui-badge--size-large {
+    padding: .28em .75em;
+    font-size: .9375rem;
+}
+
+/* Corner radius modifiers. */
+.ui-badge--rounded-small {
+    border-radius: var(--radius-sm);
+}
+
+.ui-badge--rounded-medium {
+    border-radius: var(--radius-md);
+}
+
+/* Let long labels wrap inside narrow cards and table cells. */
+.ui-badge__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.ui-badge__icon,
+.ui-badge__dot {
+    flex: none;
+}
+
+.ui-badge__icon {
+    width: var(--badge-icon-size);
+    height: var(--badge-icon-size);
+}
+
+.ui-badge__dot {
+    width: .5em;
+    height: .5em;
+    border-radius: 50%;
+    background-color: currentColor;
+}
+
+/*===== SHARED TABLE COMPONENT ===== */
+.ui-table {
+    --table-cell-block: .55rem;
+    --table-cell-inline: .875rem;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: .8125rem;
+    line-height: 1.4;
+}
+
+.ui-table [hidden] { display: none !important; }
+.ui-table--rounded { border-radius: var(--radius-md); }
+.ui-table--minimal:not(.ui-table--bordered) { border-color: transparent; }
+.ui-table--size-small { --table-cell-block: .35rem; --table-cell-inline: .65rem; }
+.ui-table--size-large { --table-cell-block: .8rem; --table-cell-inline: 1rem; }
+
+/* Keep wide tables scrollable without widening the dashboard grid. */
+.ui-table__scroll { max-width: 100%; }
+.ui-table--responsive > .ui-table__scroll { overflow-x: auto; }
+.ui-table--stickyheader > .ui-table__scroll { max-height: 30rem; overflow: auto; }
+
+.ui-table__scroll > table {
+    width: 100%;
+    border-spacing: 0;
+    font: inherit;
+}
+
+.ui-table__scroll > table > :is(thead, tbody) > tr > :is(th, td) {
+    padding: var(--table-cell-block) var(--table-cell-inline);
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+
+.ui-table--responsive > .ui-table__scroll > table > :is(thead, tbody) > tr > :is(th, td) {
+    min-width: 5.5rem;
+}
+
+.ui-table--responsive > .ui-table__scroll > table > :is(thead, tbody) > tr > :is(th, td):has(input[type="checkbox"]) {
+    min-width: 2.75rem;
+    width: 2.75rem;
+}
+
+.ui-table__scroll > table > thead > tr > th {
+    background: var(--background);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.ui-table--stickyheader > .ui-table__scroll > table > thead > tr > th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.ui-table--minimal > .ui-table__scroll > table > tbody > tr > td { border-bottom-color: transparent; }
+.ui-table--striped > .ui-table__scroll > table > tbody > tr:nth-of-type(even) > td { background: var(--background); }
+.ui-table--hover > .ui-table__scroll > table > tbody > tr[data-table-row]:hover > td {
+    background: color-mix(in srgb, var(--primary-light) 35%, var(--surface));
+}
+
+.ui-table__align-left { text-align: left; }
+.ui-table__align-center { text-align: center; }
+.ui-table__align-right { text-align: right; }
+
+/* Toolbar and footer keep summary text apart from controls and wrap on narrow screens. */
+.ui-table__header,
+.ui-table__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem .875rem;
+    min-width: 0;
+    padding: .625rem var(--table-cell-inline);
+}
+
+.ui-table__header { border-bottom: 1px solid var(--border); }
+.ui-table__summary {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .15rem .45rem;
+    min-width: 0;
+}
+
+.ui-table .ui-table__header .ui-table__summary h3 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: .875rem;
+    font-weight: 700;
+}
+
+.ui-table__summary p { margin: 0; }
+.ui-table__summary .ui-table__description { flex-basis: 100%; }
+.ui-table__summary p,
+.ui-table__footer,
+.ui-table__state p { color: var(--text-secondary); }
+
+.ui-table__toolbar,
+.ui-table__controls,
+.ui-table__avatar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .375rem;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.ui-table__toolbar { justify-content: flex-end; }
+.ui-table__toolbar:empty { display: none; }
+.ui-table__controls label { display: flex; align-items: center; gap: .35rem; max-width: 100%; }
+.ui-table__controls :is(input, select, button),
+.ui-table__pagination a {
+    min-height: 1.875rem;
+    max-width: 100%;
+    padding: .25rem .5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    background: var(--surface);
+    font: inherit;
+}
+
+.ui-table__search { position: relative; }
+.ui-table__search > svg {
+    position: absolute;
+    inset-inline-start: .5rem;
+    width: .875rem;
+    height: .875rem;
+    color: var(--text-secondary);
+    pointer-events: none;
+}
+
+.ui-table__search input {
+    width: 10rem;
+    min-width: 0;
+    padding-inline-start: 1.75rem;
+}
+
+.ui-table [data-table-sort] {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+}
+
+.ui-table [data-table-sort]:hover,
+.ui-table th[aria-sort] { color: var(--primary-dark); }
+.ui-table button:not(:disabled), .ui-table input[type="checkbox"] { cursor: pointer; }
+.ui-table input[type="checkbox"] { margin: 0; accent-color: var(--primary); }
+
+.ui-table__footer {
+    min-height: 3rem;
+    border-top: 1px solid var(--border);
+    font-size: .75rem;
+}
+
+.ui-table__footer > :first-child { margin-inline-end: auto; }
+.ui-table__pagination :is(button, a) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.875rem;
+    text-decoration: none;
+}
+
+.ui-table__pagination :is(button:not(:disabled), a):hover { background: var(--background); }
+.ui-table__pagination :is(button, a):is([aria-current="page"], [aria-current="page"]:hover) {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--surface);
+    font-weight: 600;
+}
+
+.ui-table__pagination button:disabled { opacity: .6; }
+.ui-table a:not(.ui-btn, .ui-table__pagination a) { color: var(--primary-dark); }
+.ui-table :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-table__scroll:focus-visible { outline-offset: -2px; }
+
+/* Cell accessories use the shared Badge and Button palettes and a compact footprint. */
+.ui-table td .ui-badge--soft { border-color: color-mix(in srgb, var(--badge-ink) 10%, transparent); }
+.ui-table__action { display: inline-flex; margin: .125rem; }
+.ui-table__action a { text-decoration: none; }
+.ui-table__action svg, .ui-table__avatar svg { width: .9375rem; height: .9375rem; flex: none; }
+
+.ui-table__action--icon > .ui-btn {
+    justify-content: center;
+    min-width: 1.875rem;
+    min-height: 1.875rem;
+    padding: .25rem;
+}
+
+.ui-table td .ui-table__action--icon > .ui-btn--secondary {
+    --btn-bg: transparent;
+    --btn-color: var(--text-primary);
+    --btn-border: transparent;
+}
+
+.ui-table__action--icon > .ui-btn:not(:disabled):hover { border-color: var(--border); }
+
+.ui-table__image {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+}
+
+.ui-table__avatar { flex-wrap: nowrap; gap: .5rem; }
+.ui-table__avatar .ui-table__image { border-radius: 50%; }
+
+/* Empty and loading states share the table grid. */
+.ui-table__state { text-align: center; }
+.ui-table__state > strong { display: block; }
+.ui-table__state p { margin: .4rem 0; }
+.ui-table__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .ui-table__toolbar { justify-content: flex-start; }
+}
+
+/*===== SHARED CALENDAR COMPONENT ===== */
+.ui-calendar {
+    --fc-page-bg-color: var(--surface);
+    --fc-neutral-bg-color: var(--background);
+    --fc-neutral-text-color: var(--text-secondary);
+    --fc-border-color: var(--border);
+    --fc-today-bg-color: transparent;
+    --fc-highlight-color: var(--primary-light);
+    --fc-non-business-color: color-mix(in srgb, var(--border) 35%, transparent);
+    --fc-list-event-hover-bg-color: var(--background);
+    --fc-button-text-color: var(--text-primary);
+    --fc-button-bg-color: var(--surface);
+    --fc-button-border-color: var(--border);
+    --fc-button-hover-bg-color: var(--background);
+    --fc-button-hover-border-color: var(--border);
+    --fc-button-active-bg-color: var(--primary);
+    --fc-button-active-border-color: var(--primary);
+    container-type: inline-size;
+    min-width: 0;
+    color: var(--text-primary);
+    font-size: .8125rem;
+}
+
+.ui-calendar__body { min-width: 0; }
+.ui-calendar__label { margin: 0 0 .75rem; font-size: .9375rem; font-weight: 700; }
+.ui-calendar__message { margin: 0; color: var(--text-secondary); }
+
+/* A symmetric toolbar keeps the date centered between the two control groups. */
+.ui-calendar .fc .fc-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: .55rem .75rem;
+    margin-bottom: .875rem;
+}
+
+.ui-calendar .fc .fc-toolbar-chunk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+    min-width: 0;
+}
+
+.ui-calendar .fc .fc-toolbar-chunk:nth-child(2) { justify-content: center; text-align: center; }
+.ui-calendar .fc .fc-toolbar-chunk:last-child { justify-content: flex-end; }
+.ui-calendar .fc .fc-toolbar-chunk > * + :not(.fc-button-group) { margin-inline-start: 0; }
+.ui-calendar .fc .fc-toolbar-title { margin: 0; font-size: 1.125rem; font-weight: 600; }
+
+.ui-calendar .fc .fc-button {
+    min-height: 2rem;
+    padding: .25rem .55rem;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.ui-calendar .fc .fc-button-group {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+}
+
+.ui-calendar .fc .fc-button-group > .fc-button {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+.ui-calendar .fc .fc-button-group > .fc-button + .fc-button {
+    border-inline-start: 1px solid var(--border);
+}
+
+.ui-calendar .fc .fc-button-group > .fc-button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.ui-calendar .fc .fc-button-group > .fc-button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.ui-calendar .fc .fc-button .fc-icon { font-size: .9375rem; }
+.ui-calendar .fc .fc-button-primary:not(:disabled).fc-button-active,
+.ui-calendar .fc .fc-button-primary:not(:disabled):active { color: var(--surface); }
+.ui-calendar .fc :is(button, a):focus-visible {
+    z-index: 2;
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+/* Keep the grid frame rounded without clipping FullCalendar's event popovers. */
+.ui-calendar .fc .fc-view-harness {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+}
+.ui-calendar .fc :is(.fc-scrollgrid, .fc-list) { border: 0; }
+.ui-calendar .fc .fc-scrollgrid-section > td:last-child { border-inline-end: 0; }
+.ui-calendar .fc .fc-scrollgrid-section:last-child > td { border-bottom: 0; }
+.ui-calendar .fc .fc-col-header-cell {
+    background: var(--background);
+    color: var(--text-secondary);
+}
+.ui-calendar .fc .fc-col-header-cell:first-child { border-start-start-radius: var(--radius-md); }
+.ui-calendar .fc .fc-col-header-cell:last-child { border-start-end-radius: var(--radius-md); }
+.ui-calendar .fc .fc-col-header-cell .fc-col-header-cell-cushion {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: .625rem .125rem;
+    color: inherit;
+    font-size: .6875rem;
+    font-weight: 600;
+    text-decoration: none;
+    text-transform: uppercase;
+}
+
+.ui-calendar .fc .fc-daygrid-day-frame { min-height: 4.5rem; }
+.ui-calendar .fc :is(.fc-day-other, .fc-day-disabled) { background: var(--background); }
+.ui-calendar .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; color: var(--text-secondary); }
+.ui-calendar .fc .fc-daygrid-day-top a.fc-daygrid-day-number {
+    display: grid;
+    place-items: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    margin: .25rem .35rem .125rem;
+    padding: 0 .2rem;
+    color: inherit;
+    text-decoration: none;
+}
+.ui-calendar .fc .fc-day-today .fc-daygrid-day-top a.fc-daygrid-day-number {
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--surface);
+}
+.ui-calendar .fc .fc-timeGridWeek-view .fc-day-today,
+.ui-calendar .fc .fc-timeGridDay-view .fc-day-today { background: var(--background); }
+
+/* Month events use filled pills. Time-grid events retain their resize handles and tinted surfaces. */
+.ui-calendar .fc-event {
+    --fc-event-bg-color: var(--badge-tint, var(--background));
+    --fc-event-border-color: var(--badge-fill, var(--text-secondary));
+    --fc-event-text-color: var(--badge-ink, var(--text-primary));
+}
+.ui-calendar .fc .fc-daygrid-event {
+    --fc-event-bg-color: var(--badge-fill, var(--text-secondary));
+    --fc-event-text-color: var(--surface);
+    margin-inline: .25rem;
+    border-radius: 999px;
+    font-size: .6875rem;
+}
+.ui-calendar .fc .fc-daygrid-event.ui-calendar__event--custom {
+    --fc-event-text-color: var(--text-primary);
+}
+.ui-calendar .fc .fc-daygrid-event .fc-event-main { min-width: 0; }
+.ui-calendar__pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem;
+    min-width: 0;
+    padding: .15rem .4rem;
+}
+.ui-calendar__pill-title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ui-calendar__pill-time { flex: none; font-size: .625rem; white-space: nowrap; }
+.ui-calendar .fc .fc-timegrid-event { border-radius: var(--radius-sm); font-size: .75rem; }
+.ui-calendar .fc-list-event { --fc-event-border-color: var(--badge-fill, var(--text-secondary)); }
+.ui-calendar .fc .fc-list-event-title a { overflow-wrap: anywhere; }
+.ui-calendar .fc .fc-list-event-time { white-space: normal; }
+.ui-calendar .fc .fc-list-empty { min-height: 6rem; }
+
+/* Status keys come from the same palette used by Badge and event pills. */
+.ui-calendar__legend {
+    display: none;
+    flex-wrap: wrap;
+    gap: .45rem 1.25rem;
+    margin: .5rem 0 0;
+    padding: .65rem .85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--background);
+    color: var(--text-secondary);
+    font-size: .75rem;
+    list-style: none;
+}
+.ui-calendar[data-calendar-ready] .ui-calendar__legend { display: flex; }
+.ui-calendar__legend li { display: flex; align-items: center; gap: .4rem; }
+.ui-calendar__legend-dot {
+    flex: none;
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: var(--badge-fill, var(--text-secondary));
+}
+
+@container (max-width: 680px) {
+    .ui-calendar .fc .fc-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .ui-calendar .fc .fc-toolbar-chunk:nth-child(2) { order: -1; grid-column: 1 / -1; }
+}
+@container (max-width: 440px) {
+    .ui-calendar .fc .fc-toolbar { grid-template-columns: minmax(0, 1fr); }
+    .ui-calendar .fc .fc-toolbar-chunk:last-child { justify-content: flex-start; }
+    .ui-calendar .fc .fc-button { min-height: 2.25rem; }
+    .ui-calendar .fc .fc-daygrid-day-frame { min-height: 3.25rem; }
+    .ui-calendar .fc .fc-col-header-cell .fc-col-header-cell-cushion { font-size: .625rem; }
+    .ui-calendar__pill-time { display: none; }
+}

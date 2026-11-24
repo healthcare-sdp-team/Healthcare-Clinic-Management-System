@@ -1,0 +1,505 @@
+/* Dashboard shell */
+.dashboard {
+    --dashboard-rail-width: 64px;
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    min-height: 100vh;
+    overflow-wrap: anywhere;
+}
+
+.dashboard.is-collapsed {
+    grid-template-columns: var(--dashboard-rail-width) minmax(0, 1fr);
+}
+
+.dashboard :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.dashboard-skip {
+    position: fixed;
+    z-index: 6;
+    inset: 8px auto auto 8px;
+    padding: 12px;
+    background: var(--surface);
+    transform: translateY(-150%);
+}
+
+.dashboard-skip:focus {
+    transform: none;
+}
+
+/* Sidebar frame and branding */
+.dashboard-sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    background: var(--surface);
+    border-inline-end: 1px solid var(--border);
+}
+
+.dashboard-topbar,
+.dashboard-profile-trigger,
+.dashboard-page-heading,
+.dashboard-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.dashboard-brand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    min-height: 84px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    color: var(--primary-dark);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.dashboard-logo,
+.dashboard-avatar {
+    display: grid;
+    place-items: center;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--primary-light);
+    color: var(--primary-dark);
+}
+
+.dashboard-logo {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+}
+
+.dashboard-logo img,
+.dashboard-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.dashboard-logo img {
+    object-fit: contain;
+}
+
+.dashboard-logo svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.8;
+}
+
+/* Navigation groups, links and configured bottom actions */
+.dashboard-nav-list,
+.dashboard-profile-links,
+.dashboard-breadcrumbs ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dashboard-navigation {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 10px 10px 12px;
+}
+
+.dashboard-nav-list {
+    display: grid;
+    gap: 2px;
+}
+
+.dashboard-nav-group:not(:first-child) {
+    margin-top: 24px;
+}
+
+.dashboard-nav-list .dashboard-nav-list {
+    padding-inline-start: 12px;
+}
+
+/* A heading-only group shares the same left edge as top-level links. */
+.dashboard-nav-group > .dashboard-nav-list {
+    padding-inline-start: 0;
+}
+
+.dashboard-nav-heading {
+    display: block;
+    padding: 0 9px 8px;
+    color: var(--text-secondary);
+    font-size: .6875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: .045em;
+    text-transform: uppercase;
+}
+
+.dashboard-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 36px;
+    padding: 7px 9px;
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: .875rem;
+    font-weight: 400;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.dashboard-nav-link > :is(i, svg) {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.75;
+}
+
+.dashboard-nav-link:hover {
+    background: var(--background);
+    color: var(--primary-dark);
+}
+
+.dashboard-nav-link[aria-current="page"] {
+    background: var(--primary-light);
+    color: var(--primary-dark);
+    font-weight: 600;
+}
+
+.dashboard-nav-link[aria-current="page"]:hover {
+    color: var(--primary-hover);
+}
+
+.dashboard-sidebar-utility {
+    margin-top: auto;
+    padding-top: 12px;
+}
+
+.dashboard-navigation > .dashboard-nav-list + .dashboard-sidebar-utility .dashboard-nav-list {
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+
+.dashboard-sidebar-user {
+    display: grid;
+    gap: 3px;
+    margin-top: auto;
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    font-size: .8125rem;
+    line-height: 1.35;
+}
+
+.dashboard-sidebar-user strong {
+    font-weight: 600;
+}
+
+.dashboard-sidebar-user span {
+    font-size: .75rem;
+}
+
+.dashboard-sidebar-user span,
+.dashboard-profile-text small,
+.dashboard-page-heading p,
+.dashboard-footer {
+    color: var(--text-secondary);
+}
+
+/* Keep the shared topbar profile links independent of the sidebar density. */
+.dashboard-profile-links a {
+    min-height: 42px;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    text-decoration: none;
+}
+
+.dashboard-profile-links a:hover {
+    background: var(--background);
+    color: var(--primary-hover);
+}
+
+/* The collapsed rail centers icons and keeps link names available to screen readers. */
+.dashboard.is-collapsed .dashboard-brand {
+    justify-content: center;
+    padding-inline: 0;
+}
+
+.dashboard.is-collapsed .dashboard-nav-link {
+    justify-content: center;
+    padding-inline: 0;
+}
+
+.dashboard.is-collapsed .dashboard-nav-link .dashboard-nav-label,
+.dashboard.is-collapsed .dashboard-brand .dashboard-nav-label,
+.dashboard.is-collapsed .dashboard-sidebar-user {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.dashboard.is-collapsed .dashboard-nav-heading {
+    display: none;
+}
+
+.dashboard.is-collapsed .dashboard-nav-group:not(:first-child) {
+    margin-top: 10px;
+}
+
+.dashboard.is-collapsed .dashboard-nav-list .dashboard-nav-list {
+    padding-inline-start: 0;
+}
+
+.dashboard-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.dashboard-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    min-height: var(--topbar-height);
+    padding: 8px clamp(12px, 3vw, 32px);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+.dashboard-icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--primary-dark);
+    font: inherit;
+    cursor: pointer;
+}
+
+.dashboard-icon-button svg + span {
+    display: none;
+}
+
+.dashboard-icon-button:disabled {
+    color: var(--text-secondary);
+    cursor: default;
+}
+
+.dashboard svg {
+    flex-shrink: 0;
+}
+
+.dashboard-topbar-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+.dashboard-breadcrumbs ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    color: var(--text-secondary);
+    font-size: .75rem;
+}
+
+.dashboard-breadcrumbs li + li::before {
+    content: '/';
+    margin-inline-end: 10px;
+}
+
+.dashboard-breadcrumbs a {
+    color: var(--primary-dark);
+}
+
+.dashboard-profile {
+    position: relative;
+}
+
+.dashboard-profile-trigger {
+    max-width: 230px;
+    padding: 4px;
+    border-radius: var(--radius-md);
+    list-style: none;
+}
+
+summary.dashboard-profile-trigger {
+    cursor: pointer;
+}
+
+.dashboard-profile-trigger::-webkit-details-marker {
+    display: none;
+}
+
+.dashboard-profile-text {
+    display: grid;
+    min-width: 0;
+    font-size: .875rem;
+}
+
+.dashboard-profile-links {
+    position: absolute;
+    z-index: 1;
+    inset: calc(100% + 8px) 0 auto auto;
+    width: min(180px, 80vw);
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+}
+
+.dashboard-profile-links a {
+    display: block;
+}
+
+.dashboard-main,
+.dashboard-footer {
+    padding: clamp(16px, 3vw, 32px);
+}
+
+.dashboard-main {
+    flex: 1;
+    min-width: 0;
+    scroll-margin-top: var(--topbar-height);
+}
+
+.dashboard-main img {
+    max-width: 100%;
+}
+
+.dashboard-page-heading {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.dashboard-page-heading h1,
+.dashboard-page-heading p {
+    margin: 0;
+}
+
+.dashboard-page-heading h1 {
+    font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
+.dashboard-page-heading p {
+    margin-top: 6px;
+    line-height: 1.5;
+}
+
+.dashboard-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.dashboard-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.dashboard-footer {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.dashboard-drawer-close,
+.dashboard-backdrop {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .dashboard,
+    .dashboard.is-collapsed {
+        display: block;
+    }
+
+    .dashboard-sidebar {
+        position: fixed;
+        z-index: 5;
+        inset: 0 auto 0 0;
+        /* Match the reference drawer proportion on phones and cap it on tablets. */
+        width: min(var(--sidebar-width), 68vw);
+        visibility: hidden;
+        transform: translateX(-100%);
+        transition: transform .2s ease, visibility .2s;
+    }
+
+    .dashboard.is-drawer-open .dashboard-sidebar {
+        visibility: visible;
+        transform: none;
+        box-shadow: var(--shadow-md);
+    }
+
+    .dashboard.is-drawer-open .dashboard-backdrop:not([hidden]) {
+        display: block;
+        position: fixed;
+        z-index: 4;
+        inset: 0;
+        background: color-mix(in srgb, var(--text-primary) 42%, transparent);
+        backdrop-filter: blur(3px);
+    }
+
+    .dashboard-drawer-close {
+        display: inline-grid;
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        margin-inline-start: auto;
+    }
+
+    .dashboard-topbar {
+        gap: 6px;
+    }
+}
+
+@media (max-width: 460px) {
+    .dashboard-profile-text,
+    .dashboard-breadcrumbs {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .dashboard-breadcrumbs {
+        display: none;
+    }
+
+    .dashboard-profile-trigger > svg {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-sidebar {
+        transition: none;
+    }
+}

@@ -1,0 +1,91 @@
+<?php
+
+require_once __DIR__ . '/sidebar.php';
+require_once __DIR__ . '/topbar.php';
+
+function dashboardEscape(string $value): string
+{
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function dashboardUrl(string $url): string
+{
+    $url = trim($url);
+    if ($url === '' || preg_match('/[\x00-\x20\x7f]/', $url)
+        || str_contains($url, chr(92)) || str_starts_with($url, '//')) {
+        return '';
+    }
+
+    if (preg_match('/^[a-z][a-z0-9+.\x2d]*:/i', $url)
+        && (!preg_match('~^https?://~i', $url) || !parse_url($url, PHP_URL_HOST))) {
+        return '';
+    }
+
+    return $url;
+}
+
+function renderDashboardLayout(array $options = []): string
+{
+    static $instance = 0;
+    $navigation = require __DIR__ . '/../../config/navigation.php';
+    $layout = $options + [
+        'role' => 'patient',
+        'pageTitle' => 'Dashboard',
+        'pageDescription' => '',
+        'activePage' => '',
+        'user' => [],
+        'content' => '',
+        'pageActions' => '',
+        'footer' => '',
+        'className' => '',
+        'appName' => 'Healthcare Clinic',
+        'logo' => '',
+        'settingsUrl' => '',
+        'logoutUrl' => '',
+        'profileUrl' => '',
+        'profileMenu' => true,
+        'breadcrumbs' => [],
+        'notifications' => false,
+        'showSidebarUser' => false,
+    ];
+    $role = $layout['role'];
+    if (!isset($navigation[$role])) {
+        throw new InvalidArgumentException('Unsupported dashboard role.');
+    }
+
+    $layout['navigation'] ??= $navigation[$role];
+    $layout['user'] += ['name' => '', 'roleLabel' => ucfirst($role), 'avatarUrl' => '', 'initials' => ''];
+    $layout['id'] = 'dashboard-' . ++$instance;
+    $e = 'dashboardEscape';
+    $id = $layout['id'];
+
+    ob_start();
+    ?>
+    <div class="dashboard <?= $e($layout['className']) ?>" data-dashboard>
+        <a class="dashboard-skip" href="#<?= $id ?>-main">Skip to content</a>
+        <?= renderDashboardSidebar($layout) ?>
+        <div class="dashboard-backdrop" data-dashboard-backdrop hidden></div>
+        <div class="dashboard-workspace" data-dashboard-workspace>
+            <?= renderDashboardTopbar($layout) ?>
+            <main class="dashboard-main" id="<?= $id ?>-main" tabindex="-1">
+                <header class="dashboard-page-heading">
+                    <div>
+                        <h1><?= $e($layout['pageTitle']) ?></h1>
+                        <?php if ($layout['pageDescription'] !== ''): ?>
+                            <p><?= $e($layout['pageDescription']) ?></p>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($layout['pageActions'] !== ''): ?>
+                        <div class="dashboard-actions"><?= $layout['pageActions'] ?></div>
+                    <?php endif; ?>
+                </header>
+                <?= $layout['content'] ?>
+            </main>
+            <?php if ($layout['footer'] !== ''): ?>
+                <footer class="dashboard-footer"><?= $layout['footer'] ?></footer>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php
+    return ob_get_clean();
+}
