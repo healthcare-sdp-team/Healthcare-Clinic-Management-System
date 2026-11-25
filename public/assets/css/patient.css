@@ -1,0 +1,167 @@
+/* Patient module styles */
+
+.patient-dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.patient-quick-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 24px;
+    background: #e8f0ff;
+    border: 1px solid #dbeafe;
+    border-radius: 16px;
+}
+
+.patient-quick-actions h2 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    color: #1e40af;
+}
+
+.patient-quick-actions p {
+    margin: 0;
+    color: #475569;
+}
+
+.patient-action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.patient-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.patient-section-header h2 {
+    margin: 0;
+    font-size: 20px;
+}
+
+.patient-table-wrapper {
+    overflow-x: auto;
+}
+
+.patient-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 14px;
+}
+
+.patient-table th {
+    padding: 14px;
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.patient-table td {
+    padding: 16px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.patient-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.patient-status {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.patient-status-confirmed {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.patient-status-pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.patient-status-completed {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.patient-bottom-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+}
+
+.patient-list-item {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.patient-list-item:last-child {
+    border-bottom: none;
+}
+
+.patient-list-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    background: #dbeafe;
+    color: #2563eb;
+    border-radius: 10px;
+}
+
+.patient-list-item h3 {
+    margin: 0 0 5px;
+    font-size: 14px;
+}
+
+.patient-list-item p {
+    margin: 0;
+    font-size: 13px;
+    color: #64748b;
+}
+
+.patient-demo-note {
+    color: #64748b;
+    font-size: 13px;
+}
+
+.patient-logout {
+    display: flex;
+    justify-content: flex-end;
+}
+
+@media (max-width: 768px) {
+    .patient-bottom-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .patient-quick-actions {
+        align-items: flex-start;
+        padding: 18px;
+    }
+
+    .patient-section-header h2 {
+        font-size: 17px;
+    }
+}
