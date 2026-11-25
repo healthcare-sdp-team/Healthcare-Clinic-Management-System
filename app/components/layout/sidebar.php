@@ -45,11 +45,21 @@ function renderDashboardSidebar(array $options): string
 {
     $e = 'dashboardEscape';
     $logo = dashboardUrl($options['logo']);
-    $links = [
+    $navigation = [];
+    $links = [];
+    foreach ($options['navigation'] as $item) {
+        if ($item['utility'] ?? false) {
+            $links[] = $item;
+        } else {
+            $navigation[] = $item;
+        }
+    }
+    $logoutAction = $options['logoutAction'] ?? null;
+    $legacyLinks = [
         ['id' => 'settings', 'label' => 'Settings', 'icon' => 'settings', 'url' => dashboardUrl($options['settingsUrl'])],
-        ['label' => 'Log out', 'icon' => 'log-out', 'url' => dashboardUrl($options['logoutUrl'])],
+        ['label' => 'Log out', 'icon' => 'log-out', 'url' => $logoutAction ? '' : dashboardUrl($options['logoutUrl'])],
     ];
-    $links = array_filter($links, static fn(array $link): bool => $link['url'] !== '');
+    $links = array_merge($links, array_filter($legacyLinks, static fn(array $link): bool => $link['url'] !== ''));
     ob_start();
     ?>
     <aside class="dashboard-sidebar <?= $e($options['sidebarClassName'] ?? '') ?>"
@@ -67,15 +77,20 @@ function renderDashboardSidebar(array $options): string
                 <i data-lucide="x" aria-hidden="true"></i><span aria-hidden="true">×</span>
             </button>
         </div>
-        <?php if ($options['navigation'] || $links): ?>
+        <?php if ($navigation || $links || $logoutAction): ?>
             <nav class="dashboard-navigation" aria-label="<?= $e(ucfirst($options['role'])) ?> navigation">
-                <?php if ($options['navigation']): ?>
-                    <?php renderDashboardNavItems($options['navigation'], $options['activePage']); ?>
+                <?php if ($navigation): ?>
+                    <?php renderDashboardNavItems($navigation, $options['activePage']); ?>
                 <?php endif; ?>
-                <?php if ($links): ?>
+                <?php if ($links || $logoutAction): ?>
                     <!-- Keep configured utility links below the main navigation groups. -->
                     <div class="dashboard-sidebar-utility">
-                        <?php renderDashboardNavItems($links, $options['activePage']); ?>
+                        <?php if ($links): ?>
+                            <?php renderDashboardNavItems($links, $options['activePage']); ?>
+                        <?php endif; ?>
+                        <?php if ($logoutAction): ?>
+                            <?php renderDashboardLogoutForm($logoutAction, 'dashboard-nav-link dashboard-logout'); ?>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </nav>
