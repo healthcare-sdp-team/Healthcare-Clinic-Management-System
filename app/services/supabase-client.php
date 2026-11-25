@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 class SupabaseException extends RuntimeException
 {
+    public function __construct(string $message, int $code = 0, public readonly ?string $apiCode = null)
+    {
+        parent::__construct($message, $code);
+    }
 }
 
 final class PasswordCompletionPreflightException extends SupabaseException
@@ -124,7 +128,8 @@ final class SupabaseClient
         string $path,
         #[SensitiveParameter] mixed $body = null,
         #[SensitiveParameter] ?string $accessToken = null,
-        ?string $prefer = null
+        ?string $prefer = null,
+        ?string &$contentRange = null
     ): mixed {
         $method = strtoupper($method);
         if (!in_array($method, ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
@@ -155,6 +160,15 @@ final class SupabaseClient
             CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_TIMEOUT => $this->timeout,
         ];
+        if ($prefer === 'count=exact') {
+            $contentRange = null;
+            $options[CURLOPT_HEADERFUNCTION] = static function ($handle, string $line) use (&$contentRange): int {
+                if (stripos($line, 'Content-Range:') === 0) {
+                    $contentRange = trim(substr($line, strlen('Content-Range:')));
+                }
+                return strlen($line);
+            };
+        }
         if ($body !== null) {
             try {
                 $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR);
@@ -184,7 +198,13 @@ final class SupabaseClient
         }
 
         if ($status < 200 || $status >= 300) {
-            throw new SupabaseException("Supabase returned HTTP {$status}.", $status);
+            $error = json_decode($response, true);
+            $code = $error['code'] ?? null;
+            throw new SupabaseException(
+                "Supabase returned HTTP {$status}.",
+                $status,
+                is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code) ? $code : null
+            );
         }
         if ($response === '') {
             return null;

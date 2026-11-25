@@ -1,7 +1,4 @@
-/* ==========================================================================
-   Dashboard shell — modern 2027 design
-   Roles: admin / doctor / patient / receptionist (shared)
-   ========================================================================== */
+
 
 .dashboard {
     /* tokens local to the shell — override from theme.css if desired */
