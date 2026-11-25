@@ -4,6 +4,18 @@
 return [
     'admin' => [],
     'doctor' => [],
-    'patient' => [],
+    'patient' => [
+        [
+            'label' => 'Patient Portal',
+            'children' => [
+                [
+                    'id' => 'dashboard',
+                    'label' => 'Dashboard',
+                    'url' => '/patient/index.php',
+                    'icon' => 'layout-dashboard',
+                ],
+            ],
+        ],
+    ],
     'receptionist' => [],
 ];
