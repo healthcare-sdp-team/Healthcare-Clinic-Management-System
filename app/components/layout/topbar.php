@@ -7,12 +7,13 @@ function renderDashboardTopbar(array $options): string
     $avatar = dashboardUrl($user['avatarUrl']);
     preg_match('/^\s*(\S)/u', $user['name'], $initial);
     $initials = $user['initials'] ?: strtoupper($initial[1] ?? '?');
+    $logoutAction = $options['logoutAction'] ?? null;
     $links = array_filter([
         'Profile' => dashboardUrl($options['profileUrl']),
         'Settings' => dashboardUrl($options['settingsUrl']),
-        'Log out' => dashboardUrl($options['logoutUrl']),
+        'Log out' => $logoutAction ? '' : dashboardUrl($options['logoutUrl']),
     ]);
-    $menu = $options['profileMenu'] && $links;
+    $menu = $options['profileMenu'] && ($links || $logoutAction);
     ob_start();
     ?>
     <header class="dashboard-topbar">
@@ -68,6 +69,9 @@ function renderDashboardTopbar(array $options): string
                     <?php foreach ($links as $label => $url): ?>
                         <li><a href="<?= $e($url) ?>"><?= $e($label) ?></a></li>
                     <?php endforeach; ?>
+                    <?php if ($logoutAction): ?>
+                        <li><?php renderDashboardLogoutForm($logoutAction, 'dashboard-logout'); ?></li>
+                    <?php endif; ?>
                 </ul>
             </details>
         <?php else: ?>
