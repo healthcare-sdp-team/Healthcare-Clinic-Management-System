@@ -133,6 +133,7 @@ final class AuthService
         if (!$restricted && $this->client->request('POST', '/rest/v1/rpc/has_application_access', (object) [], $access) !== true) {
             throw new AuthDenied();
         }
+        $account['email'] = is_string($identity['email'] ?? null) ? $identity['email'] : null;
         return $account;
     }
 
