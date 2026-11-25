@@ -1,0 +1,800 @@
+/* ==========================================================================
+   Doctor Profile — modern redesign (2027)
+   Tabbed navigation, card system, dark mode ready
+   ========================================================================== */
+
+.doctor-profile {
+    --dp-gap: clamp(1.25rem, 2.4vw, 2rem);
+    --dp-card-pad: clamp(1.25rem, 2.6vw, 1.75rem);
+    --dp-border: color-mix(in srgb, var(--text-secondary) 14%, transparent);
+    --dp-border-strong: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+    --dp-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent);
+    --dp-hover: color-mix(in srgb, var(--primary) 8%, transparent);
+    --dp-active: color-mix(in srgb, var(--primary) 14%, transparent);
+    --dp-shadow-sm: 0 1px 2px rgba(15, 23, 42, .04);
+    --dp-shadow-md: 0 8px 24px -12px rgba(15, 23, 42, .16), 0 2px 6px -2px rgba(15, 23, 42, .05);
+    --dp-shadow-lg: 0 24px 48px -24px rgba(15, 23, 42, .22);
+
+    display: grid;
+    gap: var(--dp-gap);
+    scroll-behavior: smooth;
+}
+
+.doctor-profile :is(h2, h3, p, dl, dd, ul) { margin: 0; }
+
+.doctor-profile [id][tabindex] {
+    min-width: 0;
+    scroll-margin-block-start: calc(var(--topbar-height, 64px) + 1rem);
+}
+
+/* ==========================================================================
+   Base card treatment
+   ========================================================================== */
+
+.doctor-profile-card {
+    min-width: 0;
+    border-radius: calc(var(--radius-lg, 12px) + 2px) !important;
+    box-shadow: var(--dp-shadow-sm) !important;
+    border: 1px solid var(--dp-border) !important;
+    background: var(--surface);
+    transition: box-shadow .18s ease, border-color .18s ease;
+}
+
+.doctor-profile-card:hover {
+    box-shadow: var(--dp-shadow-md) !important;
+    border-color: var(--dp-border-strong) !important;
+}
+
+/* ==========================================================================
+   Hero
+   ========================================================================== */
+
+.doctor-profile-hero {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1.25rem 1.5rem;
+    padding: var(--dp-card-pad);
+}
+
+.doctor-profile-avatar {
+    flex: none;
+    inline-size: 4.5rem;
+    block-size: 4.5rem;
+    border-radius: 999px;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    background: linear-gradient(145deg, var(--primary-light), var(--primary));
+    color: var(--surface);
+    display: grid;
+    place-items: center;
+    box-shadow:
+        inset 0 0 0 3px var(--surface),
+        0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent),
+        0 8px 20px -10px color-mix(in srgb, var(--primary) 50%, transparent);
+}
+
+.doctor-profile-identity {
+    flex: 1 1 16rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    display: grid;
+    gap: .35rem;
+}
+
+.doctor-profile-identity h2 {
+    font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+    line-height: 1.2;
+    letter-spacing: -.02em;
+    font-weight: var(--font-weight-bold);
+}
+
+.doctor-profile-identity p {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+}
+
+.doctor-profile-code {
+    display: inline-block;
+    padding: .15rem .5rem;
+    border-radius: 6px;
+    background: var(--primary-light);
+    color: var(--primary-dark);
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: .85em;
+    font-variant-numeric: tabular-nums;
+    margin-inline-start: .15rem;
+}
+
+.doctor-profile-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-self: flex-start;
+    margin-inline-start: auto;
+}
+
+/* ==========================================================================
+   Tab navigation (2027 modern pills)
+   ========================================================================== */
+
+.doctor-profile-nav {
+    display: flex;
+    gap: .35rem;
+    padding: .35rem;
+    border: 1px solid var(--dp-border);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--dp-shadow-sm);
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+}
+
+.doctor-profile-nav::-webkit-scrollbar { display: none; }
+
+.doctor-profile-nav__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .55rem 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+    cursor: pointer;
+    position: relative;
+    transition: color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+
+.doctor-profile-nav__tab > :is(i, svg) {
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.9;
+    flex: none;
+    transition: transform .18s ease;
+}
+
+.doctor-profile-nav__tab:hover {
+    color: var(--primary-dark);
+    background: var(--dp-hover);
+}
+
+.doctor-profile-nav__tab:hover > :is(i, svg) {
+    transform: translateY(-1px) scale(1.05);
+}
+
+.doctor-profile-nav__tab[aria-selected="true"] {
+    color: var(--surface);
+    background: linear-gradient(145deg, var(--primary), var(--primary-dark));
+    font-weight: var(--font-weight-semibold);
+    box-shadow:
+        0 6px 14px -8px color-mix(in srgb, var(--primary) 70%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+
+.doctor-profile-nav__tab[aria-selected="true"]:hover {
+    color: var(--surface);
+    background: linear-gradient(145deg, var(--primary-hover), var(--primary-dark));
+}
+
+.doctor-profile-nav__tab:focus-visible {
+    outline: none;
+    box-shadow: var(--dp-ring);
+}
+
+.doctor-profile-nav__tab[aria-selected="true"]:focus-visible {
+    box-shadow:
+        var(--dp-ring),
+        0 6px 14px -8px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+/* ==========================================================================
+   Panels
+   ========================================================================== */
+
+.doctor-profile__panel {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    scroll-margin-block-start: calc(var(--topbar-height, 64px) + 1rem);
+    animation: dp-fade-in .22s ease-out;
+}
+
+.doctor-profile__panel[hidden] { display: none !important; }
+
+@keyframes dp-fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to   { opacity: 1; transform: none; }
+}
+
+.doctor-profile__panel-intro { display: grid; gap: .35rem; }
+
+.doctor-profile__panel-intro > .type-section {
+    font-size: clamp(1.1rem, 1.8vw, 1.3rem);
+    letter-spacing: -.015em;
+    font-weight: var(--font-weight-bold);
+}
+
+/* Card headings inside panels */
+.doctor-profile__panel .doctor-profile-card > .ui-card__body {
+    padding: var(--dp-card-pad);
+}
+
+.doctor-profile__panel h2.type-card {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding-block-end: 1rem;
+    margin-block-end: 1rem;
+    border-block-end: 1px solid var(--dp-border);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: -.005em;
+}
+
+.doctor-profile__panel h2.type-card svg {
+    flex: none;
+    inline-size: 1.35rem;
+    block-size: 1.35rem;
+    padding: .3rem;
+    box-sizing: content-box;
+    color: var(--primary-dark);
+    background: var(--primary-light);
+    border-radius: 8px;
+    stroke-width: 1.8;
+}
+
+/* ==========================================================================
+   Grids
+   ========================================================================== */
+
+.doctor-profile-grid,
+.doctor-profile-clinic-list {
+    display: grid;
+    gap: var(--dp-gap);
+}
+
+/* ==========================================================================
+   Definition lists
+   ========================================================================== */
+
+.doctor-profile .doctor-profile-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: .85rem 1.25rem;
+    margin-block-start: .5rem;
+}
+
+.doctor-profile-fields dt {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    line-height: 1.4;
+}
+
+.doctor-profile-fields dd {
+    margin-block-start: .35rem;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+}
+
+.doctor-profile-field-wide { grid-column: 1 / -1; }
+
+.doctor-profile-muted {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+}
+
+/* ==========================================================================
+   Tags / qualifications
+   ========================================================================== */
+
+.doctor-profile-tags,
+.doctor-profile-qualifications {
+    padding: 0;
+    list-style: none;
+}
+
+.doctor-profile-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-block-start: .5rem;
+}
+
+.doctor-profile-tags li { min-width: 0; }
+.doctor-profile-tags .ui-badge { white-space: normal; }
+
+.doctor-profile-qualifications {
+    display: grid;
+    gap: .5rem;
+    margin-block-start: .5rem;
+}
+
+.doctor-profile-qualifications li {
+    padding: .75rem .9rem;
+    border-radius: 10px;
+    background: var(--dp-hover);
+    border: 1px solid var(--dp-border);
+    display: grid;
+    gap: .15rem;
+}
+
+.doctor-profile-qualifications strong {
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-sm);
+}
+
+.doctor-profile-qualifications span {
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+/* ==========================================================================
+   Biography
+   ========================================================================== */
+
+.doctor-profile-biography {
+    white-space: pre-wrap;
+    line-height: 1.65;
+    color: var(--text-primary);
+    max-width: 72ch;
+}
+
+/* ==========================================================================
+   State / empty cards
+   ========================================================================== */
+
+.doctor-profile-state {
+    display: grid;
+    justify-items: start;
+    gap: .75rem;
+    padding: clamp(1.25rem, 3vw, 1.75rem);
+}
+
+.doctor-profile-state p { margin: 0; }
+
+.doctor-profile-state .type-card {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: -.005em;
+}
+
+/* ==========================================================================
+   Editor (edit-profile form)
+   ========================================================================== */
+
+.doctor-profile-editor {
+    display: grid;
+    gap: 1.25rem;
+    padding: var(--dp-card-pad);
+}
+
+.doctor-profile-edit-field {
+    display: grid;
+    gap: .4rem;
+}
+
+.doctor-profile-edit-field label {
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-sm);
+    color: var(--text-primary);
+    letter-spacing: .005em;
+}
+
+.doctor-profile-edit-field :is(input, textarea, select) {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: .65rem .85rem;
+    border: 1px solid var(--dp-border-strong);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--background) 55%, var(--surface));
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+
+.doctor-profile-edit-field :is(input, textarea, select):hover {
+    border-color: color-mix(in srgb, var(--primary-dark) 35%, transparent);
+    background: var(--surface);
+}
+
+.doctor-profile-edit-field :is(input, textarea, select):focus-visible {
+    outline: none;
+    background: var(--surface);
+    border-color: var(--primary);
+    box-shadow: var(--dp-ring);
+}
+
+.doctor-profile-edit-field textarea {
+    resize: vertical;
+    min-height: 5rem;
+    line-height: 1.5;
+}
+
+.doctor-profile-edit-field [aria-invalid="true"] {
+    border-color: var(--danger, #dc2626);
+    background: color-mix(in srgb, var(--danger, #dc2626) 6%, var(--surface));
+}
+
+.doctor-profile-edit-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding-block-start: .5rem;
+    border-block-start: 1px solid var(--dp-border);
+    margin-block-start: .5rem;
+}
+
+.doctor-profile-edit-actions a {
+    color: var(--primary-dark);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    border-radius: 6px;
+    padding: .35rem .5rem;
+    transition: background-color .15s ease;
+}
+
+.doctor-profile-edit-actions a:hover { background: var(--dp-hover); }
+
+.doctor-profile-edit-actions a:focus-visible {
+    outline: none;
+    box-shadow: var(--dp-ring);
+}
+
+/* ==========================================================================
+   Notices + inline error
+   ========================================================================== */
+
+.doctor-profile-error {
+    color: var(--text-error, #b91c1c);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-body);
+    padding: .5rem .75rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #ef4444 30%, transparent);
+    background: color-mix(in srgb, #ef4444 6%, transparent);
+}
+
+.doctor-profile-notice {
+    color: var(--text-success, #15803d);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    padding: .6rem .85rem;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, #10b981 30%, transparent);
+    background: color-mix(in srgb, #10b981 6%, transparent);
+    line-height: var(--line-height-body);
+}
+
+.doctor-profile-notice.doctor-profile-error {
+    color: var(--text-error, #b91c1c);
+    border-color: color-mix(in srgb, #ef4444 30%, transparent);
+    background: color-mix(in srgb, #ef4444 6%, transparent);
+}
+
+.doctor-profile-current {
+    padding: .5rem .75rem;
+    border-radius: 8px;
+    background: var(--dp-hover);
+    border: 1px solid var(--dp-border);
+    font-size: var(--font-size-sm);
+    display: grid;
+    gap: .25rem;
+}
+
+.doctor-profile-current strong {
+    font-size: var(--font-size-xs);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.doctor-profile-current span {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+
+/* ==========================================================================
+   Corrections module
+   ========================================================================== */
+
+.doctor-corrections,
+.doctor-correction-form,
+.doctor-correction-qualifications {
+    display: grid;
+    min-width: 0;
+    gap: 1rem;
+}
+
+.doctor-corrections > .type-section,
+.doctor-corrections > h2 {
+    padding-block-end: .75rem;
+    border-block-end: 1px solid var(--dp-border);
+    font-size: clamp(1.1rem, 1.8vw, 1.3rem);
+    letter-spacing: -.015em;
+    font-weight: var(--font-weight-bold);
+}
+
+.doctor-correction-qualifications {
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--dp-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--background) 55%, var(--surface));
+}
+
+.doctor-correction-qualification {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .75rem;
+}
+
+.doctor-correction-snapshot {
+    display: grid;
+    gap: .5rem;
+    padding: .95rem 1rem;
+    border: 1px solid var(--dp-border);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+    overflow-wrap: anywhere;
+}
+
+.doctor-correction-snapshot p strong {
+    font-size: var(--font-size-xs);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    font-weight: var(--font-weight-semibold);
+    display: block;
+    margin-block-end: .35rem;
+}
+
+.doctor-correction-values {
+    padding-inline-start: 1.15rem;
+    margin: 0;
+    display: grid;
+    gap: .25rem;
+}
+
+.doctor-correction-values li {
+    line-height: var(--line-height-body);
+    font-size: var(--font-size-sm);
+}
+
+/* ==========================================================================
+   Media preview
+   ========================================================================== */
+
+.doctor-media-selected-image {
+    max-inline-size: min(100%, 12rem);
+    max-block-size: 12rem;
+    border-radius: var(--radius-md);
+    object-fit: contain;
+    border: 1px solid var(--dp-border);
+    padding: .35rem;
+    background: var(--surface);
+}
+
+[data-doctor-media-files] {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .4rem;
+}
+
+[data-doctor-media-files] li {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+    overflow-wrap: anywhere;
+    padding: .5rem .75rem;
+    border-radius: 8px;
+    background: var(--dp-hover);
+    font-size: var(--font-size-sm);
+}
+
+/* ==========================================================================
+   SR-only helper + empty-state placeholder
+   ========================================================================== */
+
+[data-doctor-clinics-status]:empty,
+.doctor-profile-sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ==========================================================================
+   Clinics section spacing
+   ========================================================================== */
+
+#clinics-services {
+    display: grid;
+    gap: .75rem;
+}
+
+#clinics-services > .doctor-profile-muted {
+    margin-block: .15rem 1rem;
+}
+
+/* ==========================================================================
+   Loading state hint (clinics / history async)
+   ========================================================================== */
+
+[data-doctor-clinics][aria-busy="true"],
+[data-doctor-correction-history][aria-busy="true"] {
+    opacity: .7;
+    pointer-events: none;
+    animation: doctor-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes doctor-pulse {
+    0%, 100% { opacity: .7; }
+    50%      { opacity: .45; }
+}
+
+/* ==========================================================================
+   Responsive layout
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+    .doctor-profile-grid {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        align-items: start;
+    }
+}
+
+@media (max-width: 640px) {
+    .doctor-profile-hero {
+        padding-block: 1.25rem;
+    }
+
+    .doctor-profile-avatar {
+        inline-size: 3.75rem;
+        block-size: 3.75rem;
+        font-size: var(--font-size-lg);
+    }
+
+    .doctor-profile-statuses {
+        margin-inline-start: 0;
+    }
+
+    .doctor-profile-nav {
+        border-radius: 12px;
+        padding: .35rem;
+        width: 100%;
+    }
+
+    .doctor-profile-nav__tab {
+        padding: .5rem .7rem;
+        font-size: var(--font-size-xs);
+    }
+
+    .doctor-profile-nav__tab > :is(i, svg) {
+        width: 14px;
+        height: 14px;
+    }
+
+    .doctor-profile-fields {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .doctor-profile-edit-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .doctor-profile-edit-actions > * {
+        width: 100%;
+    }
+}
+
+/* Hide profile-text pill in very narrow dashboards (existing behavior) */
+@media (max-width: 480px) {
+    .doctor-profile-dashboard .dashboard-profile-text {
+        display: block;
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* ==========================================================================
+   Dark mode
+   ========================================================================== */
+
+[data-theme="dark"] .doctor-profile {
+    --dp-border: color-mix(in srgb, #fff 10%, transparent);
+    --dp-border-strong: color-mix(in srgb, #fff 20%, transparent);
+    --dp-hover: color-mix(in srgb, var(--primary) 16%, transparent);
+    --dp-active: color-mix(in srgb, var(--primary) 24%, transparent);
+    --dp-shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+    --dp-shadow-md: 0 8px 24px -12px rgba(0, 0, 0, .55);
+    --dp-shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, .65);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .doctor-profile {
+        --dp-border: color-mix(in srgb, #fff 10%, transparent);
+        --dp-border-strong: color-mix(in srgb, #fff 20%, transparent);
+        --dp-hover: color-mix(in srgb, var(--primary) 16%, transparent);
+        --dp-active: color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+}
+
+/* ==========================================================================
+   Motion accessibility
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    .doctor-profile-card,
+    .doctor-profile-nav__tab,
+    .doctor-profile-nav__tab > :is(i, svg),
+    .doctor-profile-edit-field :is(input, textarea, select),
+    .doctor-profile-edit-actions a,
+    .doctor-profile__panel,
+    [data-doctor-clinics][aria-busy="true"],
+    [data-doctor-correction-history][aria-busy="true"] {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+/* ==========================================================================
+   Print
+   ========================================================================== */
+
+@media print {
+    .doctor-profile-nav,
+    .doctor-profile-edit-actions,
+    .doctor-profile-statuses,
+    .doctor-profile-editor,
+    .doctor-corrections,
+    .doctor-media-selected-image {
+        display: none !important;
+    }
+
+    .doctor-profile-card {
+        box-shadow: none !important;
+        border: 1px solid #ccc !important;
+        page-break-inside: avoid;
+    }
+
+    .doctor-profile-hero {
+        padding: .75rem !important;
+    }
+
+    .doctor-profile__panel[hidden] {
+        display: block !important;
+        break-before: page;
+    }
+}
