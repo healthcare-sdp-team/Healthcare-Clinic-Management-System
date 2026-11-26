@@ -8,7 +8,8 @@ class SupabaseException extends RuntimeException
         string $message,
         int $code = 0,
         ?Throwable $previous = null,
-        public readonly ?string $apiCode = null
+        public readonly ?string $apiCode = null,
+        public readonly ?string $apiMessage = null
     ) {
         parent::__construct($message, $code, $previous);
     }
@@ -242,7 +243,8 @@ final class SupabaseClient
             throw new SupabaseException(
                 "Supabase returned HTTP {$status}.",
                 $status,
-                apiCode: is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code) ? $code : null
+                apiCode: is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code) ? $code : null,
+                apiMessage: is_string($error['message'] ?? null) ? $error['message'] : null
             );
         }
         if ($downloadLimit !== null) {

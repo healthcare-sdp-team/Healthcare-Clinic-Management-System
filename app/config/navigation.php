@@ -2,7 +2,11 @@
 
 // Add links here as each role's application routes become available.
 return [
-    'admin' => [],
+    'admin' => [
+        ['id' => 'schedules', 'label' => 'Doctor Schedules', 'url' => '/admin/index.php?tab=schedules', 'icon' => 'calendar-days'],
+        ['id' => 'leave', 'label' => 'Doctor Leave Requests', 'url' => '/admin/index.php?tab=leave', 'icon' => 'clipboard-list'],
+        ['id' => 'clinics', 'label' => 'Clinic Availability', 'url' => '/admin/index.php?tab=clinics', 'icon' => 'building-2'],
+    ],
     'doctor' => [
         ['id' => 'dashboard', 'label' => 'Dashboard', 'url' => '/doctor/index.php', 'icon' => 'layout-dashboard'],
         ['id' => 'appointments', 'label' => 'Appointments', 'url' => '/doctor/appointments.php', 'icon' => 'calendar-days'],
@@ -11,6 +15,9 @@ return [
         ['id' => 'profile', 'label' => 'My Profile', 'url' => '/doctor/profile.php', 'icon' => 'user-round'],
         ['id' => 'settings', 'label' => 'Settings', 'url' => '/doctor/settings.php', 'icon' => 'settings', 'utility' => true],
     ],
-    'patient' => [],
+    'patient' => [
+        ['id' => 'booking', 'label' => 'Book an Appointment', 'url' => '/patient/index.php', 'icon' => 'calendar-plus'],
+        ['id' => 'appointments', 'label' => 'My Appointments', 'url' => '/patient/index.php?tab=appointments', 'icon' => 'calendar-days'],
+    ],
     'receptionist' => [],
 ];
