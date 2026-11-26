@@ -165,3 +165,156 @@
         font-size: 17px;
     }
 }
+
+/* Find Doctors Page */
+
+.doctor-filter {
+    display: grid;
+    grid-template-columns: 2fr 1.5fr 1.5fr auto;
+    align-items: end;
+    gap: 16px;
+    padding: 24px;
+    background: #ffffff;
+    border: 1px solid #dce4ee;
+    border-radius: 16px;
+}
+
+.doctor-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.doctor-filter-field label {
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.doctor-filter-field input,
+.doctor-filter-field select {
+    width: 100%;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #0f172a;
+    font: inherit;
+}
+
+.doctor-filter-field input:focus,
+.doctor-filter-field select:focus {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.doctor-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.doctor-filter-actions a {
+    color: #2563eb;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.doctor-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.doctor-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 12px;
+    padding: 12px;
+}
+
+.doctor-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: #dbeafe;
+    color: #2563eb;
+}
+
+.doctor-avatar svg {
+    width: 36px;
+    height: 36px;
+}
+
+.doctor-profile h3 {
+    margin: 0;
+    font-size: 20px;
+    color: #0f172a;
+}
+
+.doctor-specialisation {
+    margin: 0;
+    color: #2563eb;
+    font-weight: 500;
+}
+
+.doctor-clinic {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.doctor-clinic svg {
+    width: 16px;
+    height: 16px;
+}
+
+.doctor-card-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    width: 100%;
+    margin-top: 12px;
+}
+
+.doctor-empty {
+    padding: 40px;
+    text-align: center;
+    background: #ffffff;
+    border: 1px solid #dce4ee;
+    border-radius: 16px;
+    color: #64748b;
+}
+
+.doctor-empty svg {
+    width: 40px;
+    height: 40px;
+    color: #2563eb;
+}
+
+@media (max-width: 1200px) {
+    .doctor-filter {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .doctor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .doctor-filter,
+    .doctor-grid {
+        grid-template-columns: 1fr;
+    }
+}

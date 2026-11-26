@@ -14,6 +14,27 @@ $account = requireAccount('patient');
 // Temporary patient name until profile integration.
 $patientName = 'Patient';
 
+// Patient sidebar navigation.
+$navigation = [
+    [
+        'label' => 'Patient Portal',
+        'children' => [
+            [
+                'id' => 'dashboard',
+                'label' => 'Dashboard',
+                'icon' => 'layout-dashboard',
+                'url' => '/patient/index.php',
+            ],
+            [
+                'id' => 'doctors',
+                'label' => 'Find Doctors',
+                'icon' => 'stethoscope',
+                'url' => '/patient/doctors.php',
+            ],
+        ],
+    ],
+];
+
 // Temporary dashboard summary data.
 $upcomingAppointments = 2;
 $completedAppointments = 5;
@@ -133,20 +154,25 @@ ob_start();
     <section class="patient-quick-actions">
 
         <div>
+
             <h2>Need a medical consultation?</h2>
 
             <p>
                 Find a doctor and book your next appointment.
             </p>
+
         </div>
 
         <div class="patient-action-buttons">
 
-            <?= renderButton([
-                'text' => 'Find Doctors',
-                'variant' => 'outline',
-                'disabled' => true,
-            ]) ?>
+            <a
+                href="/patient/doctors.php"
+                class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+            >
+                <span class="ui-btn__text">
+                    Find Doctors
+                </span>
+            </a>
 
             <?= renderButton([
                 'text' => 'Book Appointment',
@@ -162,7 +188,9 @@ ob_start();
     <?php ob_start(); ?>
 
     <div class="patient-section-header">
+
         <h2>Upcoming Appointments</h2>
+
     </div>
 
     <div class="patient-table-wrapper">
@@ -170,6 +198,7 @@ ob_start();
         <table class="patient-table">
 
             <thead>
+
                 <tr>
                     <th>Reference</th>
                     <th>Doctor</th>
@@ -179,6 +208,7 @@ ob_start();
                     <th>Time</th>
                     <th>Status</th>
                 </tr>
+
             </thead>
 
             <tbody>
@@ -212,11 +242,13 @@ ob_start();
                         </td>
 
                         <td>
+
                             <span class="patient-status patient-status-<?= dashboardEscape(strtolower($appointment['status'])) ?>">
 
                                 <?= dashboardEscape($appointment['status']) ?>
 
                             </span>
+
                         </td>
 
                     </tr>
@@ -244,7 +276,9 @@ ob_start();
     <?php ob_start(); ?>
 
     <div class="patient-section-header">
+
         <h2>Previous Appointments</h2>
+
     </div>
 
     <div class="patient-table-wrapper">
@@ -252,6 +286,7 @@ ob_start();
         <table class="patient-table">
 
             <thead>
+
                 <tr>
                     <th>Reference</th>
                     <th>Doctor</th>
@@ -261,6 +296,7 @@ ob_start();
                     <th>Time</th>
                     <th>Status</th>
                 </tr>
+
             </thead>
 
             <tbody>
@@ -294,9 +330,13 @@ ob_start();
                         </td>
 
                         <td>
+
                             <span class="patient-status patient-status-completed">
+
                                 <?= dashboardEscape($appointment['status']) ?>
+
                             </span>
+
                         </td>
 
                     </tr>
@@ -326,7 +366,9 @@ ob_start();
         <?php ob_start(); ?>
 
         <div class="patient-section-header">
+
             <h2>Recent Notifications</h2>
+
         </div>
 
         <?php foreach ($notifications as $notification): ?>
@@ -334,10 +376,13 @@ ob_start();
             <div class="patient-list-item">
 
                 <div class="patient-list-icon">
+
                     <i data-lucide="<?= dashboardEscape($notification['icon']) ?>"></i>
+
                 </div>
 
                 <div>
+
                     <h3>
                         <?= dashboardEscape($notification['title']) ?>
                     </h3>
@@ -345,6 +390,7 @@ ob_start();
                     <p>
                         <?= dashboardEscape($notification['description']) ?>
                     </p>
+
                 </div>
 
             </div>
@@ -366,7 +412,9 @@ ob_start();
         <?php ob_start(); ?>
 
         <div class="patient-section-header">
+
             <h2>Healthcare Services</h2>
+
         </div>
 
         <?php foreach ($services as $service): ?>
@@ -374,10 +422,13 @@ ob_start();
             <div class="patient-list-item">
 
                 <div class="patient-list-icon">
+
                     <i data-lucide="<?= dashboardEscape($service['icon']) ?>"></i>
+
                 </div>
 
                 <div>
+
                     <h3>
                         <?= dashboardEscape($service['title']) ?>
                     </h3>
@@ -385,6 +436,7 @@ ob_start();
                     <p>
                         <?= dashboardEscape($service['description']) ?>
                     </p>
+
                 </div>
 
             </div>
@@ -405,8 +457,10 @@ ob_start();
     </div>
 
     <p class="patient-demo-note">
+
         Dashboard information is currently displayed using
         sample data for development purposes.
+
     </p>
 
     <!-- Secure logout -->
@@ -470,29 +524,45 @@ $content = ob_get_clean();
 <body>
 
 <?= renderDashboardLayout([
+
     'role' => 'patient',
+
+    'navigation' => $navigation,
+
     'activePage' => 'dashboard',
+
     'pageTitle' => 'Patient Dashboard',
+
     'pageDescription' =>
         'Welcome back, ' . $patientName .
         '! Manage your healthcare appointments.',
+
     'breadcrumbs' => [
         ['label' => 'Patient Portal'],
         ['label' => 'Dashboard'],
     ],
+
     'user' => [
         'name' => $patientName,
         'roleLabel' => 'Patient',
     ],
+
     'showSidebarUser' => true,
+
     'notifications' => true,
+
     'content' => $content,
+
 ]) ?>
 
 <script>
+
     document.addEventListener('DOMContentLoaded', () => {
+
         window.lucide?.createIcons();
+
     });
+
 </script>
 
 </body>
