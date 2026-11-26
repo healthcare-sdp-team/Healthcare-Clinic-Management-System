@@ -112,6 +112,24 @@ foreach (glob($root . '/supabase/migrations/*.sql') as $migration) {
 }
 echo "PASS migration chain on PostgreSQL " . scalar('show server_version') . ".\n";
 
+// Reproduce the inspected Storage drift in this disposable cluster only.
+sql(<<<'SQL'
+drop policy doctor_object_anon_boundary on storage.objects;
+drop policy doctor_object_read_boundary on storage.objects;
+drop policy doctor_object_read on storage.objects;
+drop policy doctor_object_insert_boundary on storage.objects;
+drop policy doctor_object_update_boundary on storage.objects;
+drop policy doctor_object_delete_boundary on storage.objects;
+create policy doctor_object_read_boundary on storage.objects as restrictive for select to authenticated using (true);
+create policy doctors_upload_own_picture on storage.objects for insert to authenticated with check (true);
+SQL);
+sql(file_get_contents($root . '/supabase/repairs/restore-doctor-storage-policies.sql'));
+check(scalar("select count(*)=6 and count(*) filter (where policyname='doctors_upload_own_picture')=0
+    from pg_policies where schemaname='storage' and tablename='objects'") === 't', 'Storage policy repair failed.');
+check(scalar("select strpos(prosrc,'profile_picture_path')=0 from pg_proc
+    where oid='public.update_doctor_profile(integer,jsonb)'::regprocedure") === 't', 'Generic RPC still allows picture mutation.');
+echo "PASS Storage policy drift repair.\n";
+
 check(scalar("select not has_table_privilege('doctor_media_worker','doctor_media_private.objects','select')
  and not has_table_privilege('doctor_media_worker','public.doctor_profiles','update')
  and not has_function_privilege('doctor_media_worker','doctor_internal.replace_validated_doctor_picture(integer,uuid,text,bigint)','execute')
@@ -254,8 +272,24 @@ check(
     $decision !== false && (pg_fetch_row($decision)[0] ?? null) === 'approved',
     'Admin review failed.'
 );
+$toReject = scalar("select id::text from public.profile_correction_requests where doctor_id=$1 and field_name='full_name'", [uuid(21)]);
+$decision = pg_query_params($peer, "select public.review_doctor_profile_correction($1,false,'Fixture')", [$toReject]);
+check($decision !== false && (pg_fetch_row($decision)[0] ?? null) === 'rejected', 'Admin rejection failed.');
 pg_query($peer, 'commit');
-echo "PASS independent Administrator session sees evidence only with the committed request.\n";
+check(scalar('select full_name from public.doctor_profiles where id=$1', [uuid(21)]) === 'Fixture Doctor',
+    'Rejected correction changed the saved profile.');
+check(scalar("select count(*) from public.audit_logs where action in ('correction_approved','correction_rejected')") === '2',
+    'Correction decision audit events missing.');
+sql('begin');
+sql("select set_config('request.jwt.claims',$1,true)", [json(['sub'=>uuid(1),'session_id'=>uuid(11)])]);
+sql('set local role authenticated');
+$notification = scalar("select id::text from public.notifications where reference_id=$1 and type='profile_correction'", [$reviewId]);
+check($notification !== null && scalar("select count(*) from public.notifications where type='profile_correction' and not is_read") === '2',
+    'Correction outcome notifications missing.');
+scalar('select public.mark_doctor_module_notification_read($1)', [$notification]);
+check(scalar('select is_read from public.notifications where id=$1', [$notification]) === 't', 'Read status was not persisted.');
+sql('commit');
+echo "PASS independent Administrator review, atomic evidence visibility, rejection, outcome notices, read status and audit.\n";
 
 if (getenv('DOCTOR_MEDIA_TEST_STORAGE_ORIGIN')) {
     require_once $root . '/app/services/doctor-media-worker.php';
@@ -272,6 +306,94 @@ if (getenv('DOCTOR_MEDIA_TEST_STORAGE_ORIGIN')) {
     }
     try {
         imagepng(imagecreatetruecolor(12, 12), $pictureFile);
+        if (getenv('DOCTOR_MEDIA_TEST_GATEWAY') === '1') {
+            require_once $root . '/app/services/doctor-media-gateway.php';
+            sql("create role doctor_media_fixture_login login noinherit; grant doctor_media_worker to doctor_media_fixture_login");
+            $fixture = [['path' => $pictureFile, 'name' => 'gateway.png']];
+            $operation = DoctorMediaGateway::operationId();
+            $upload = ['kind' => 'picture', 'operation' => $operation, 'version' => 5];
+            $outcome = DoctorMediaGateway::send($token, $upload, $fixture);
+            check($outcome['state'] === 'committed', 'Gateway upload was not committed.');
+            $originalKey = scalar('select profile_picture_path from public.doctor_profiles where id=$1', [uuid(21)]);
+            check(DoctorMediaGateway::send($token, $upload, $fixture) === $outcome, 'Gateway replay changed the result.');
+            check(DoctorMediaGateway::send($token, ['kind' => 'result', 'operation' => $operation]) === $outcome, 'Gateway reconciliation failed.');
+            $replacement = DoctorMediaGateway::send($token, [
+                'kind' => 'picture', 'operation' => DoctorMediaGateway::operationId(), 'version' => 6,
+            ], $fixture);
+            check($replacement['state'] === 'committed', 'Gateway replacement was not committed.');
+            $replacementKey = scalar('select profile_picture_path from public.doctor_profiles where id=$1', [uuid(21)]);
+            check($originalKey !== null && $replacementKey !== null && $originalKey !== $replacementKey, 'Picture key was reused.');
+            $removed = DoctorMediaGateway::send($token, [
+                'kind' => 'remove_picture', 'operation' => DoctorMediaGateway::operationId(), 'version' => 7,
+            ]);
+            check($removed['state'] === 'committed', 'Gateway removal was not committed.');
+            $worker->cleanup();
+            check(scalar('select count(*) from storage.objects where name in ($1,$2)', [$originalKey,$replacementKey]) === '0',
+                'Retired pictures were not removed through Storage cleanup.');
+            $before = scalar('select count(*) from public.profile_correction_requests');
+            try {
+                DoctorMediaGateway::send($token, [
+                    'kind' => 'correction', 'operation' => DoctorMediaGateway::operationId(), 'version' => 8,
+                    'correction' => ['field' => 'full_name', 'proposed' => 'Fixture', 'reason' => 'Fixture'],
+                ], $fixture);
+                throw new RuntimeException('Evidence without malware scanning was accepted.');
+            } catch (SupabaseException $error) {
+                check($error->getCode() === 503, 'Unexpected evidence security response.');
+            }
+            check(scalar('select count(*) from public.profile_correction_requests') === $before, 'Rejected evidence created a request.');
+            echo "PASS multipart web-to-worker transport, upload, replacement, removal, replay and fail-closed evidence.\n";
+            $webOrigin = getenv('DOCTOR_MEDIA_TEST_WEB_ORIGIN');
+            if ($webOrigin && preg_match('~\Ahttp://127\.0\.0\.1:[0-9]+\z~', $webOrigin)) {
+                $http = curl_init();
+                curl_setopt_array($http, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => '', CURLOPT_TIMEOUT => 10,
+                    CURLOPT_FOLLOWLOCATION => false]);
+                $get = static function (string $path) use ($http, $webOrigin): string {
+                    curl_setopt_array($http, [CURLOPT_URL => $webOrigin . $path, CURLOPT_HTTPGET => true]);
+                    return curl_exec($http);
+                };
+                $csrf = $get('/fixture-login');
+                $page = $get('/doctor/profile.php');
+                check(preg_match('/name="picture_ticket" value="([^"]+)"/', $page, $ticket) === 1, 'Picture controls not present in actual Profile route.');
+                $submit = static function (string $csrfToken) use ($http, $webOrigin, $ticket, $pictureFile): int {
+                    curl_setopt_array($http, [CURLOPT_URL => $webOrigin . '/doctor/profile-picture.php',
+                        CURLOPT_POST => true, CURLOPT_POSTFIELDS => [
+                            'csrf' => $csrfToken, 'picture_action' => 'picture', 'picture_ticket' => $ticket[1],
+                            'media[0]' => new CURLFile($pictureFile, 'image/png', 'fixture.png'),
+                        ]]);
+                    curl_exec($http);
+                    return curl_getinfo($http, CURLINFO_RESPONSE_CODE);
+                };
+                check($submit('bad-csrf') === 403, 'Picture request bypassed CSRF.');
+                check($submit($csrf) === 303, 'Picture route did not redirect after save.');
+                check(str_contains($get('/doctor/profile.php'), 'Profile picture saved.'), 'Picture save notice missing.');
+                check(scalar('select version from public.doctor_profiles where id=$1', [uuid(21)]) === '9', 'Picture handler did not commit a versioned write.');
+                $savedImage = $get('/doctor/profile-media.php?kind=picture');
+                check(curl_getinfo($http, CURLINFO_RESPONSE_CODE) === 200
+                    && str_starts_with($savedImage, "\x89PNG"), 'Saved private picture did not display.');
+                $roundTrips = [];
+                for ($sample = 0; $sample < 20; $sample++) {
+                    $get('/doctor/profile.php');
+                    $roundTrips[] = curl_getinfo($http, CURLINFO_TOTAL_TIME);
+                }
+                sort($roundTrips);
+                printf("MEASURE local synthetic Profile GET, n=20, median=%.3fs, p95=%.3fs.\n",
+                    ($roundTrips[9] + $roundTrips[10]) / 2, $roundTrips[18]);
+                check(preg_match('/name="picture_action" value="remove_picture">\s*<input[^>]+name="picture_ticket" value="([^"]+)"/',
+                    $get('/doctor/profile.php'), $removeTicket) === 1, 'Removal control missing.');
+                curl_setopt_array($http, [CURLOPT_URL => $webOrigin . '/doctor/profile-picture.php',
+                    CURLOPT_POST => true, CURLOPT_POSTFIELDS => [
+                        'csrf' => $csrf, 'picture_action' => 'remove_picture',
+                        'picture_ticket' => $removeTicket[1], 'confirm_remove' => '1',
+                    ]]);
+                curl_exec($http);
+                check(curl_getinfo($http, CURLINFO_RESPONSE_CODE) === 303
+                    && scalar('select profile_picture_path from public.doctor_profiles where id=$1', [uuid(21)]) === null,
+                    'Picture removal did not clear the reference.');
+                check(str_contains($get('/doctor/profile.php'), 'Profile picture removed.'), 'Picture removal notice missing.');
+                curl_close($http);
+                echo "PASS authenticated actual Profile HTTP form, invalid CSRF rejection, multipart picture save and feedback.\n";
+            }
+        } else {
         $created = $worker->execute($token, uuid(51), 'picture', 5, [['path' => $pictureFile, 'name' => 'photo.png']]);
         $key = scalar('select profile_picture_path from public.doctor_profiles where id=$1', [uuid(21)]);
         check($created['state'] === 'committed' && $key !== null && $worker->result($token, uuid(51)) === $created,
@@ -287,6 +409,7 @@ if (getenv('DOCTOR_MEDIA_TEST_STORAGE_ORIGIN')) {
         check(scalar("select count(*) from storage.objects where name in ($1,$2)", [$key,$nextKey]) === '0',
             'Worker did not call Storage cleanup.');
         echo "PASS PHP worker, PostgreSQL bridge, loopback Auth/Storage upload, lost response, replacement, removal and API cleanup.\n";
+        }
     } finally {
         unlink($pictureFile);
     }

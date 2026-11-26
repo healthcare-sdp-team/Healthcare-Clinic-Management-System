@@ -16,7 +16,17 @@ $approved = '20261127000000_prepare_doctor_media_worker.sql'
 $expectedHash = 'C0F3B5332FD1130B1E0B2586B90B3C9A6D6D77E79A36126031BD5B89579E00DE'
 $source = Join-Path $PSScriptRoot 'migrations'
 $approvedPath = Join-Path $source $approved
-if ((Get-FileHash -LiteralPath $approvedPath).Hash -ne $expectedHash) {
+$utf8 = [Text.UTF8Encoding]::new($false, $true)
+$approvedBytes = [IO.File]::ReadAllBytes($approvedPath)
+# A Windows checkout can translate line endings. Emit exactly the reviewed LF bytes.
+$approvedBytes = $utf8.GetBytes($utf8.GetString($approvedBytes).Replace("`r`n", "`n"))
+$hasher = [Security.Cryptography.SHA256]::Create()
+try {
+    $approvedHash = [BitConverter]::ToString($hasher.ComputeHash($approvedBytes)).Replace('-', '')
+} finally {
+    $hasher.Dispose()
+}
+if ($approvedHash -ne $expectedHash) {
     throw 'The approved migration bytes have changed. Obtain a new review before preparing a release.'
 }
 
@@ -40,7 +50,12 @@ $release = Join-Path ([IO.Path]::GetTempPath()) ('clinic-phase5-release-' + [gui
 $target = Join-Path $release 'supabase/migrations'
 New-Item -ItemType Directory -Path $target | Out-Null
 foreach ($name in $copies.Keys) {
-    Copy-Item -LiteralPath $copies[$name] -Destination (Join-Path $target $name)
+    $destination = Join-Path $target $name
+    if ($name -eq $approved) {
+        [IO.File]::WriteAllBytes($destination, $approvedBytes)
+    } else {
+        Copy-Item -LiteralPath $copies[$name] -Destination $destination
+    }
 }
 if ((Get-FileHash -LiteralPath (Join-Path $target $approved)).Hash -ne $expectedHash) {
     throw 'Release copy does not match the approved migration.'
