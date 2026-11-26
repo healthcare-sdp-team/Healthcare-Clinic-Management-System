@@ -1,4 +1,9 @@
+
 <?php
+
+/** @var array<string, string> $values */
+/** @var string $error */
+/** @var string $success */
 
 $pageTitle = 'Patient Registration';
 
@@ -11,6 +16,14 @@ $brandDescription = 'Create your patient account and access healthcare services 
 
 $showBrandPoints = true;
 $isRegistrationPage = true;
+
+// Initialize messages if they are not provided.
+$error = $error ?? '';
+$success = $success ?? '';
+
+// Initialize registration form values.
+$values = $values ?? [];
+
 $values = array_merge([
     'full_name' => '',
     'date_of_birth' => '',
@@ -18,7 +31,7 @@ $values = array_merge([
     'phone' => '',
     'email' => '',
     'address' => ''
-], is_array($values ?? null) ? $values : []);
+], is_array($values) ? $values : []);
 
 ob_start();
 
