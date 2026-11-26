@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
@@ -6,36 +7,13 @@ require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
+// Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Sample doctor information
-$doctors = [
-    [
-        'id' => 1,
-        'name' => 'Sample Doctor A',
-        'specialisation' => 'General Medicine',
-        'clinic' => 'Central Clinic',
-    ],
-    [
-        'id' => 2,
-        'name' => 'Sample Doctor B',
-        'specialisation' => 'Cardiology',
-        'clinic' => 'City Clinic',
-    ],
-    [
-        'id' => 3,
-        'name' => 'Sample Doctor C',
-        'specialisation' => 'Dermatology',
-        'clinic' => 'Central Clinic',
-    ],
-    [
-        'id' => 4,
-        'name' => 'Sample Doctor D',
-        'specialisation' => 'Paediatrics',
-        'clinic' => 'City Clinic',
-    ],
-];
+// Load temporary doctor information.
+$doctors = require __DIR__ . '/../../app/data/patient-doctors.php';
 
+// Get search and filter values.
 $search = is_string($_GET['search'] ?? null)
     ? trim($_GET['search']) : '';
 
@@ -53,7 +31,7 @@ $clinics = array_unique(
     array_column($doctors, 'clinic')
 );
 
-// Filter doctors
+// Filter doctors.
 $filteredDoctors = array_filter(
     $doctors,
     function ($doctor) use ($search, $specialisation, $clinic) {
@@ -78,11 +56,16 @@ ob_start();
 
 <div class="patient-dashboard">
 
-    <form method="get" action="/patient/doctors.php"
+    <!-- Doctor search and filters -->
+
+    <form method="get"
+          action="/patient/doctors.php"
           class="doctor-filter">
 
         <div class="doctor-filter-field">
+
             <label for="search">Search Doctor</label>
+
             <input
                 type="search"
                 id="search"
@@ -90,12 +73,15 @@ ob_start();
                 placeholder="Enter doctor name"
                 value="<?= dashboardEscape($search) ?>"
             >
+
         </div>
 
         <div class="doctor-filter-field">
+
             <label for="specialisation">Specialisation</label>
 
             <select id="specialisation" name="specialisation">
+
                 <option value="">All Specialisations</option>
 
                 <?php foreach ($specialisations as $item): ?>
@@ -111,12 +97,15 @@ ob_start();
                 <?php endforeach; ?>
 
             </select>
+
         </div>
 
         <div class="doctor-filter-field">
+
             <label for="clinic">Clinic</label>
 
             <select id="clinic" name="clinic">
+
                 <option value="">All Clinics</option>
 
                 <?php foreach ($clinics as $item): ?>
@@ -132,6 +121,7 @@ ob_start();
                 <?php endforeach; ?>
 
             </select>
+
         </div>
 
         <div class="doctor-filter-actions">
@@ -148,20 +138,28 @@ ob_start();
 
     </form>
 
+    <!-- Doctor search results -->
+
     <div class="patient-section-header">
+
         <h2>Available Doctors</h2>
 
         <p>
             <?= count($filteredDoctors) ?> doctor(s) found
         </p>
+
     </div>
 
     <?php if (empty($filteredDoctors)): ?>
 
         <div class="doctor-empty">
+
             <i data-lucide="search"></i>
+
             <h3>No doctors found</h3>
+
             <p>Try another name or change your filters.</p>
+
         </div>
 
     <?php else: ?>
@@ -175,7 +173,9 @@ ob_start();
                 <div class="doctor-profile">
 
                     <div class="doctor-avatar">
+
                         <i data-lucide="stethoscope"></i>
+
                     </div>
 
                     <h3>
@@ -183,25 +183,37 @@ ob_start();
                     </h3>
 
                     <p class="doctor-specialisation">
+
                         <?= dashboardEscape(
                             $doctor['specialisation']
                         ) ?>
+
                     </p>
 
                     <p class="doctor-clinic">
+
                         <i data-lucide="map-pin"></i>
 
                         <?= dashboardEscape($doctor['clinic']) ?>
+
                     </p>
 
                     <div class="doctor-card-actions">
 
-                        <?= renderButton([
-                            'text' => 'View Profile',
-                            'variant' => 'outline',
-                            'fullWidth' => true,
-                            'disabled' => true,
-                        ]) ?>
+                        <!-- View doctor profile -->
+
+                        <a
+                            href="/patient/doctor-profile.php?id=<?= (int) $doctor['id'] ?>"
+                            class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover ui-btn--full"
+                        >
+
+                            <span class="ui-btn__text">
+                                View Profile
+                            </span>
+
+                        </a>
+
+                        <!-- Appointment booking will be added later -->
 
                         <?= renderButton([
                             'text' => 'Book Appointment',
