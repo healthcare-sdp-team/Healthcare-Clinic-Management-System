@@ -24,6 +24,20 @@ function dashboardUrl(string $url): string
     return $url;
 }
 
+/** Render a validated logoutAction with a same-origin path and a session CSRF token. */
+function renderDashboardLogoutForm(array $action, string $buttonClass): void
+{
+    ?>
+    <form action="<?= dashboardEscape($action['url']) ?>" method="post">
+        <input type="hidden" name="csrf" value="<?= dashboardEscape($action['csrf']) ?>">
+        <button type="submit" class="<?= dashboardEscape($buttonClass) ?>" title="Log out">
+            <i data-lucide="log-out" aria-hidden="true"></i>
+            <span class="dashboard-nav-label">Log out</span>
+        </button>
+    </form>
+    <?php
+}
+
 function renderDashboardLayout(array $options = []): string
 {
     static $instance = 0;
@@ -42,6 +56,7 @@ function renderDashboardLayout(array $options = []): string
         'logo' => '',
         'settingsUrl' => '',
         'logoutUrl' => '',
+        'logoutAction' => null,
         'profileUrl' => '',
         'profileMenu' => true,
         'breadcrumbs' => [],
@@ -54,6 +69,12 @@ function renderDashboardLayout(array $options = []): string
     }
 
     $layout['navigation'] ??= $navigation[$role];
+    $action = $layout['logoutAction'];
+    $actionUrl = is_string($action['url'] ?? null) ? dashboardUrl($action['url']) : '';
+    $csrf = $action['csrf'] ?? null;
+    $layout['logoutAction'] = str_starts_with($actionUrl, '/') && is_string($csrf) && $csrf !== ''
+        ? ['url' => $actionUrl, 'csrf' => $csrf]
+        : null;
     $layout['user'] += ['name' => '', 'roleLabel' => ucfirst($role), 'avatarUrl' => '', 'initials' => ''];
     $layout['id'] = 'dashboard-' . ++$instance;
     $e = 'dashboardEscape';

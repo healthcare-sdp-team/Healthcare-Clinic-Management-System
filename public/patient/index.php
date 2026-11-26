@@ -561,3 +561,5 @@ $content = ob_get_clean();
 </body>
 
 </html>
+$role = 'patient';
+require __DIR__ . '/../../app/views/auth/role-destination.php';

@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 class SupabaseException extends RuntimeException
 {
+    public function __construct(
+        string $message,
+        int $code = 0,
+        ?Throwable $previous = null,
+        public readonly ?string $apiCode = null,
+        public readonly ?string $apiMessage = null
+    ) {
+        parent::__construct($message, $code, $previous);
+    }
 }
 
 final class PasswordCompletionPreflightException extends SupabaseException
@@ -116,15 +125,21 @@ final class SupabaseClient
     }
 
     /**
-     * Send a JSON request to an application-selected Supabase API path.
+     * Send a request to an application-selected Supabase API path.
      * Pass the signed-in user's access token for operations covered by user-level RLS.
+     *
+     * When $contentType is provided, $body is treated as a raw payload (e.g. binary
+     * storage upload) and sent as-is. When omitted, $body is JSON-encoded.
      */
     public function request(
         string $method,
         string $path,
         #[SensitiveParameter] mixed $body = null,
         #[SensitiveParameter] ?string $accessToken = null,
-        ?string $prefer = null
+        ?string $prefer = null,
+        ?string &$contentRange = null,
+        ?int $downloadLimit = null,
+        ?string $contentType = null
     ): mixed {
         $method = strtoupper($method);
         if (!in_array($method, ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
@@ -132,7 +147,11 @@ final class SupabaseClient
             throw new SupabaseException('Unsupported Supabase API path or HTTP method.');
         }
 
-        $headers = ['apikey: ' . $this->apiKey, 'Accept: application/json'];
+        if ($downloadLimit !== null && ($downloadLimit < 1 || $downloadLimit > 10485760
+            || $method !== 'GET' || $accessToken === null || !str_starts_with($path, '/storage/v1/object/authenticated/'))) {
+            throw new SupabaseException('Invalid private media request.');
+        }
+        $headers = ['apikey: ' . $this->apiKey, 'Accept: ' . ($downloadLimit === null ? 'application/json' : '*/*')];
         if ($accessToken !== null && self::jwtRole($accessToken) !== 'authenticated') {
             throw new SupabaseException('Expected a Supabase user access token.');
         }
@@ -144,7 +163,13 @@ final class SupabaseClient
             if (preg_match('/[^\x20-\x7e]/', $prefer)) {
                 throw new SupabaseException('Invalid Supabase Prefer header.');
             }
-            $headers[] = 'Prefer: ' . $prefer;
+            // Prefer can be comma-separated (e.g., "count=exact,return=minimal")
+            foreach (explode(',', $prefer) as $token) {
+                $token = trim($token);
+                if ($token !== '') {
+                    $headers[] = 'Prefer: ' . $token;
+                }
+            }
         }
 
         $options = [
@@ -155,13 +180,42 @@ final class SupabaseClient
             CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_TIMEOUT => $this->timeout,
         ];
+        if ($prefer === 'count=exact') {
+            $contentRange = null;
+            $options[CURLOPT_HEADERFUNCTION] = static function ($handle, string $line) use (&$contentRange): int {
+                if (stripos($line, 'Content-Range:') === 0) {
+                    $contentRange = trim(substr($line, strlen('Content-Range:')));
+                }
+                return strlen($line);
+            };
+        }
+        $download = '';
+        if ($downloadLimit !== null) {
+            $options[CURLOPT_WRITEFUNCTION] = static function ($handle, string $chunk) use (&$download, $downloadLimit): int {
+                if (strlen($download) + strlen($chunk) > $downloadLimit) {
+                    return 0;
+                }
+                $download .= $chunk;
+                return strlen($chunk);
+            };
+        }
         if ($body !== null) {
-            try {
-                $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR);
-            } catch (JsonException) {
-                throw new SupabaseException('Unable to encode the Supabase request as JSON.');
+            if ($contentType !== null) {
+                // Raw payload (binary upload, custom content types, etc.)
+                if (!is_string($body)) {
+                    throw new SupabaseException('Raw body must be a string when a custom Content-Type is set.');
+                }
+                $options[CURLOPT_POSTFIELDS] = $body;
+                $headers[] = 'Content-Type: ' . $contentType;
+            } else {
+                // JSON (default)
+                try {
+                    $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR);
+                } catch (JsonException) {
+                    throw new SupabaseException('Unable to encode the Supabase request as JSON.');
+                }
+                $headers[] = 'Content-Type: application/json';
             }
-            $headers[] = 'Content-Type: application/json';
         }
         $options[CURLOPT_HTTPHEADER] = $headers;
 
@@ -184,7 +238,17 @@ final class SupabaseClient
         }
 
         if ($status < 200 || $status >= 300) {
-            throw new SupabaseException("Supabase returned HTTP {$status}.", $status);
+            $error = json_decode($downloadLimit === null ? $response : $download, true);
+            $code = $error['code'] ?? null;
+            throw new SupabaseException(
+                "Supabase returned HTTP {$status}.",
+                $status,
+                apiCode: is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code) ? $code : null,
+                apiMessage: is_string($error['message'] ?? null) ? $error['message'] : null
+            );
+        }
+        if ($downloadLimit !== null) {
+            return $download;
         }
         if ($response === '') {
             return null;
