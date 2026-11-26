@@ -45,6 +45,8 @@ function renderStatCard(array $options = []): string
         'activity',
         'users',
         'calendar',
+        'calendar-days',
+        'calendar-clock',
         'calendar-check',
         'calendar-x',
         'user-round-check',
@@ -54,7 +56,8 @@ function renderStatCard(array $options = []): string
         'clock',
         'building-2',
         'clipboard-list',
-        'star'
+        'star',
+        'bell'
     ];
 
     $icon = in_array($options['icon'], $allowedIcons, true)
@@ -163,6 +166,7 @@ function renderStatCard(array $options = []): string
     if (
         $href !== '' &&
         !preg_match('/[\x00-\x1F\x7F]/', $href) &&
+        !str_contains($href, '\\') &&
         (
             preg_match('~^https?://~i', $href) ||
             (
