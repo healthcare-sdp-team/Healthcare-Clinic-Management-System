@@ -15,6 +15,7 @@ return [
         'time' => '10:00 AM',
         'fee' => 1500,
         'status' => 'Confirmed',
+        'reason' => 'General health consultation.',
     ],
     [
         'reference' => 'APT-002',
@@ -26,6 +27,7 @@ return [
         'time' => '11:30 AM',
         'fee' => 2500,
         'status' => 'Pending',
+        'reason' => 'Routine heart health consultation.',
     ],
     [
         'reference' => 'APT-003',
@@ -37,6 +39,7 @@ return [
         'time' => '09:00 AM',
         'fee' => 2000,
         'status' => 'Completed',
+        'reason' => 'Skin health consultation.',
     ],
     [
         'reference' => 'APT-004',
@@ -48,6 +51,7 @@ return [
         'time' => '10:00 AM',
         'fee' => 1500,
         'status' => 'Completed',
+        'reason' => 'Routine medical check-up.',
     ],
     [
         'reference' => 'APT-005',
@@ -59,5 +63,6 @@ return [
         'time' => '03:00 PM',
         'fee' => 1800,
         'status' => 'Cancelled',
+        'reason' => 'Routine child health consultation.',
     ],
 ];

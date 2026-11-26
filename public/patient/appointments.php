@@ -434,6 +434,8 @@ ob_start();
 
                         </div>
 
+                        <!-- Appointment actions -->
+
                         <div class="appointment-card-actions">
 
                             <a href="/patient/doctor-profile.php?id=<?= (int) $appointment['doctor_id'] ?>"
@@ -441,6 +443,17 @@ ob_start();
 
                                 <span class="ui-btn__text">
                                     View Doctor
+                                </span>
+
+                            </a>
+
+                            <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+
+                                <i data-lucide="eye"></i>
+
+                                <span class="ui-btn__text">
+                                    View Details
                                 </span>
 
                             </a>
