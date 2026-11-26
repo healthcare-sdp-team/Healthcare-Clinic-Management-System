@@ -82,6 +82,16 @@ ob_start();
                 ]) ?>
             </form>
 
+            <p style="text-align: center; margin-top: 1.25rem;">
+
+                Don't have an account?
+
+                <a class="clinic-login__link"
+                   href="/auth/register.php">
+                    Register as a Patient
+                </a>
+            </p>
+
             <p class="clinic-login__security">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

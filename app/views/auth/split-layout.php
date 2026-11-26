@@ -9,6 +9,14 @@
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/auth.css">
     <link rel="stylesheet" href="/assets/css/login.css">
+    <?php if (!empty($isRegistrationPage)): ?>
+
+        <link rel="stylesheet"
+              href="/assets/css/register.css">
+
+        <script src="/assets/js/register.js" defer></script>
+
+    <?php endif; ?>
     <script src="/assets/js/button.js" defer></script>
     <script src="/assets/js/auth.js" defer></script>
 </head>
