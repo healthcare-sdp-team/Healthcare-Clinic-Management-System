@@ -145,12 +145,10 @@ if ($method === 'GET') {
 
 if ($profile !== null) {
     $assignments = null;
-    if (($_GET['clinics'] ?? null) === '1') {
-        try {
-            $assignments = renderDoctorAssignments($service->assignments());
-        } catch (SupabaseException) {
-            $assignments = doctorAssignmentError();
-        }
+    try {
+        $assignments = renderDoctorAssignments($service->assignments());
+    } catch (SupabaseException) {
+        $assignments = doctorAssignmentError();
     }
     $user = ['name' => $profile['full_name'], 'initials' => doctorProfileInitials($profile['full_name'])];
     $form = doctorCorrectionForm($service, $profile, $account['id'], $correctionPost, $correctionPost ? $_POST : $_GET);

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/doctor-media-gateway.php';
+
 const DOCTOR_CORRECTION_FIELDS = [
     'full_name' => 'Full name',
     'registration_number' => 'Medical registration number',
@@ -140,6 +142,12 @@ function doctorCorrectionForm(DoctorProfileService $service, array $profile, str
         return $form;
     }
     if ($stage === 'revise') {
+        if (isset($snapshot['media_operation'])) {
+            http_response_code(409);
+            $form['confirmation'] = $saved;
+            $form['message'] = 'Retry the evidence submission or check request history before starting a different draft.';
+            return $form;
+        }
         unset($_SESSION['doctor_correction_tickets'][$ticket]['confirmation']);
         return $form;
     }
@@ -175,12 +183,55 @@ function doctorCorrectionForm(DoctorProfileService $service, array $profile, str
         return $form;
     }
 
+    $mediaOperation = $snapshot['media_operation'] ?? null;
     try {
-        $service->submitCorrection($field, $saved['proposed'], $draft['reason'], $snapshot['version']);
+        $files = DoctorMediaGateway::files($_FILES['media'] ?? [], 3, 10485760);
+        if ($files !== [] || $mediaOperation !== null) {
+            if (!DoctorMediaGateway::enabled(true)) {
+                throw new SupabaseException('Evidence unavailable.', 503);
+            }
+            $token = $_SESSION['auth']['access'];
+            if ($files === []) {
+                // A retry without re-selected files must never create an evidence-free request.
+                $result = DoctorMediaGateway::send($token, ['kind' => 'result', 'operation' => $mediaOperation]);
+            } else {
+                $mediaOperation ??= DoctorMediaGateway::operationId();
+                $_SESSION['doctor_correction_tickets'][$ticket]['media_operation'] = $mediaOperation;
+                try {
+                    $result = DoctorMediaGateway::send($token, [
+                        'kind' => 'correction', 'operation' => $mediaOperation, 'version' => $snapshot['version'],
+                        'correction' => ['field' => $field, 'proposed' => $saved['proposed'], 'reason' => $draft['reason']],
+                    ], $files);
+                } catch (SupabaseException $error) {
+                    if ($error->getCode() !== 503) throw $error;
+                    $result = DoctorMediaGateway::send($token, ['kind' => 'result', 'operation' => $mediaOperation]);
+                }
+            }
+            if (($result['state'] ?? '') !== 'committed') {
+                throw new SupabaseException('Evidence submission could not be confirmed.', 503);
+            }
+        } else {
+            $service->submitCorrection($field, $saved['proposed'], $draft['reason'], $snapshot['version']);
+        }
         unset($_SESSION['doctor_correction_tickets'][$ticket]);
         $_SESSION['doctor_correction_notice'] = 'Correction request submitted. Its status is Pending.';
         authRedirect('/doctor/profile.php?history=1#correction-requests');
+    } catch (InvalidArgumentException $error) {
+        http_response_code(422);
+        $form['confirmation'] = $saved;
+        $form['message'] = $error->getMessage();
+        return $form;
     } catch (SupabaseException $error) {
+        if ($mediaOperation !== null || !empty($_FILES['media']['name'][0])) {
+            http_response_code(in_array($error->getCode(), [403, 409, 422], true) ? $error->getCode() : 503);
+            $form['confirmation'] = $saved;
+            $form['message'] = match ($error->getCode()) {
+                422 => 'Evidence was rejected. Check the selected files before retrying or start a new request.',
+                409 => 'A conflicting request or profile version was found. Check request history before retrying.',
+                default => 'Evidence submission could not be confirmed. Check history or retry with the same files.',
+            };
+            return $form;
+        }
         [$status, $message] = match ($error->apiCode) {
             '23505' => [409, 'A pending request already exists for this field. Check your request history.'],
             '40001' => [409, 'Your profile changed before submission. Review the current saved value and confirm again.'],
