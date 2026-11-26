@@ -31,58 +31,46 @@ $navigation = [
                 'icon' => 'stethoscope',
                 'url' => '/patient/doctors.php',
             ],
+            [
+                'id' => 'appointments',
+                'label' => 'My Appointments',
+                'icon' => 'calendar',
+                'url' => '/patient/appointments.php',
+            ],
         ],
     ],
 ];
 
-// Temporary dashboard summary data.
-$upcomingAppointments = 2;
-$completedAppointments = 5;
+// Load shared sample appointment information.
+$appointments = require __DIR__
+    . '/../../app/data/patient-appointments.php';
+
+// Filter upcoming appointments.
+$upcoming = array_values(array_filter(
+    $appointments,
+    static function (array $appointment): bool {
+        return in_array(
+            $appointment['status'],
+            ['Confirmed', 'Pending'],
+            true
+        );
+    }
+));
+
+// Filter completed appointments.
+$previous = array_values(array_filter(
+    $appointments,
+    static function (array $appointment): bool {
+        return $appointment['status'] === 'Completed';
+    }
+));
+
+// Calculate dashboard summary values.
+$upcomingAppointments = count($upcoming);
+$completedAppointments = count($previous);
+
+// Temporary notification count.
 $unreadNotifications = 3;
-
-// Temporary upcoming appointments.
-$upcoming = [
-    [
-        'reference' => 'APT-001',
-        'doctor' => 'Sample Doctor A',
-        'specialisation' => 'General Medicine',
-        'clinic' => 'Central Clinic',
-        'date' => '28 Nov 2026',
-        'time' => '10:00 AM',
-        'status' => 'Confirmed',
-    ],
-    [
-        'reference' => 'APT-002',
-        'doctor' => 'Sample Doctor B',
-        'specialisation' => 'Cardiology',
-        'clinic' => 'City Clinic',
-        'date' => '30 Nov 2026',
-        'time' => '11:30 AM',
-        'status' => 'Pending',
-    ],
-];
-
-// Temporary previous appointments.
-$previous = [
-    [
-        'reference' => 'APT-003',
-        'doctor' => 'Sample Doctor C',
-        'specialisation' => 'Dermatology',
-        'clinic' => 'Central Clinic',
-        'date' => '20 Nov 2026',
-        'time' => '09:00 AM',
-        'status' => 'Completed',
-    ],
-    [
-        'reference' => 'APT-004',
-        'doctor' => 'Sample Doctor A',
-        'specialisation' => 'General Medicine',
-        'clinic' => 'Central Clinic',
-        'date' => '18 Nov 2026',
-        'time' => '02:00 PM',
-        'status' => 'Completed',
-    ],
-];
 
 // Temporary notifications.
 $notifications = [

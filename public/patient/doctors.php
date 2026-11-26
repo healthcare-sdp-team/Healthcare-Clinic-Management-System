@@ -303,6 +303,12 @@ ob_start();
                     'icon' => 'stethoscope',
                     'url' => '/patient/doctors.php',
                 ],
+                [
+                    'id' => 'appointments',
+                    'label' => 'My Appointments',
+                    'icon' => 'calendar',
+                    'url' => '/patient/appointments.php',
+                ],
             ],
         ],
     ],
