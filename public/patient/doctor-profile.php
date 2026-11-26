@@ -150,11 +150,16 @@ ob_start();
 
             <div class="doctor-detail-header-actions">
 
-                <?= renderButton([
-                    'text' => 'Book Appointment',
-                    'variant' => 'primary',
-                    'disabled' => true,
-                ]) ?>
+                <a
+                    href="/patient/book-appointment.php?id=<?= (int) $selectedDoctor['id'] ?>"
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                >
+
+                    <span class="ui-btn__text">
+                        Book Appointment
+                    </span>
+
+                </a>
 
             </div>
 
@@ -423,11 +428,16 @@ ob_start();
 
             <div class="patient-action-buttons">
 
-                <?= renderButton([
-                    'text' => 'Book Appointment',
-                    'variant' => 'primary',
-                    'disabled' => true,
-                ]) ?>
+                <a
+                    href="/patient/book-appointment.php?id=<?= (int) $selectedDoctor['id'] ?>"
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                >
+
+                    <span class="ui-btn__text">
+                        Book Appointment
+                    </span>
+
+                </a>
 
             </div>
 

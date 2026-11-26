@@ -174,11 +174,16 @@ ob_start();
                 </span>
             </a>
 
-            <?= renderButton([
-                'text' => 'Book Appointment',
-                'variant' => 'primary',
-                'disabled' => true,
-            ]) ?>
+            <a
+                href="/patient/doctors.php"
+                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+            >
+
+                <span class="ui-btn__text">
+                    Book Appointment
+                </span>
+
+            </a>
 
         </div>
 

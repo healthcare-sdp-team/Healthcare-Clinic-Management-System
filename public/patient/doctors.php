@@ -215,12 +215,16 @@ ob_start();
 
                         <!-- Appointment booking will be added later -->
 
-                        <?= renderButton([
-                            'text' => 'Book Appointment',
-                            'variant' => 'primary',
-                            'fullWidth' => true,
-                            'disabled' => true,
-                        ]) ?>
+                        <a
+                            href="/patient/book-appointment.php?id=<?= (int) $doctor['id'] ?>"
+                            class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover ui-btn--full"
+                        >
+
+                            <span class="ui-btn__text">
+                                Book Appointment
+                            </span>
+
+                        </a>
 
                     </div>
 
