@@ -81,7 +81,9 @@ function renderDoctorAssignments(array $assignments): string
         $groups[$key]['clinic'] = $clinic;
         $groups[$key]['rows'][] = [
             'service' => $relation['service']['name'] ?? 'Service details unavailable',
+            'doctor_fee' => $assignment['doctor_fee'] ?? null,
             'status' => $assignment['status'],
+            'assigned_date' => isset($assignment['assigned_at']) ? substr($assignment['assigned_at'], 0, 10) : null,
         ];
     }
 
@@ -106,7 +108,9 @@ function renderDoctorAssignments(array $assignments): string
                 'footer' => false,
                 'columns' => [
                     ['key' => 'service', 'label' => 'Healthcare service'],
-                    ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
+                    ['key' => 'doctor_fee', 'label' => 'Doctor consultation fee', 'type' => 'currency', 'currency' => 'LKR', 'precision' => 2],
+                    ['key' => 'status', 'label' => 'Assignment status', 'type' => 'badge'],
+                    ['key' => 'assigned_date', 'label' => 'Assigned date', 'type' => 'date'],
                 ],
                 'rows' => $group['rows'],
                 'sortable' => false,
@@ -303,7 +307,7 @@ function renderDoctorProfile(
         $tabs = [
             ['id' => 'personal-information',    'label' => 'Personal',      'icon' => 'user-round'],
             ['id' => 'professional-information','label' => 'Professional',  'icon' => 'briefcase-medical'],
-            ['id' => 'clinics-services',        'label' => 'Clinics',       'icon' => 'building-2'],
+            ['id' => 'clinics-services',        'label' => 'Assigned Clinics & Services', 'icon' => 'building-2'],
             ['id' => 'profile-picture-management','label' => 'Picture',     'icon' => 'image'],
         ];
         if ($hasCorrections) {
@@ -427,8 +431,8 @@ function renderDoctorProfile(
             <header class="doctor-section-head">
                 <span class="doctor-section-head__icon" aria-hidden="true"><i data-lucide="building-2"></i></span>
                 <div>
-                    <h2 class="doctor-section-head__title">Clinics &amp; services</h2>
-                    <p class="doctor-section-head__desc">Assignments are managed by your administrator.</p>
+                    <h2 class="doctor-section-head__title">Assigned Clinics &amp; Services</h2>
+                    <p class="doctor-section-head__desc">Clinic assignments and consultation fees are managed by the administrator.</p>
                 </div>
             </header>
             <?php if ($assignments !== null): ?>

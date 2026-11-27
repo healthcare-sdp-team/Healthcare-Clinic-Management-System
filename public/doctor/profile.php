@@ -52,12 +52,16 @@ if ($post) {
 
 try {
     $service = new DoctorProfileService(SupabaseClient::fromEnvironment(), $_SESSION['auth']['access']);
+    $profile = $service->profile($account['id']);
     if ($fragment) {
+        if ($profile === null) {
+            http_response_code(404);
+            exit;
+        }
         header('Content-Type: text/html; charset=UTF-8');
-        echo renderDoctorAssignments($service->assignments());
+        echo renderDoctorAssignments($service->assignments($profile['id']));
         exit;
     }
-    $profile = $service->profile($account['id']);
     if ($historyFragment) {
         if ($profile === null) {
             http_response_code(404);
@@ -146,7 +150,7 @@ if ($method === 'GET') {
 if ($profile !== null) {
     $assignments = null;
     try {
-        $assignments = renderDoctorAssignments($service->assignments());
+        $assignments = renderDoctorAssignments($service->assignments($profile['id']));
     } catch (SupabaseException) {
         $assignments = doctorAssignmentError();
     }

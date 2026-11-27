@@ -76,13 +76,13 @@ return [
                 [
                     'id' => 'booking',
                     'label' => 'Book an Appointment',
-                    'url' => '/patient/index.php',
+                    'url' => '/patient/book-appointment.php',
                     'icon' => 'calendar-plus',
                 ],
                 [
                     'id' => 'appointments',
                     'label' => 'My Appointments',
-                    'url' => '/patient/index.php?tab=appointments',
+                    'url' => '/patient/appointments.php',
                     'icon' => 'calendar-days',
                 ],
             ],

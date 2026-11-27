@@ -178,12 +178,18 @@ final class DoctorProfileService
      * Assignment RLS scopes this read to the signed-in Doctor.
      * Left embeds preserve inactive rows.
      */
-    public function assignments(): array
+    public function assignments(?string $doctorId = null): array
     {
-        return $this->read('doctor_clinic_assignments', [
+        $query = [
             'select' => 'status,clinic_service:clinic_services(status,clinic:clinics(id,clinic_code,name,address,contact_number,email,status),service:healthcare_services(service_code,name,status))',
             'order' => 'assigned_at.desc,id.desc',
-        ]);
+        ];
+        if ($doctorId !== null) {
+            $query['doctor_id'] = 'eq.' . $doctorId;
+            $query['status'] = 'eq.active';
+            $query['select'] = 'doctor_fee,assigned_at,' . $query['select'];
+        }
+        return $this->read('doctor_clinic_assignments', $query);
     }
 
     public function correctionNotifications(

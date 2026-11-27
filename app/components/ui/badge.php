@@ -12,6 +12,7 @@ function badgeStatusColor(mixed $status): string
     // Presentation mapping shared by all dashboard roles.
     static $statusColors = [
         'confirmed' => 'success',
+        'in progress' => 'info',
         'completed' => 'primary',
         'pending' => 'warning',
         'cancelled' => 'danger',
