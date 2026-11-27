@@ -207,7 +207,7 @@ function availabilityShell(string $role, string $page, string $title, string $de
     'role' => $role, 'activePage' => $page, 'pageTitle' => $title, 'pageDescription' => $description,
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
     'content' => '<div class="av-layout">' . $feedback . $content . '</div>',
-]) ?>
+] + ($role === 'doctor' ? ['settingsUrl' => '/doctor/settings.php'] : [])) ?>
 </body>
 </html>
     <?php

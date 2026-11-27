@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../components/ui/card.php';
+require_once __DIR__ . '/../../components/ui/chart-assets.php';
 
 function renderDoctorPage(
     string $activePage,
@@ -9,7 +10,8 @@ function renderDoctorPage(
     string $description,
     string $placeholder,
     ?string $content = null,
-    array $user = []
+    array $user = [],
+    array $dashboardOptions = []
 ): void {
     $passwordChanged = $_SESSION['password_change_notice'] ?? false;
     unset($_SESSION['password_change_notice']);
@@ -32,6 +34,9 @@ function renderDoctorPage(
     <?php if ($activePage === 'profile'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-profile.css">
     <script defer src="/assets/js/doctor-profile.js"></script>
+    <?php elseif ($activePage === 'dashboard'): ?>
+    <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
+    <?= renderChartAssets('/assets') ?>
     <?php endif; ?>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script defer src="/assets/js/layout.js"></script>
@@ -42,11 +47,16 @@ function renderDoctorPage(
     'activePage' => $activePage,
     'pageTitle' => $title,
     'pageDescription' => $description,
-    'className' => $activePage === 'profile' ? 'doctor-profile-dashboard' : '',
+    'className' => match ($activePage) {
+        'profile' => 'doctor-profile-dashboard',
+        'dashboard' => 'doctor-overview',
+        default => '',
+    },
     'user' => $user + ['roleLabel' => 'Doctor', 'initials' => 'D'],
+    'settingsUrl' => '/doctor/settings.php',
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
     'content' => $notice . $content,
-]) ?>
+] + $dashboardOptions) ?>
 <script>
     document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());
 </script>

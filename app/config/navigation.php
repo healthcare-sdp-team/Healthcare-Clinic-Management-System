@@ -58,13 +58,6 @@ return [
             'url' => '/doctor/profile.php',
             'icon' => 'user-round',
         ],
-        [
-            'id' => 'settings',
-            'label' => 'Settings',
-            'url' => '/doctor/settings.php',
-            'icon' => 'settings',
-            'utility' => true,
-        ],
     ],
 
     // Patient navigation
