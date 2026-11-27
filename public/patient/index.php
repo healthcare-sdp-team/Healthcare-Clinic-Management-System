@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
@@ -11,8 +12,39 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 // Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Temporary patient name until profile integration.
+// Default patient information.
 $patientName = 'Patient';
+$patientProfile = null;
+$profileError = '';
+
+// Load the authenticated patient's profile from Supabase.
+try {
+    $patientService = new PatientService($account);
+
+    $patientProfile = $patientService->getProfile();
+
+    if ($patientProfile !== null) {
+        $fullName = trim(
+            (string) ($patientProfile['full_name'] ?? '')
+        );
+
+        if ($fullName !== '') {
+            $patientName = $fullName;
+        }
+    } else {
+        $profileError =
+            'No patient profile is linked to your account. '
+            . 'Please contact the clinic administration.';
+    }
+} catch (RuntimeException $error) {
+    error_log(
+        '[patient_dashboard] Unable to load patient profile.'
+    );
+
+    $profileError =
+        'Unable to load your patient profile. '
+        . 'Please try again later.';
+}
 
 // Patient sidebar navigation.
 $navigation = [
@@ -115,6 +147,41 @@ ob_start();
 
 <div class="patient-dashboard">
 
+    <!-- Patient profile error message -->
+    <?php if ($profileError !== ''): ?>
+
+        <?php ob_start(); ?>
+
+        <div role="alert">
+
+            <h3>Patient Profile Notice</h3>
+
+            <p>
+                <?= dashboardEscape($profileError) ?>
+            </p>
+
+        </div>
+
+        <?php
+        echo renderCard([
+            'content' => ob_get_clean(),
+            'padding' => 'medium',
+            'rounded' => 'xl',
+            'shadow' => 'md',
+            'glow' => false,
+            'hover' => false,
+        ]);
+        ?>
+
+    <?php endif; ?>
+
+    <p class="patient-demo-note">
+        Development preview: Appointment counts,
+        appointment records, notifications and healthcare
+        services below are sample data, not your actual
+        medical information.
+    </p>
+
     <!-- Dashboard summary cards -->
     <div class="dashboard-grid">
 
@@ -166,11 +233,9 @@ ob_start();
                 href="/patient/doctors.php"
                 class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
             >
-
                 <span class="ui-btn__text">
                     Book Appointment
                 </span>
-
             </a>
 
         </div>
@@ -206,39 +271,63 @@ ob_start();
 
             <tbody>
 
+                <?php if (empty($upcoming)): ?>
+
+                    <tr>
+                        <td colspan="7">
+                            No upcoming appointments found.
+                        </td>
+                    </tr>
+
+                <?php endif; ?>
+
                 <?php foreach ($upcoming as $appointment): ?>
 
                     <tr>
 
                         <td>
-                            <?= dashboardEscape($appointment['reference']) ?>
+                            <?= dashboardEscape(
+                                $appointment['reference']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['doctor']) ?>
+                            <?= dashboardEscape(
+                                $appointment['doctor']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['specialisation']) ?>
+                            <?= dashboardEscape(
+                                $appointment['specialisation']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['clinic']) ?>
+                            <?= dashboardEscape(
+                                $appointment['clinic']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['date']) ?>
+                            <?= dashboardEscape(
+                                $appointment['date']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['time']) ?>
+                            <?= dashboardEscape(
+                                $appointment['time']
+                            ) ?>
                         </td>
 
                         <td>
 
                             <span class="patient-status patient-status-<?= dashboardEscape(strtolower($appointment['status'])) ?>">
 
-                                <?= dashboardEscape($appointment['status']) ?>
+                                <?= dashboardEscape(
+                                    $appointment['status']
+                                ) ?>
 
                             </span>
 
@@ -294,39 +383,63 @@ ob_start();
 
             <tbody>
 
+                <?php if (empty($previous)): ?>
+
+                    <tr>
+                        <td colspan="7">
+                            No previous appointments found.
+                        </td>
+                    </tr>
+
+                <?php endif; ?>
+
                 <?php foreach ($previous as $appointment): ?>
 
                     <tr>
 
                         <td>
-                            <?= dashboardEscape($appointment['reference']) ?>
+                            <?= dashboardEscape(
+                                $appointment['reference']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['doctor']) ?>
+                            <?= dashboardEscape(
+                                $appointment['doctor']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['specialisation']) ?>
+                            <?= dashboardEscape(
+                                $appointment['specialisation']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['clinic']) ?>
+                            <?= dashboardEscape(
+                                $appointment['clinic']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['date']) ?>
+                            <?= dashboardEscape(
+                                $appointment['date']
+                            ) ?>
                         </td>
 
                         <td>
-                            <?= dashboardEscape($appointment['time']) ?>
+                            <?= dashboardEscape(
+                                $appointment['time']
+                            ) ?>
                         </td>
 
                         <td>
 
                             <span class="patient-status patient-status-completed">
 
-                                <?= dashboardEscape($appointment['status']) ?>
+                                <?= dashboardEscape(
+                                    $appointment['status']
+                                ) ?>
 
                             </span>
 
@@ -377,11 +490,15 @@ ob_start();
                 <div>
 
                     <h3>
-                        <?= dashboardEscape($notification['title']) ?>
+                        <?= dashboardEscape(
+                            $notification['title']
+                        ) ?>
                     </h3>
 
                     <p>
-                        <?= dashboardEscape($notification['description']) ?>
+                        <?= dashboardEscape(
+                            $notification['description']
+                        ) ?>
                     </p>
 
                 </div>
@@ -423,11 +540,15 @@ ob_start();
                 <div>
 
                     <h3>
-                        <?= dashboardEscape($service['title']) ?>
+                        <?= dashboardEscape(
+                            $service['title']
+                        ) ?>
                     </h3>
 
                     <p>
-                        <?= dashboardEscape($service['description']) ?>
+                        <?= dashboardEscape(
+                            $service['description']
+                        ) ?>
                     </p>
 
                 </div>
@@ -448,13 +569,6 @@ ob_start();
         ?>
 
     </div>
-
-    <p class="patient-demo-note">
-
-        Dashboard information is currently displayed using
-        sample data for development purposes.
-
-    </p>
 
     <!-- Secure logout -->
     <div class="patient-logout">
@@ -498,11 +612,8 @@ $content = ob_get_clean();
     <title>Patient Dashboard | Healthcare Clinic</title>
 
     <link rel="stylesheet" href="/assets/css/theme.css">
-
     <link rel="stylesheet" href="/assets/css/components.css">
-
     <link rel="stylesheet" href="/assets/css/layout.css">
-
     <link rel="stylesheet" href="/assets/css/patient.css">
 
     <script
@@ -551,9 +662,7 @@ $content = ob_get_clean();
 <script>
 
     document.addEventListener('DOMContentLoaded', () => {
-
         window.lucide?.createIcons();
-
     });
 
 </script>
@@ -561,5 +670,3 @@ $content = ob_get_clean();
 </body>
 
 </html>
-$role = 'patient';
-require __DIR__ . '/../../app/views/auth/role-destination.php';
