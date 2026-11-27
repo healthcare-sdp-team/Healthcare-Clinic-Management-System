@@ -308,7 +308,7 @@
 .doctor-profile-tags .ui-badge { white-space: normal; }
 
 /* ==========================================================================
-   Section head (used by panels, corrections, picture panel)
+   Section head (used by panels and picture management)
    ========================================================================== */
 
 .doctor-section-head {
@@ -891,174 +891,12 @@
 }
 
 /* ==========================================================================
-   Corrections
+   Profile forms
    ========================================================================== */
-
-.doctor-corrections {
-    display: grid;
-    gap: 1.25rem;
-}
-
-.doctor-correction-form {
-    display: grid;
-    gap: 1rem;
-    padding: var(--dp-card-pad);
-}
 
 .doctor-form {
     display: grid;
     gap: 1rem;
-}
-
-.doctor-correction-field-pill {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .5rem;
-    padding: .55rem .85rem;
-    border-radius: 999px;
-    background: var(--dp-primary-light);
-    border: 1px solid color-mix(in srgb, var(--dp-primary) 20%, transparent);
-    width: fit-content;
-    max-width: 100%;
-}
-
-.doctor-correction-field-pill__label {
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: var(--dp-primary-dark);
-}
-
-.doctor-correction-field-pill__value {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    color: var(--text-primary);
-}
-
-.doctor-correction-field-pill .doctor-link {
-    margin-inline-start: auto;
-}
-
-.doctor-correction-snapshot {
-    display: grid;
-    gap: .35rem;
-    padding: 1rem 1.15rem;
-    border-radius: var(--dp-radius-md);
-    background: var(--dp-surface-alt);
-    border: 1px solid var(--dp-border);
-    overflow-wrap: anywhere;
-}
-
-.doctor-correction-snapshot--proposed {
-    background: color-mix(in srgb, var(--dp-primary) 5%, var(--surface));
-    border-color: color-mix(in srgb, var(--dp-primary) 20%, transparent);
-}
-
-.doctor-correction-snapshot__label {
-    display: block;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-}
-
-.doctor-correction-snapshot__value {
-    font-size: var(--font-size-sm);
-    line-height: 1.55;
-    color: var(--text-primary);
-}
-
-.doctor-correction-snapshot__reason {
-    font-size: var(--font-size-sm);
-    line-height: 1.6;
-    color: var(--text-primary);
-    white-space: pre-wrap;
-}
-
-.doctor-correction-qualifications {
-    display: grid;
-    gap: .75rem;
-    padding: 1rem;
-    margin: 0;
-    border-radius: var(--dp-radius-md);
-    background: var(--dp-surface-alt);
-    border: 1px solid var(--dp-border);
-}
-
-.doctor-correction-qualifications legend {
-    padding: 0 .35rem;
-}
-
-.doctor-correction-qualification {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: .75rem;
-}
-
-.doctor-correction-values {
-    display: grid;
-    gap: .2rem;
-    padding-inline-start: 1.15rem;
-    margin: 0;
-}
-
-.doctor-correction-values li {
-    font-size: var(--font-size-sm);
-    line-height: 1.55;
-}
-
-/* ==========================================================================
-   Correction detail — document list
-   ========================================================================== */
-
-.doctor-doc-list {
-    margin-top: 1rem;
-}
-
-.doctor-doc-list__heading {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    color: var(--text-primary);
-    margin-block-end: .6rem;
-}
-
-.doctor-doc-list ul {
-    display: grid;
-    gap: .5rem;
-    padding: 0;
-    list-style: none;
-}
-
-.doctor-doc-list__item {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    padding: .75rem 1rem;
-    border-radius: var(--dp-radius-sm);
-    background: var(--dp-surface-alt);
-    border: 1px solid var(--dp-border);
-}
-
-.doctor-doc-list__icon {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: 8px;
-    background: var(--dp-primary-light);
-    color: var(--dp-primary-dark);
-}
-
-.doctor-doc-list__icon svg { width: 1rem; height: 1rem; stroke-width: 1.8; }
-
-.doctor-doc-list__body {
-    display: grid;
-    gap: .15rem;
-    min-width: 0;
 }
 
 /* ==========================================================================
@@ -1329,10 +1167,6 @@
     gap: .75rem;
 }
 
-.doctor-correction-history-loader {
-    min-height: 12rem;
-}
-
 @keyframes doctor-shimmer {
     from { background-position: 200% 0; }
     to   { background-position: -200% 0; }
@@ -1467,7 +1301,6 @@
     .doctor-picture,
     .doctor-editor,
     .doctor-form__actions,
-    .doctor-correction-form,
     .doctor-toast,
     .doctor-link {
         display: none !important;
@@ -1537,18 +1370,8 @@
 }
 
 /* ==========================================================================
-   Corrections history inline + Clinic table cells
+   Clinic table cells
    ========================================================================== */
-
-.doctor-correction-history {
-    display: grid;
-    gap: 1rem;
-}
-
-.doctor-correction-history > .ui-table {
-    border-radius: var(--dp-radius-md);
-    overflow: hidden;
-}
 
 /* Clinic table cells — compact + readable */
 .doctor-clinic-card__table .ui-table {
@@ -1583,12 +1406,6 @@
     padding: 0;
 }
 
-/* Correction panel: ensure visible content when tab active */
-#correction-requests {
-    display: grid;
-    gap: 1.25rem;
-}
-
 /* Loading state for clinics while server fetches */
 #clinics-services .doctor-state--compact {
     padding: 2rem 1rem;
@@ -1608,159 +1425,6 @@
     }
 }
 
-/* ==========================================================================
-   Correction form body wrapper + corrections layout
-   ========================================================================== */
-
-.doctor-corrections {
-    display: grid;
-    gap: 1.25rem;
-}
-
-.doctor-correction-form__body {
-    display: grid;
-    gap: 1rem;
-    min-width: 0;
-}
-
-.doctor-correction-form {
-    display: grid;
-    gap: 1rem;
-}
-
-.doctor-correction-history {
-    display: grid;
-    gap: 1rem;
-    margin-top: .5rem;
-}
-
-.doctor-correction-detail {
-    display: grid;
-    gap: 1rem;
-}
-
-/* ==========================================================================
-   Correction form — aligned layout
-   ========================================================================== */
-
-.doctor-correction-form {
-    display: grid;
-    gap: 1.5rem;
-}
-
-.doctor-correction-form__body {
-    display: grid;
-    gap: 1.25rem;
-    min-width: 0;
-    padding-inline: 0;
-}
-
-/* Pill row — "Editing" + "Change field" aligned on one line */
-.doctor-correction-pill-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: .5rem .75rem;
-    padding: .65rem .9rem;
-    border-radius: var(--dp-radius-md);
-    background: var(--dp-primary-light);
-    border: 1px solid color-mix(in srgb, var(--dp-primary) 22%, transparent);
-}
-
-.doctor-correction-field-pill {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .4rem;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    width: auto;
-    max-width: 100%;
-}
-
-.doctor-correction-field-pill__label {
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: var(--dp-primary-dark);
-}
-
-.doctor-correction-field-pill__value {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-semibold);
-    color: var(--text-primary);
-}
-
-.doctor-link--compact {
-    display: inline-flex;
-    align-items: center;
-    gap: .35rem;
-    padding: .25rem .65rem;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    border-radius: 999px;
-    background: var(--surface);
-    border: 1px solid color-mix(in srgb, var(--dp-primary) 25%, transparent);
-    color: var(--dp-primary-dark);
-    text-decoration: none;
-    transition: background-color .15s ease, border-color .15s ease;
-}
-
-.doctor-link--compact:hover {
-    background: var(--surface);
-    border-color: var(--dp-primary);
-}
-
-.doctor-link--compact svg {
-    width: .85rem;
-    height: .85rem;
-    stroke-width: 2;
-}
-
-/* Snapshot cards */
-.doctor-correction-snapshot {
-    display: grid;
-    gap: .4rem;
-    padding: 1rem 1.15rem;
-    border-radius: var(--dp-radius-md);
-    background: var(--dp-surface-alt);
-    border: 1px solid var(--dp-border);
-    overflow-wrap: anywhere;
-}
-
-.doctor-correction-snapshot--proposed {
-    background: color-mix(in srgb, var(--dp-primary) 6%, var(--surface));
-    border-color: color-mix(in srgb, var(--dp-primary) 22%, transparent);
-}
-
-.doctor-correction-snapshot__label {
-    display: block;
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: .06em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    margin-bottom: -.1rem;
-}
-
-.doctor-correction-snapshot__value {
-    font-size: var(--font-size-sm);
-    line-height: 1.55;
-    color: var(--text-primary);
-}
-
-.doctor-correction-snapshot__reason {
-    font-size: var(--font-size-sm);
-    line-height: 1.6;
-    color: var(--text-primary);
-    white-space: pre-wrap;
-    margin: 0;
-}
-
 /* Form actions — button + Cancel aligned on baseline */
 .doctor-form__actions {
     display: flex;
@@ -1773,30 +1437,6 @@
 }
 
 .doctor-form__actions > .ui-btn { flex: none; }
-
-.doctor-form__actions--correction {
-    justify-content: flex-start;
-    gap: 1rem;
-}
-
-.doctor-link--cancel {
-    display: inline-flex;
-    align-items: center;
-    padding: .5rem .85rem;
-    border-radius: var(--dp-radius-sm);
-    border: 1px solid transparent;
-    color: var(--text-secondary);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    text-decoration: none;
-    transition: color .15s ease, background-color .15s ease, border-color .15s ease;
-}
-
-.doctor-link--cancel:hover {
-    color: var(--text-primary);
-    background: var(--dp-surface-alt);
-    border-color: var(--dp-border);
-}
 
 .doctor-link--cancel:focus-visible {
     outline: none;

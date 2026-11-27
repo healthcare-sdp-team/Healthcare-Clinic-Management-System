@@ -6,7 +6,6 @@ require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/doctor-profile-service.php';
 require_once __DIR__ . '/../../app/views/doctor/shell.php';
 require_once __DIR__ . '/../../app/views/doctor/profile.php';
-require_once __DIR__ . '/../../app/views/doctor/profile-corrections.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
     header('Allow: GET', true, 405);
@@ -60,7 +59,7 @@ try {
                 <i data-lucide="eye" aria-hidden="true"></i>
                 <span>
                     <strong>Preview only.</strong>
-                    This is exactly what patients see in the directory when your profile is public.
+                    This preview shows your saved profile for the patient directory. Professional information is self-reported.
                 </span>
             </div>
 

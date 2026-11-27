@@ -76,7 +76,7 @@ function renderDoctorPictureManagement(array $profile): string
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
                         <input type="hidden" name="picture_action" value="picture">
                         <input type="hidden" name="picture_ticket" value="<?= dashboardEscape($_SESSION['doctor_picture_intents']['picture']['operation']) ?>">
-                        <?= renderDoctorMediaPreview(true, true) ?>
+                        <?= renderDoctorMediaPreview() ?>
                         <div class="doctor-picture__actions">
                             <?= renderButton([
                                 'type' => 'submit',
@@ -118,33 +118,24 @@ function renderDoctorPictureManagement(array $profile): string
     return doctorProfileCard(ob_get_clean(), 'doctor-profile-card--picture');
 }
 
-function renderDoctorMediaPreview(bool $picture, bool $live = false): string
+function renderDoctorMediaPreview(): string
 {
-    $kind = $picture ? 'picture' : 'evidence';
-    $title = $picture ? 'Upload new picture' : 'Supporting documents (optional)';
-    $label = $picture ? 'Select an image' : 'Select up to three documents';
-
     ob_start();
     ?>
-    <section class="doctor-upload" aria-labelledby="media-<?= $kind ?>-title"
-             data-doctor-media-preview="<?= $kind ?>"<?= $live ? ' data-media-live' : '' ?>>
-        <h3 id="media-<?= $kind ?>-title" class="doctor-upload__title"><?= $title ?></h3>
-        <label for="media-<?= $kind ?>-input" class="doctor-upload__dropzone">
-            <span class="doctor-upload__icon" aria-hidden="true"><i data-lucide="<?= $picture ? 'image' : 'file-text' ?>"></i></span>
-            <span class="doctor-upload__label"><?= $label ?></span>
-            <span class="doctor-upload__hint" id="media-<?= $kind ?>-hint">
-                <?= $picture ? 'JPEG, PNG or WebP — max 5 MB' : 'PDF, JPEG or PNG — max 10 MB each' ?>
+    <section class="doctor-upload" aria-labelledby="media-picture-title"
+             data-doctor-media-preview="picture" data-media-live>
+        <h3 id="media-picture-title" class="doctor-upload__title">Upload new picture</h3>
+        <label for="media-picture-input" class="doctor-upload__dropzone">
+            <span class="doctor-upload__icon" aria-hidden="true"><i data-lucide="image"></i></span>
+            <span class="doctor-upload__label">Select an image</span>
+            <span class="doctor-upload__hint" id="media-picture-hint">
+                JPEG, PNG or WebP — max 5 MB
             </span>
-            <input type="file" id="media-<?= $kind ?>-input" class="doctor-upload__input"
-                   <?= $live ? ' name="media[]"' : '' ?>
-                   <?= $live && $picture ? ' required' : '' ?>
-                   aria-describedby="media-<?= $kind ?>-hint"
-                   accept="<?= $picture ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png' ?>"
-                   <?= $picture ? '' : ' multiple' ?>>
+            <input type="file" id="media-picture-input" class="doctor-upload__input"
+                   name="media[]" required aria-describedby="media-picture-hint"
+                   accept="image/jpeg,image/png,image/webp">
         </label>
-        <?php if ($picture): ?>
-            <img class="doctor-upload__preview" alt="Selected profile image preview" hidden>
-        <?php endif; ?>
+        <img class="doctor-upload__preview" alt="Selected profile image preview" hidden>
         <ul class="doctor-upload__list" data-doctor-media-files aria-label="Selected files"></ul>
         <p role="status" class="doctor-upload__status" data-doctor-media-status></p>
         <template data-doctor-media-remove>
