@@ -6,79 +6,330 @@ require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 
-// Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Load sample doctor information.
-$doctors = require __DIR__ . '/../../app/data/patient-doctors.php';
-
-// Validate doctor ID.
-$doctorId = filter_input(
-    INPUT_GET,
-    'id',
-    FILTER_VALIDATE_INT,
-    [
-        'options' => [
-            'min_range' => 1
-        ]
-    ]
-);
-
-$selectedDoctor = null;
-
-if ($doctorId !== false && $doctorId !== null) {
-
-    foreach ($doctors as $doctor) {
-
-        if ($doctor['id'] === $doctorId) {
-
-            $selectedDoctor = $doctor;
-
-            break;
-        }
-    }
-}
-
-// Set page information.
-$pageTitle = 'Book Appointment';
-
-$pageDescription =
-    'Select your preferred consultation date and session.';
-
-if ($selectedDoctor === null) {
-
-    http_response_code(404);
-
-    $pageTitle = 'Doctor Not Found';
-
-    $pageDescription =
-        'The selected doctor is unavailable.';
-}
-
-// Use the clinic's local timezone.
 $timezone = new DateTimeZone('Asia/Colombo');
-
 $today = new DateTimeImmutable('today', $timezone);
 
 $minimumDate = $today->format('Y-m-d');
-
 $maximumDate = $today->modify('+30 days')->format('Y-m-d');
 
-ob_start();
+$isPost = $_SERVER['REQUEST_METHOD'] === 'POST';
+$input = $isPost ? $_POST : $_GET;
 
+function bookingInput(array $input, string $key): string
+{
+    return is_string($input[$key] ?? null)
+        ? trim($input[$key])
+        : '';
+}
+
+function bookingRequestId(): string
+{
+    $bytes = random_bytes(16);
+
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+    return vsprintf(
+        '%s%s-%s-%s-%s-%s%s%s',
+        str_split(bin2hex($bytes), 4)
+    );
+}
+
+function bookingSlotLabel(
+    array $slot,
+    DateTimeZone $timezone
+): string {
+    $start = new DateTimeImmutable($slot['start_at']);
+    $end = new DateTimeImmutable($slot['end_at']);
+
+    return $start->setTimezone($timezone)->format('h:i A')
+        . ' - '
+        . $end->setTimezone($timezone)->format('h:i A');
+}
+
+$doctorCode = bookingInput($input, 'code');
+$clinicServiceId = bookingInput($input, 'clinic_service');
+$appointmentDate = bookingInput($input, 'appointment_date');
+$slotId = bookingInput($input, 'slot_id');
+$reason = bookingInput($input, 'reason');
+$action = bookingInput($input, 'action');
+$requestId = bookingInput($input, 'request_id');
+
+$selectedDoctor = null;
+$selectedService = null;
+$selectedSlot = null;
+
+$services = [];
+$slots = [];
+$availableDates = [];
+$availabilityLoaded = false;
+
+$patientName = 'Patient';
+$profile = null;
+
+$error = '';
+$loadError = false;
+$showPreview = false;
+$appointmentId = null;
+
+$bookingUrl = '/patient/book-appointment.php?code='
+    . rawurlencode($doctorCode);
+
+if ($isPost) {
+    AuthService::verifyCsrf();
+}
+
+try {
+    $patientService = new PatientService($account);
+
+    $profile = $patientService->getProfile();
+
+    if (!empty($profile['full_name'])) {
+        $patientName = $profile['full_name'];
+    }
+
+    $selectedDoctor = $patientService->getDoctorByCode(
+        $doctorCode
+    );
+
+    if ($selectedDoctor === null) {
+        http_response_code(404);
+    }
+
+    if ($selectedDoctor !== null && $profile !== null) {
+
+        $doctorClinics = array_column(
+            $selectedDoctor['assignments'] ?? [],
+            'clinic'
+        );
+
+        $allServices =
+            $patientService->getEligibleClinicServices();
+
+        foreach ($allServices as $service) {
+
+            if (in_array(
+                $service['clinic_name'] ?? '',
+                $doctorClinics,
+                true
+            )) {
+                $services[] = $service;
+            }
+        }
+
+        foreach ($services as $service) {
+
+            if (
+                ($service['clinic_service_id'] ?? '')
+                === $clinicServiceId
+            ) {
+                $selectedService = $service;
+                break;
+            }
+        }
+
+        // Confirm only a previously reviewed booking.
+        if ($isPost && $action === 'confirm') {
+
+            $pending = $_SESSION['patient_booking_preview']
+                ?? null;
+
+            $submitted = [
+                'account_id' => $account['id'],
+                'code' => $doctorCode,
+                'clinic_service' => $clinicServiceId,
+                'appointment_date' => $appointmentDate,
+                'slot_id' => $slotId,
+                'reason' => $reason,
+                'request_id' => $requestId,
+            ];
+
+            if (
+                !is_array($pending) ||
+                ($pending['data'] ?? null) !== $submitted ||
+                ($pending['expires_at'] ?? 0) < time()
+            ) {
+                $error = 'Please preview your appointment again.';
+            } elseif ($selectedService === null) {
+                $error = 'The selected service is unavailable.';
+            } else {
+
+                $appointmentId =
+                    $patientService->bookAppointment(
+                        $requestId,
+                        $slotId,
+                        $clinicServiceId,
+                        $reason
+                    );
+
+                $_SESSION['patient_booking_success'] = [
+                    'account_id' => $account['id'],
+                    'code' => $doctorCode,
+                    'appointment_id' => $appointmentId,
+                ];
+
+                unset($_SESSION['patient_booking_preview']);
+
+                header('Location: ' . $bookingUrl, true, 303);
+                exit;
+            }
+        }
+
+        // Display success after redirect.
+        if (!$isPost) {
+
+            $success = $_SESSION['patient_booking_success']
+                ?? null;
+
+            if (
+                is_array($success) &&
+                ($success['account_id'] ?? null)
+                    === $account['id'] &&
+                ($success['code'] ?? null) === $doctorCode
+            ) {
+                $appointmentId = $success['appointment_id'];
+                unset($_SESSION['patient_booking_success']);
+            }
+        }
+
+        // Load all available dates for the selected doctor and service.
+        if ($appointmentId === null && $selectedService !== null) {
+            $availableDates = $patientService->getAvailableBookingDates(
+                $clinicServiceId, $doctorCode
+            );
+            $availabilityLoaded = true;
+            $slots = $availableDates[$appointmentDate] ?? [];
+        }
+
+        foreach ($slots as $slot) {
+
+            if (($slot['slot_id'] ?? '') === $slotId) {
+                $selectedSlot = $slot;
+                break;
+            }
+        }
+
+        // Prepare a server-validated booking preview.
+        if ($isPost && $action === 'preview') {
+
+            if ($selectedService === null) {
+
+                $error = 'Please select a valid clinic service.';
+
+            } elseif ($selectedSlot === null) {
+
+                $error = 'Please select an available time slot.';
+
+            } elseif (strlen($reason) > 500) {
+
+                $error = 'Reason must not exceed 500 bytes.';
+
+            } else {
+
+                $requestId = bookingRequestId();
+
+                $_SESSION['patient_booking_preview'] = [
+                    'data' => [
+                        'account_id' => $account['id'],
+                        'code' => $doctorCode,
+                        'clinic_service' => $clinicServiceId,
+                        'appointment_date' => $appointmentDate,
+                        'slot_id' => $slotId,
+                        'reason' => $reason,
+                        'request_id' => $requestId,
+                    ],
+                    'expires_at' => time() + 900,
+                ];
+
+                $showPreview = true;
+            }
+        }
+    }
+
+} catch (InvalidArgumentException $exception) {
+
+    $error = $exception->getMessage();
+
+} catch (SupabaseException $exception) {
+
+    error_log('Patient booking Supabase request failed.');
+
+    if ($exception->apiCode === '40001') {
+
+        $error = 'This appointment slot is no longer available. '
+            . 'Please select another slot.';
+
+    } else {
+
+        $error = 'Unable to complete the request. '
+            . 'Please try again.';
+
+        // Preserve the same request ID for uncertain booking results.
+        if ($isPost && $action === 'confirm') {
+
+            $pending = $_SESSION['patient_booking_preview']
+                ?? null;
+
+            if (
+                is_array($pending) &&
+                ($pending['data']['request_id'] ?? null)
+                    === $requestId &&
+                ($pending['data']['account_id'] ?? null)
+                    === $account['id'] &&
+                ($pending['expires_at'] ?? 0) >= time()
+            ) {
+                $showPreview = true;
+            }
+        }
+    }
+
+    if ($selectedDoctor === null) {
+        $loadError = true;
+    }
+
+} catch (Throwable $exception) {
+
+    error_log('Patient appointment booking failed.');
+
+    $error = 'Unable to process your request. '
+        . 'Please try again later.';
+
+    if ($selectedDoctor === null) {
+        $loadError = true;
+    }
+}
+
+$pageTitle = 'Book Appointment';
+
+$pageDescription =
+    'Select a clinic service, appointment date and available time slot.';
+
+$profileUrl = '/patient/doctor-profile.php?code='
+    . rawurlencode($doctorCode);
+
+$doctorName = $selectedDoctor['full_name'] ?? '';
+
+$doctorSpecialisations = implode(
+    ', ',
+    $selectedDoctor['specialisations'] ?? []
+);
+
+ob_start();
 ?>
 
 <div class="patient-dashboard">
 
     <div class="doctor-detail-navigation">
 
-        <a
-            href="<?= $selectedDoctor !== null
-                ? '/patient/doctor-profile.php?id=' . (int) $selectedDoctor['id']
-                : '/patient/doctors.php' ?>"
-            class="doctor-back-link"
-        >
+        <a href="<?= dashboardEscape(
+            $selectedDoctor !== null
+                ? $profileUrl
+                : '/patient/doctors.php'
+        ) ?>" class="doctor-back-link">
 
             <i data-lucide="arrow-left"></i>
 
@@ -90,7 +341,33 @@ ob_start();
 
     </div>
 
-    <?php if ($selectedDoctor === null): ?>
+    <?php if ($error !== ''): ?>
+
+        <section class="booking-card" role="alert">
+
+            <p class="booking-error-text">
+                <?= dashboardEscape($error) ?>
+            </p>
+
+        </section>
+
+    <?php endif; ?>
+
+    <?php if ($loadError): ?>
+
+        <div class="doctor-empty">
+
+            <i data-lucide="alert-circle"></i>
+
+            <h3>Unable to load booking information</h3>
+
+            <a href="<?= dashboardEscape($bookingUrl) ?>">
+                Try Again
+            </a>
+
+        </div>
+
+    <?php elseif ($selectedDoctor === null): ?>
 
         <div class="doctor-empty">
 
@@ -98,242 +375,456 @@ ob_start();
 
             <h3>Doctor not found</h3>
 
-            <p>
-                Please select a valid doctor before booking
-                an appointment.
-            </p>
+            <p>Please select a valid doctor.</p>
 
-            <a
-                href="/patient/doctors.php"
-                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
-            >
-
-                <span class="ui-btn__text">
-                    Find Doctors
-                </span>
-
+            <a href="/patient/doctors.php">
+                Find Doctors
             </a>
 
         </div>
 
-    <?php else: ?>
+    <?php elseif ($profile === null): ?>
 
-        <!-- Selected Doctor -->
+        <section class="booking-card">
+
+            <h2>Patient Profile Required</h2>
+
+            <p>
+                No patient profile is linked to your account.
+                Please contact the clinic administration
+                before booking an appointment.
+            </p>
+
+        </section>
+
+    <?php elseif ($appointmentId !== null): ?>
+
+        <section class="booking-preview">
+
+            <div class="booking-preview-icon">
+                <i data-lucide="check-circle"></i>
+            </div>
+
+            <h2>Appointment Created Successfully</h2>
+
+            <p>Your appointment has been saved.</p>
+
+            <div class="booking-preview-details">
+
+                <div>
+
+                    <span>Doctor</span>
+
+                    <strong>
+                        <?= dashboardEscape($doctorName) ?>
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Booking Reference</span>
+
+                    <strong>
+                        <?= dashboardEscape($appointmentId) ?>
+                    </strong>
+
+                </div>
+
+            </div>
+
+            <a href="/patient/appointments.php"
+               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+
+                <span class="ui-btn__text">
+                    My Appointments
+                </span>
+
+            </a>
+
+        </section>
+
+    <?php else: ?>
 
         <section class="booking-doctor-card">
 
             <div class="doctor-avatar">
-
                 <i data-lucide="stethoscope"></i>
-
             </div>
 
             <div class="booking-doctor-info">
 
                 <h2>
-                    <?= dashboardEscape($selectedDoctor['name']) ?>
+                    <?= dashboardEscape($doctorName) ?>
                 </h2>
 
                 <p class="doctor-specialisation">
+                    <?= dashboardEscape($doctorSpecialisations) ?>
+                </p>
 
+                <p>
                     <?= dashboardEscape(
-                        $selectedDoctor['specialisation']
+                        $selectedDoctor['designation'] ?? ''
                     ) ?>
-
                 </p>
-
-                <p class="booking-clinic">
-
-                    <i data-lucide="map-pin"></i>
-
-                    <?= dashboardEscape($selectedDoctor['clinic']) ?>
-
-                </p>
-
-            </div>
-
-            <div class="booking-doctor-fee">
-
-                <small>Consultation Fee</small>
-
-                <strong>
-
-                    Rs. <?= number_format(
-                        $selectedDoctor['fee'],
-                        2
-                    ) ?>
-
-                </strong>
 
             </div>
 
         </section>
 
-        <!-- Appointment Booking Form -->
+        <?php if ($showPreview): ?>
 
-        <form id="appointment-form">
+            <section class="booking-preview">
+
+                <div class="booking-preview-icon">
+                    <i data-lucide="clipboard-check"></i>
+                </div>
+
+                <h2>Review Your Appointment</h2>
+
+                <div class="booking-preview-details">
+
+                    <div>
+                        <span>Doctor</span>
+                        <strong>
+                            <?= dashboardEscape($doctorName) ?>
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Clinic</span>
+                        <strong>
+                            <?= dashboardEscape(
+                                $selectedService['clinic_name'] ?? ''
+                            ) ?>
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Healthcare Service</span>
+                        <strong>
+                            <?= dashboardEscape(
+                                $selectedService['service_name'] ?? ''
+                            ) ?>
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Appointment Date</span>
+                        <strong>
+                            <?= dashboardEscape($appointmentDate) ?>
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Time Slot</span>
+                        <strong>
+                            <?= dashboardEscape(
+                                $selectedSlot !== null
+                                    ? bookingSlotLabel(
+                                        $selectedSlot,
+                                        $timezone
+                                    )
+                                    : 'Previously selected slot'
+                            ) ?>
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Reason for Visit</span>
+                        <strong>
+                            <?= dashboardEscape(
+                                $reason ?: 'Not provided'
+                            ) ?>
+                        </strong>
+                    </div>
+
+                </div>
+
+                <form method="post"
+                      action="/patient/book-appointment.php">
+
+                    <input type="hidden" name="csrf"
+                           value="<?= dashboardEscape(
+                               AuthService::csrf()
+                           ) ?>">
+
+                    <?php foreach ([
+                        'code' => $doctorCode,
+                        'clinic_service' => $clinicServiceId,
+                        'appointment_date' => $appointmentDate,
+                        'slot_id' => $slotId,
+                        'reason' => $reason,
+                        'request_id' => $requestId,
+                    ] as $key => $value): ?>
+
+                        <input type="hidden"
+                               name="<?= dashboardEscape($key) ?>"
+                               value="<?= dashboardEscape($value) ?>">
+
+                    <?php endforeach; ?>
+
+                    <input type="hidden"
+                           name="action"
+                           value="confirm">
+
+                    <?= renderButton([
+                        'text' => 'Confirm Appointment',
+                        'type' => 'submit',
+                        'variant' => 'primary',
+                        'size' => 'large',
+                        'fullWidth' => true,
+                    ]) ?>
+
+                </form>
+
+                <a href="<?= dashboardEscape($bookingUrl) ?>"
+                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+
+                    <span class="ui-btn__text">
+                        Edit Appointment
+                    </span>
+
+                </a>
+
+            </section>
+
+        <?php else: ?>
 
             <div class="booking-grid">
-
-                <!-- Appointment Details -->
 
                 <section class="booking-card">
 
                     <h2>Appointment Details</h2>
 
                     <p class="booking-description">
-                        Choose your preferred consultation
-                        date and session.
+                        Select a service to view available dates and times.
                     </p>
 
-                    <div class="booking-field">
+                    <form method="get"
+                          action="/patient/book-appointment.php">
 
-                        <label for="appointment-date">
-                            Appointment Date
-                            <span class="booking-required">*</span>
-                        </label>
+                        <input type="hidden"
+                               name="code"
+                               value="<?= dashboardEscape(
+                                   $doctorCode
+                               ) ?>">
 
-                        <input
-                            type="date"
-                            id="appointment-date"
-                            name="appointment_date"
-                            min="<?= dashboardEscape($minimumDate) ?>"
-                            max="<?= dashboardEscape($maximumDate) ?>"
-                            required
-                        >
+                        <div class="booking-field">
 
-                        <small>
-                            Select a date within the next 30 days.
-                        </small>
+                            <label for="clinic-service">
+                                Clinic and Healthcare Service
+                            </label>
 
-                    </div>
+                            <select id="clinic-service"
+                                    name="clinic_service"
+                                    required>
 
-                    <div class="booking-field">
+                                <option value="">
+                                    Select clinic service
+                                </option>
 
-                        <label for="appointment-session">
-                            Consultation Session
-                            <span class="booking-required">*</span>
-                        </label>
+                                <?php foreach ($services as $service): ?>
 
-                        <select
-                            id="appointment-session"
-                            name="appointment_session"
-                            required
-                            disabled
-                        >
-
-                            <option value="">
-                                Select a date first
-                            </option>
-
-                        </select>
-
-                        <small id="session-message"
-                               aria-live="polite">
-
-                            Available sessions will be displayed
-                            after selecting a date.
-
-                        </small>
-
-                    </div>
-
-                    <div class="booking-field">
-
-                        <label for="visit-reason">
-                            Reason for Visit (Optional)
-                        </label>
-
-                        <textarea
-                            id="visit-reason"
-                            name="visit_reason"
-                            rows="4"
-                            maxlength="500"
-                            placeholder="Enter your reason for consultation"
-                        ></textarea>
-
-                        <small id="reason-count">
-                            0 / 500 characters
-                        </small>
-
-                    </div>
-
-                    <!-- Regular Consultation Schedule -->
-
-                    <div class="booking-schedule">
-
-                        <h3>Regular Consultation Schedule</h3>
-
-                        <?php foreach (
-                            $selectedDoctor['sessions'] as $session
-                        ): ?>
-
-                            <div class="booking-schedule-item">
-
-                                <i data-lucide="calendar-days"></i>
-
-                                <div>
-
-                                    <strong>
+                                    <option
+                                        value="<?= dashboardEscape(
+                                            $service['clinic_service_id']
+                                        ) ?>"
+                                        <?= $clinicServiceId ===
+                                            $service['clinic_service_id']
+                                            ? 'selected' : '' ?>
+                                    >
 
                                         <?= dashboardEscape(
-                                            $session['day']
+                                            $service['clinic_name']
+                                            . ' - '
+                                            . $service['service_name']
                                         ) ?>
 
-                                    </strong>
+                                    </option>
 
-                                    <p>
+                                <?php endforeach; ?>
 
-                                        <?= dashboardEscape(
-                                            $session['time']
-                                        ) ?>
+                            </select>
 
-                                    </p>
+                        </div>
 
-                                </div>
+                        <?= renderButton([
+                            'text' => 'Show Available Dates',
+                            'type' => 'submit',
+                            'variant' => 'primary',
+                            'fullWidth' => true,
+                            'disabled' => empty($services),
+                        ]) ?>
 
-                            </div>
+                    </form>
 
-                        <?php endforeach; ?>
+                    <?php if (empty($services)): ?>
 
-                    </div>
+                        <p class="booking-error-text">
+                            No eligible clinic services are available.
+                        </p>
+
+                    <?php endif; ?>
+
+                    <?php if ($availabilityLoaded): ?>
+                        <div class="booking-schedule">
+                            <h3>Available Dates (Next 30 Days)</h3>
+                            <?php if (empty($availableDates)): ?>
+                                <p>No available dates were found for this doctor and service.</p>
+                            <?php else: ?>
+                                <form method="get" action="/patient/book-appointment.php">
+                                    <input type="hidden" name="code" value="<?= dashboardEscape($doctorCode) ?>">
+                                    <input type="hidden" name="clinic_service" value="<?= dashboardEscape($clinicServiceId) ?>">
+                                    <div class="booking-field">
+                                        <label for="appointment-date">Select an available date</label>
+                                        <select id="appointment-date" name="appointment_date" required>
+                                            <option value="">Select date</option>
+                                            <?php foreach ($availableDates as $date => $daySlots): ?>
+                                                <option value="<?= dashboardEscape($date) ?>" <?= $appointmentDate === $date ? 'selected' : '' ?>>
+                                                    <?= dashboardEscape((new DateTimeImmutable($date, $timezone))->format('D, d M Y') . ' — ' . count($daySlots) . ' available slots') ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <?= renderButton(['text' => 'Show Available Times', 'type' => 'submit', 'variant' => 'primary', 'fullWidth' => true]) ?>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (
+                        $selectedService !== null &&
+                        $appointmentDate !== ''
+                    ): ?>
+
+                        <div class="booking-schedule">
+
+                            <h3>Available Time Slots</h3>
+
+                            <?php if (empty($slots)): ?>
+
+                                <p>
+                                    No available slots were found.
+                                    Please select another date or service.
+                                </p>
+
+                            <?php else: ?>
+
+                                <form method="post"
+                                      action="/patient/book-appointment.php">
+
+                                    <input type="hidden"
+                                           name="csrf"
+                                           value="<?= dashboardEscape(
+                                               AuthService::csrf()
+                                           ) ?>">
+
+                                    <?php foreach ([
+                                        'code' => $doctorCode,
+                                        'clinic_service' => $clinicServiceId,
+                                        'appointment_date' => $appointmentDate,
+                                        'action' => 'preview',
+                                    ] as $key => $value): ?>
+
+                                        <input type="hidden"
+                                               name="<?= dashboardEscape($key) ?>"
+                                               value="<?= dashboardEscape($value) ?>">
+
+                                    <?php endforeach; ?>
+
+                                    <div class="booking-field">
+
+                                        <label for="slot-id">
+                                            Consultation Time
+                                        </label>
+
+                                        <select id="slot-id"
+                                                name="slot_id"
+                                                required>
+
+                                            <option value="">
+                                                Select available time
+                                            </option>
+
+                                            <?php foreach ($slots as $slot): ?>
+
+                                                <option
+                                                    value="<?= dashboardEscape(
+                                                        $slot['slot_id']
+                                                    ) ?>"
+                                                    <?= $slotId === $slot['slot_id']
+                                                        ? 'selected' : '' ?>
+                                                >
+
+                                                    <?= dashboardEscape(
+                                                        bookingSlotLabel(
+                                                            $slot,
+                                                            $timezone
+                                                        )
+                                                    ) ?>
+
+                                                </option>
+
+                                            <?php endforeach; ?>
+
+                                        </select>
+
+                                    </div>
+
+                                    <div class="booking-field">
+
+                                        <label for="reason">
+                                            Reason for Visit (Optional)
+                                        </label>
+
+                                        <textarea
+                                            id="reason"
+                                            name="reason"
+                                            rows="4"
+                                            maxlength="500"
+                                            placeholder="Enter your reason for consultation"
+                                        ><?= dashboardEscape($reason) ?></textarea>
+
+                                    </div>
+
+                                    <?= renderButton([
+                                        'text' => 'Preview Appointment',
+                                        'type' => 'submit',
+                                        'variant' => 'primary',
+                                        'fullWidth' => true,
+                                    ]) ?>
+
+                                </form>
+
+                            <?php endif; ?>
+
+                        </div>
+
+                    <?php endif; ?>
 
                 </section>
-
-                <!-- Booking Summary -->
 
                 <section class="booking-card booking-summary">
 
                     <h2>Booking Summary</h2>
 
-                    <p class="booking-description">
-                        Review your appointment information.
-                    </p>
-
                     <div class="booking-summary-item">
 
-                        <span>Doctor</span>
+                        <span>Patient</span>
 
                         <strong>
-
-                            <?= dashboardEscape(
-                                $selectedDoctor['name']
-                            ) ?>
-
+                            <?= dashboardEscape($patientName) ?>
                         </strong>
 
                     </div>
 
                     <div class="booking-summary-item">
 
-                        <span>Specialisation</span>
+                        <span>Doctor</span>
 
                         <strong>
-
-                            <?= dashboardEscape(
-                                $selectedDoctor['specialisation']
-                            ) ?>
-
+                            <?= dashboardEscape($doctorName) ?>
                         </strong>
 
                     </div>
@@ -343,11 +834,23 @@ ob_start();
                         <span>Clinic</span>
 
                         <strong>
-
                             <?= dashboardEscape(
-                                $selectedDoctor['clinic']
+                                $selectedService['clinic_name']
+                                ?? 'Not selected'
                             ) ?>
+                        </strong>
 
+                    </div>
+
+                    <div class="booking-summary-item">
+
+                        <span>Service</span>
+
+                        <strong>
+                            <?= dashboardEscape(
+                                $selectedService['service_name']
+                                ?? 'Not selected'
+                            ) ?>
                         </strong>
 
                     </div>
@@ -356,51 +859,28 @@ ob_start();
 
                         <span>Appointment Date</span>
 
-                        <strong id="summary-date">
-                            Not selected
-                        </strong>
-
-                    </div>
-
-                    <div class="booking-summary-item">
-
-                        <span>Consultation Session</span>
-
-                        <strong id="summary-session">
-                            Not selected
-                        </strong>
-
-                    </div>
-
-                    <div class="booking-total">
-
-                        <span>Consultation Fee</span>
-
                         <strong>
-
-                            Rs. <?= number_format(
-                                $selectedDoctor['fee'],
-                                2
+                            <?= dashboardEscape(
+                                $appointmentDate ?: 'Not selected'
                             ) ?>
-
                         </strong>
 
                     </div>
 
-                    <?= renderButton([
-                        'text' => 'Preview Appointment',
-                        'id' => 'preview-appointment',
-                        'type' => 'submit',
-                        'variant' => 'primary',
-                        'size' => 'large',
-                        'fullWidth' => true,
-                        'disabled' => true,
-                    ]) ?>
+                    <div class="booking-notice">
 
-                    <a
-                        href="/patient/doctor-profile.php?id=<?= (int) $selectedDoctor['id'] ?>"
-                        class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--full"
-                    >
+                        <i data-lucide="info"></i>
+
+                        <p>
+                            Availability is checked again when
+                            your appointment is submitted.
+                            No online payment is processed.
+                        </p>
+
+                    </div>
+
+                    <a href="<?= dashboardEscape($profileUrl) ?>"
+                       class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--full">
 
                         <span class="ui-btn__text">
                             Cancel
@@ -408,123 +888,11 @@ ob_start();
 
                     </a>
 
-                    <div class="booking-notice">
-
-                        <i data-lucide="info"></i>
-
-                        <p>
-                            This is a development preview.
-                            No appointment or payment will
-                            be processed.
-                        </p>
-
-                    </div>
-
                 </section>
 
             </div>
 
-        </form>
-
-        <!-- Appointment Preview -->
-
-        <section
-            id="appointment-preview"
-            class="booking-preview"
-            hidden
-        >
-
-            <div class="booking-preview-icon">
-
-                <i data-lucide="clipboard-check"></i>
-
-            </div>
-
-            <h2>Appointment Preview Ready</h2>
-
-            <p>
-                Please review your selected appointment details.
-            </p>
-
-            <div class="booking-preview-details">
-
-                <div>
-
-                    <span>Doctor</span>
-
-                    <strong>
-
-                        <?= dashboardEscape(
-                            $selectedDoctor['name']
-                        ) ?>
-
-                    </strong>
-
-                </div>
-
-                <div>
-
-                    <span>Appointment Date</span>
-
-                    <strong id="preview-date"></strong>
-
-                </div>
-
-                <div>
-
-                    <span>Consultation Session</span>
-
-                    <strong id="preview-session"></strong>
-
-                </div>
-
-                <div>
-
-                    <span>Reason for Visit</span>
-
-                    <strong id="preview-reason"></strong>
-
-                </div>
-
-                <div>
-
-                    <span>Consultation Fee</span>
-
-                    <strong>
-
-                        Rs. <?= number_format(
-                            $selectedDoctor['fee'],
-                            2
-                        ) ?>
-
-                    </strong>
-
-                </div>
-
-            </div>
-
-            <p class="booking-preview-note">
-
-                Preview only. Your appointment has not
-                been saved or confirmed.
-
-            </p>
-
-            <?= renderButton([
-                'text' => 'Edit Appointment',
-                'id' => 'edit-appointment',
-                'type' => 'button',
-                'variant' => 'outline',
-            ]) ?>
-
-        </section>
-
-        <p class="patient-demo-note">
-
-            Consultation sessions and fees are displayed
-            using sample data for development purposes.
-
-        </p>
+        <?php endif; ?>
 
     <?php endif; ?>
 
@@ -542,16 +910,11 @@ ob_start();
     <meta name="viewport"
           content="width=device-width, initial-scale=1">
 
-    <title>
-        <?= dashboardEscape($pageTitle) ?> | Healthcare Clinic
-    </title>
+    <title>Book Appointment | Healthcare Clinic</title>
 
     <link rel="stylesheet" href="/assets/css/theme.css">
-
     <link rel="stylesheet" href="/assets/css/components.css">
-
     <link rel="stylesheet" href="/assets/css/layout.css">
-
     <link rel="stylesheet" href="/assets/css/patient.css">
 
     <script defer
@@ -571,7 +934,6 @@ ob_start();
     'navigation' => [
         [
             'label' => 'Patient Portal',
-
             'children' => [
                 [
                     'id' => 'dashboard',
@@ -608,8 +970,13 @@ ob_start();
     ],
 
     'user' => [
-        'name' => 'Patient',
+        'name' => $patientName,
         'roleLabel' => 'Patient',
+    ],
+
+    'logoutAction' => [
+        'url' => '/auth/logout.php',
+        'csrf' => AuthService::csrf(),
     ],
 
     'showSidebarUser' => true,
@@ -621,285 +988,10 @@ ob_start();
 ]) ?>
 
 <script>
-
-document.addEventListener('DOMContentLoaded', () => {
-
-    window.lucide?.createIcons();
-
-});
-
+    document.addEventListener('DOMContentLoaded', () => {
+        window.lucide?.createIcons();
+    });
 </script>
-
-<?php if ($selectedDoctor !== null): ?>
-
-<script>
-
-document.addEventListener('DOMContentLoaded', () => {
-
-    const sessions = <?= json_encode(
-        $selectedDoctor['sessions'],
-        JSON_HEX_TAG |
-        JSON_HEX_AMP |
-        JSON_HEX_APOS |
-        JSON_HEX_QUOT |
-        JSON_THROW_ON_ERROR
-    ) ?>;
-
-    const form = document.getElementById(
-        'appointment-form'
-    );
-
-    const dateInput = document.getElementById(
-        'appointment-date'
-    );
-
-    const sessionInput = document.getElementById(
-        'appointment-session'
-    );
-
-    const sessionMessage = document.getElementById(
-        'session-message'
-    );
-
-    const reasonInput = document.getElementById(
-        'visit-reason'
-    );
-
-    const previewButton = document.getElementById(
-        'preview-appointment'
-    );
-
-    const preview = document.getElementById(
-        'appointment-preview'
-    );
-
-    const summaryDate = document.getElementById(
-        'summary-date'
-    );
-
-    const summarySession = document.getElementById(
-        'summary-session'
-    );
-
-    const days = [
-        'Sunday',
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-        'Saturday'
-    ];
-
-    function formatDate(value) {
-
-        if (!value) {
-
-            return 'Not selected';
-        }
-
-        const date = new Date(value + 'T00:00:00');
-
-        return date.toLocaleDateString('en-GB', {
-            day: '2-digit',
-            month: 'long',
-            year: 'numeric'
-        });
-    }
-
-    function updatePreviewButton() {
-
-        previewButton.disabled =
-            !dateInput.value ||
-            !dateInput.validity.valid ||
-            !sessionInput.value ||
-            sessionInput.disabled;
-    }
-
-    function updateSessions() {
-
-        sessionInput.innerHTML = '';
-
-        sessionInput.disabled = true;
-
-        summaryDate.textContent = formatDate(
-            dateInput.value
-        );
-
-        summarySession.textContent = 'Not selected';
-
-        preview.hidden = true;
-
-        if (!dateInput.value || !dateInput.validity.valid) {
-
-            sessionInput.add(
-                new Option('Select a valid date', '')
-            );
-
-            sessionMessage.textContent =
-                'Please select a valid appointment date.';
-
-            updatePreviewButton();
-
-            return;
-        }
-
-        const selectedDate = new Date(
-            dateInput.value + 'T00:00:00'
-        );
-
-        const selectedDay = days[selectedDate.getDay()];
-
-        const availableSessions = sessions.filter(
-            session => session.day === selectedDay
-        );
-
-        if (availableSessions.length === 0) {
-
-            sessionInput.add(
-                new Option('No sessions available', '')
-            );
-
-            sessionMessage.textContent =
-                'The doctor has no regular consultation sessions on ' +
-                selectedDay + '.';
-
-            sessionMessage.classList.add(
-                'booking-error-text'
-            );
-
-            updatePreviewButton();
-
-            return;
-        }
-
-        sessionInput.add(
-            new Option('Select consultation session', '')
-        );
-
-        availableSessions.forEach(session => {
-
-            sessionInput.add(
-                new Option(session.time, session.time)
-            );
-
-        });
-
-        sessionInput.disabled = false;
-
-        sessionMessage.classList.remove(
-            'booking-error-text'
-        );
-
-        sessionMessage.textContent =
-            'Regular consultation sessions for ' +
-            selectedDay + '.';
-
-        updatePreviewButton();
-    }
-
-    dateInput.addEventListener('change', updateSessions);
-
-    sessionInput.addEventListener('change', () => {
-
-        summarySession.textContent =
-            sessionInput.value || 'Not selected';
-
-        preview.hidden = true;
-
-        updatePreviewButton();
-
-    });
-
-    reasonInput.addEventListener('input', () => {
-
-        document.getElementById(
-            'reason-count'
-        ).textContent =
-            reasonInput.value.length + ' / 500 characters';
-
-        preview.hidden = true;
-
-    });
-
-    form.addEventListener('submit', event => {
-
-        event.preventDefault();
-
-        if (!form.checkValidity() ||
-            !dateInput.value ||
-            !sessionInput.value ||
-            sessionInput.disabled) {
-
-            form.reportValidity();
-
-            return;
-        }
-
-        const selectedDate = new Date(
-            dateInput.value + 'T00:00:00'
-        );
-
-        const selectedDay = days[selectedDate.getDay()];
-
-        const validSession = sessions.some(
-            session =>
-                session.day === selectedDay &&
-                session.time === sessionInput.value
-        );
-
-        if (!validSession) {
-
-            updateSessions();
-
-            return;
-        }
-
-        document.getElementById(
-            'preview-date'
-        ).textContent = formatDate(dateInput.value);
-
-        document.getElementById(
-            'preview-session'
-        ).textContent = sessionInput.value;
-
-        document.getElementById(
-            'preview-reason'
-        ).textContent =
-            reasonInput.value.trim() || 'Not provided';
-
-        preview.hidden = false;
-
-        preview.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start'
-        });
-
-    });
-
-    document.getElementById(
-        'edit-appointment'
-    ).addEventListener('click', () => {
-
-        preview.hidden = true;
-
-        dateInput.focus();
-
-        form.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start'
-        });
-
-    });
-
-    // Initialise the form, including restored browser values.
-    updateSessions();
-
-});
-
-</script>
-
-<?php endif; ?>
 
 </body>
 </html>

@@ -230,4 +230,287 @@ final class PatientService
 
         return null;
     }
+
+    // Get eligible clinic services for patient booking.
+    public function getEligibleClinicServices(): array
+    {
+        $services = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/list_eligible_clinic_services',
+            new stdClass(),
+            $this->accessToken
+        );
+
+        if (!is_array($services) || !array_is_list($services)) {
+            throw new SupabaseException(
+                'Invalid clinic services response.'
+            );
+        }
+
+        return $services;
+    }
+
+    // Get available booking slots for a selected doctor.
+    public function getAvailableBookingDates(
+        string $clinicServiceId,
+        string $doctorCode
+    ): array {
+        $clinicServiceId = trim($clinicServiceId);
+        $doctorCode = trim($doctorCode);
+
+        // Validate clinic service UUID.
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+            $clinicServiceId
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid clinic service ID.'
+            );
+        }
+
+        // Validate doctor code.
+        if ($doctorCode === '' || strlen($doctorCode) > 100) {
+            throw new InvalidArgumentException(
+                'Invalid doctor code.'
+            );
+        }
+
+        // Use the clinic's local timezone.
+        $timezone = new DateTimeZone('Asia/Colombo');
+
+        $today = new DateTimeImmutable('today', $timezone);
+
+        $maximumDate = $today->modify('+30 days');
+
+        $now = new DateTimeImmutable('now', $timezone);
+        $maximumDateString = $maximumDate->format('Y-m-d');
+        $seenSlots = [];
+        $slots = [];
+
+        $cursorAt = null;
+        $cursorSlot = null;
+
+        $pageSize = 100;
+
+        $seenCursors = [];
+
+        do {
+            $result = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/list_doctor_booking_slots',
+                [
+                    'clinic_service' => $clinicServiceId,
+                    'cursor_at' => $cursorAt,
+                    'cursor_slot' => $cursorSlot,
+                    'page_size' => $pageSize,
+                ],
+                $this->accessToken
+            );
+
+            if (!is_array($result) || !array_is_list($result)) {
+                throw new SupabaseException(
+                    'Invalid booking slots response.'
+                );
+            }
+
+            if (empty($result)) {
+                break;
+            }
+
+            foreach ($result as $slot) {
+
+                if (
+                    !is_array($slot) ||
+                    !is_string($slot['start_at'] ?? null) ||
+                    !is_string($slot['end_at'] ?? null) ||
+                    !is_string($slot['slot_id'] ?? null) ||
+                    !is_string($slot['doctor_code'] ?? null)
+                ) {
+                    throw new SupabaseException(
+                        'Invalid booking slot information.'
+                    );
+                }
+
+                $start = new DateTimeImmutable(
+                    $slot['start_at']
+                );
+
+                $start = $start->setTimezone($timezone);
+
+                $slotDate = $start->format('Y-m-d');
+
+                if ($slot['doctor_code'] === $doctorCode &&
+                    $slotDate <= $maximumDateString && $start > $now &&
+                    !isset($seenSlots[$slot['slot_id']])) {
+                    $seenSlots[$slot['slot_id']] = true;
+                    $slots[$slotDate][] = $slot;
+                }
+            }
+
+            $lastSlot = $result[count($result) - 1];
+
+            $nextAt = $lastSlot['start_at'] ?? null;
+
+            $nextSlot = $lastSlot['slot_id'] ?? null;
+
+            if (
+                !is_string($nextAt) ||
+                $nextAt === '' ||
+                !is_string($nextSlot) ||
+                $nextSlot === ''
+            ) {
+                throw new RuntimeException(
+                    'Invalid booking slot pagination.'
+                );
+            }
+
+            $cursorKey = $nextAt . '|' . $nextSlot;
+
+            if (isset($seenCursors[$cursorKey])) {
+                throw new RuntimeException(
+                    'Repeated booking slot pagination cursor.'
+                );
+            }
+
+            $seenCursors[$cursorKey] = true;
+
+            $cursorAt = $nextAt;
+
+            $cursorSlot = $nextSlot;
+
+        } while (count($result) === $pageSize);
+
+        ksort($slots);
+        foreach ($slots as &$daySlots) {
+            usort($daySlots, static fn(array $a, array $b): int =>
+                new DateTimeImmutable($a['start_at']) <=> new DateTimeImmutable($b['start_at']));
+        }
+        unset($daySlots);
+        return $slots;
+    }
+
+    // Get available booking slots for a selected doctor.
+    public function getBookingSlots(
+        string $clinicServiceId,
+        string $doctorCode,
+        string $appointmentDate
+    ): array {
+        $clinicServiceId = trim($clinicServiceId);
+        $doctorCode = trim($doctorCode);
+        $appointmentDate = trim($appointmentDate);
+
+        // Validate clinic service UUID.
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+            $clinicServiceId
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid clinic service ID.'
+            );
+        }
+
+        // Validate doctor code.
+        if ($doctorCode === '' || strlen($doctorCode) > 100) {
+            throw new InvalidArgumentException(
+                'Invalid doctor code.'
+            );
+        }
+
+        // Use the clinic's local timezone.
+        $timezone = new DateTimeZone('Asia/Colombo');
+
+        $today = new DateTimeImmutable('today', $timezone);
+
+        $maximumDate = $today->modify('+30 days');
+
+        // Validate the appointment date.
+        $selectedDate = DateTimeImmutable::createFromFormat(
+            '!Y-m-d',
+            $appointmentDate,
+            $timezone
+        );
+
+        if (
+            $selectedDate === false ||
+            $selectedDate->format('Y-m-d') !== $appointmentDate
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid appointment date.'
+            );
+        }
+
+        // Allow bookings only within the next 30 days.
+        if (
+            $selectedDate < $today ||
+            $selectedDate > $maximumDate
+        ) {
+            throw new InvalidArgumentException(
+                'Appointment date must be within the next 30 days.'
+            );
+        }
+
+        $dates = $this->getAvailableBookingDates($clinicServiceId, $doctorCode);
+        return $dates[$appointmentDate] ?? [];
+    }
+
+    // Create an appointment using the existing Supabase RPC.
+    public function bookAppointment(
+        string $requestId,
+        string $slotId,
+        string $clinicServiceId,
+        ?string $reason = null
+    ): string {
+        $uuidPattern =
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
+
+        foreach ([$requestId, $slotId, $clinicServiceId] as $id) {
+            if (!preg_match($uuidPattern, $id)) {
+                throw new InvalidArgumentException(
+                    'Invalid appointment booking information.'
+                );
+            }
+        }
+
+        $reason = trim($reason ?? '');
+
+        if (strlen($reason) > 500) {
+            throw new InvalidArgumentException(
+                'Reason for visit must not exceed 500 bytes.'
+            );
+        }
+
+        if ($reason === '') {
+            $reason = null;
+        }
+
+        // Ensure the patient has a linked profile.
+        if ($this->getProfile() === null) {
+            throw new RuntimeException(
+                'No patient profile is linked to your account.'
+            );
+        }
+
+        $appointmentId = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/book_doctor_appointment',
+            [
+                'request_id' => $requestId,
+                'slot' => $slotId,
+                'clinic_service' => $clinicServiceId,
+                'reason' => $reason,
+            ],
+            $this->accessToken
+        );
+
+        if (
+            !is_string($appointmentId) ||
+            !preg_match($uuidPattern, $appointmentId)
+        ) {
+            throw new SupabaseException(
+                'Invalid appointment booking response.'
+            );
+        }
+
+        return $appointmentId;
+    }
 }
