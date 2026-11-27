@@ -38,7 +38,6 @@ final class PatientService
     }
 
     // Get the authenticated patient's profile.
-
     public function getProfile(): ?array
     {
         $query = http_build_query([
@@ -76,7 +75,6 @@ final class PatientService
     }
 
     // Get the authenticated patient's appointments.
-
     public function getAppointments(): array
     {
         $profile = $this->getProfile();
@@ -122,7 +120,6 @@ final class PatientService
     }
 
     // Get the patient's recent notifications.
-
     public function getNotifications(int $limit = 5): array
     {
         $limit = max(1, min($limit, 50));
@@ -156,51 +153,81 @@ final class PatientService
 
         return $notifications;
     }
+
     // Get doctors available in the patient directory.
-public function getDoctors(): array
-{
-    $doctors = [];
-    $afterCode = '';
-    $pageSize = 100;
+    public function getDoctors(): array
+    {
+        $doctors = [];
+        $afterCode = '';
+        $pageSize = 100;
+        $seenCodes = [];
 
-    do {
-        $result = $this->client->request(
-            'POST',
-            '/rest/v1/rpc/list_public_doctors',
-            [
-                'after_code' => $afterCode,
-                'page_size' => $pageSize,
-            ],
-            $this->accessToken
-        );
-
-        if (!is_array($result) || !array_is_list($result)) {
-            throw new SupabaseException(
-                'Invalid doctor directory response.'
+        do {
+            $result = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/list_public_doctors',
+                [
+                    'after_code' => $afterCode,
+                    'page_size' => $pageSize,
+                ],
+                $this->accessToken
             );
+
+            if (!is_array($result) || !array_is_list($result)) {
+                throw new SupabaseException(
+                    'Invalid doctor directory response.'
+                );
+            }
+
+            if (empty($result)) {
+                break;
+            }
+
+            $doctors = array_merge($doctors, $result);
+
+            $lastDoctor = $result[count($result) - 1];
+
+            $nextCode = $lastDoctor['doctor_code'] ?? '';
+
+            if (
+                !is_string($nextCode) ||
+                $nextCode === '' ||
+                $nextCode === $afterCode ||
+                isset($seenCodes[$nextCode])
+            ) {
+                throw new RuntimeException(
+                    'Invalid doctor directory pagination.'
+                );
+            }
+
+            $seenCodes[$nextCode] = true;
+
+            $afterCode = $nextCode;
+
+        } while (count($result) === $pageSize);
+
+        return $doctors;
+    }
+
+    // Get a single doctor using the doctor code.
+    public function getDoctorByCode(string $doctorCode): ?array
+    {
+        $doctorCode = trim($doctorCode);
+
+        if ($doctorCode === '' || strlen($doctorCode) > 100) {
+            return null;
         }
 
-        if (empty($result)) {
-            break;
+        $doctors = $this->getDoctors();
+
+        foreach ($doctors as $doctor) {
+
+            if (($doctor['doctor_code'] ?? '') === $doctorCode) {
+
+                return $doctor;
+            }
         }
 
-        $doctors = array_merge($doctors, $result);
-
-        $lastDoctor = $result[count($result) - 1];
-
-        $nextCode = $lastDoctor['doctor_code'] ?? '';
-
-        if (!is_string($nextCode) || $nextCode === ''
-            || $nextCode === $afterCode) {
-            throw new RuntimeException(
-                'Invalid doctor directory pagination.'
-            );
-        }
-
-        $afterCode = $nextCode;
-
-    } while (count($result) === $pageSize);
-
-    return $doctors;
-}
+        return null;
+    }
 }

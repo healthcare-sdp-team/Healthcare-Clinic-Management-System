@@ -6,38 +6,59 @@ require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 
 // Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Load temporary doctor information.
-$doctors = require __DIR__ . '/../../app/data/patient-doctors.php';
-
-// Validate the doctor ID.
-$doctorId = filter_input(
-    INPUT_GET,
-    'id',
-    FILTER_VALIDATE_INT,
-    [
-        'options' => [
-            'min_range' => 1,
-        ],
-    ]
-);
-
+// Default page values.
+$patientName = 'Patient';
 $selectedDoctor = null;
+$profileError = false;
 
-// Find the selected doctor.
-if ($doctorId !== false && $doctorId !== null) {
+// Get the doctor code from the URL.
+$doctorCode = is_string($_GET['code'] ?? null)
+    ? trim($_GET['code'])
+    : '';
 
-    foreach ($doctors as $doctor) {
+// Load the selected doctor from Supabase.
+if ($doctorCode !== '' && strlen($doctorCode) <= 100) {
 
-        if ($doctor['id'] === $doctorId) {
+    try {
 
-            $selectedDoctor = $doctor;
+        $patientService = new PatientService($account);
 
-            break;
+        $selectedDoctor = $patientService->getDoctorByCode(
+            $doctorCode
+        );
+
+    } catch (Throwable $exception) {
+
+        $profileError = true;
+
+        error_log(
+            'Doctor profile could not be loaded.'
+        );
+    }
+}
+
+// Load the authenticated patient's name.
+if (isset($patientService)) {
+
+    try {
+
+        $profile = $patientService->getProfile();
+
+        if (!empty($profile['full_name'])) {
+
+            $patientName = $profile['full_name'];
         }
+
+    } catch (Throwable $exception) {
+
+        error_log(
+            'Patient profile could not be loaded.'
+        );
     }
 }
 
@@ -45,9 +66,18 @@ if ($doctorId !== false && $doctorId !== null) {
 $pageTitle = 'Doctor Profile';
 
 $pageDescription =
-    'View doctor information and consultation sessions.';
+    'View doctor information and assigned clinics.';
 
-if ($selectedDoctor === null) {
+if ($profileError) {
+
+    http_response_code(503);
+
+    $pageTitle = 'Doctor Profile Unavailable';
+
+    $pageDescription =
+        'Doctor information could not be loaded.';
+
+} elseif ($selectedDoctor === null) {
 
     http_response_code(404);
 
@@ -56,6 +86,63 @@ if ($selectedDoctor === null) {
     $pageDescription =
         'The requested doctor profile is unavailable.';
 }
+
+// Prepare doctor information.
+$doctorName = '';
+$designation = '';
+$specialisations = '';
+$clinicNames = [];
+$assignments = [];
+
+if ($selectedDoctor !== null) {
+
+    $doctorName = $selectedDoctor['full_name']
+        ?? 'Doctor';
+
+    $designation = $selectedDoctor['designation']
+        ?: 'Not specified';
+
+    $specialisations = implode(
+        ', ',
+        $selectedDoctor['specialisations'] ?? []
+    );
+
+    $assignments = $selectedDoctor['assignments']
+        ?? [];
+
+    $clinicNames = array_unique(
+        array_filter(
+            array_column($assignments, 'clinic')
+        )
+    );
+}
+
+// Patient sidebar navigation.
+$navigation = [
+    [
+        'label' => 'Patient Portal',
+        'children' => [
+            [
+                'id' => 'dashboard',
+                'label' => 'Dashboard',
+                'icon' => 'layout-dashboard',
+                'url' => '/patient/index.php',
+            ],
+            [
+                'id' => 'doctors',
+                'label' => 'Find Doctors',
+                'icon' => 'stethoscope',
+                'url' => '/patient/doctors.php',
+            ],
+            [
+                'id' => 'appointments',
+                'label' => 'My Appointments',
+                'icon' => 'calendar',
+                'url' => '/patient/appointments.php',
+            ],
+        ],
+    ],
+];
 
 ob_start();
 ?>
@@ -77,9 +164,36 @@ ob_start();
 
     </div>
 
-    <?php if ($selectedDoctor === null): ?>
+    <?php if ($profileError): ?>
 
-        <!-- Invalid doctor ID -->
+        <!-- Database error -->
+
+        <div class="doctor-empty">
+
+            <i data-lucide="alert-circle"></i>
+
+            <h3>Unable to load doctor profile</h3>
+
+            <p>
+                Please try again later.
+            </p>
+
+            <a
+                href="/patient/doctor-profile.php?code=<?= dashboardEscape(rawurlencode($doctorCode)) ?>"
+                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+            >
+
+                <span class="ui-btn__text">
+                    Try Again
+                </span>
+
+            </a>
+
+        </div>
+
+    <?php elseif ($selectedDoctor === null): ?>
+
+        <!-- Invalid doctor code -->
 
         <div class="doctor-empty">
 
@@ -88,11 +202,16 @@ ob_start();
             <h3>Doctor not found</h3>
 
             <p>
-                The requested doctor profile does not exist.
+
+                The requested doctor profile is
+                unavailable in the doctor directory.
+
             </p>
 
-            <a href="/patient/doctors.php"
-               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+            <a
+                href="/patient/doctors.php"
+                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+            >
 
                 <span class="ui-btn__text">
                     Find Doctors
@@ -121,16 +240,23 @@ ob_start();
                 <div class="doctor-detail-name">
 
                     <h2>
-                        <?= dashboardEscape(
-                            $selectedDoctor['name']
-                        ) ?>
+
+                        <?= dashboardEscape($doctorName) ?>
+
                     </h2>
 
                     <p class="doctor-specialisation">
 
                         <?= dashboardEscape(
-                            $selectedDoctor['specialisation']
+                            $specialisations
+                            ?: 'Not specified'
                         ) ?>
+
+                    </p>
+
+                    <p>
+
+                        <?= dashboardEscape($designation) ?>
 
                     </p>
 
@@ -139,7 +265,8 @@ ob_start();
                         <i data-lucide="map-pin"></i>
 
                         <?= dashboardEscape(
-                            $selectedDoctor['clinic']
+                            implode(', ', $clinicNames)
+                            ?: 'Clinic not specified'
                         ) ?>
 
                     </p>
@@ -150,22 +277,24 @@ ob_start();
 
             <div class="doctor-detail-header-actions">
 
-                <a
-                    href="/patient/book-appointment.php?id=<?= (int) $selectedDoctor['id'] ?>"
-                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                <button
+                    type="button"
+                    disabled
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
                 >
 
                     <span class="ui-btn__text">
                         Book Appointment
                     </span>
 
-                </a>
+                </button>
 
             </div>
 
         </div>
 
         <?php
+
         echo renderCard([
             'content' => ob_get_clean(),
             'padding' => 'medium',
@@ -174,6 +303,7 @@ ob_start();
             'glow' => false,
             'hover' => false,
         ]);
+
         ?>
 
         <div class="doctor-detail-grid">
@@ -194,18 +324,20 @@ ob_start();
 
                     <div class="patient-list-icon">
 
-                        <i data-lucide="graduation-cap"></i>
+                        <i data-lucide="id-card"></i>
 
                     </div>
 
                     <div>
 
-                        <span>Qualification</span>
+                        <span>Doctor Code</span>
 
                         <strong>
+
                             <?= dashboardEscape(
-                                $selectedDoctor['qualification']
+                                $doctorCode
                             ) ?>
+
                         </strong>
 
                     </div>
@@ -222,11 +354,14 @@ ob_start();
 
                     <div>
 
-                        <span>Experience</span>
+                        <span>Designation</span>
 
                         <strong>
-                            <?= (int) $selectedDoctor['experience'] ?>
-                            Years
+
+                            <?= dashboardEscape(
+                                $designation
+                            ) ?>
+
                         </strong>
 
                     </div>
@@ -246,9 +381,12 @@ ob_start();
                         <span>Specialisation</span>
 
                         <strong>
+
                             <?= dashboardEscape(
-                                $selectedDoctor['specialisation']
+                                $specialisations
+                                ?: 'Not specified'
                             ) ?>
+
                         </strong>
 
                     </div>
@@ -265,35 +403,12 @@ ob_start();
 
                     <div>
 
-                        <span>Clinic</span>
+                        <span>Assigned Clinics</span>
 
                         <strong>
-                            <?= dashboardEscape(
-                                $selectedDoctor['clinic']
-                            ) ?>
-                        </strong>
 
-                    </div>
+                            <?= count($clinicNames) ?>
 
-                </div>
-
-                <div class="doctor-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="wallet"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Consultation Fee</span>
-
-                        <strong>
-                            Rs. <?= number_format(
-                                $selectedDoctor['fee'],
-                                2
-                            ) ?>
                         </strong>
 
                     </div>
@@ -303,6 +418,7 @@ ob_start();
             </div>
 
             <?php
+
             echo renderCard([
                 'content' => ob_get_clean(),
                 'padding' => 'medium',
@@ -311,31 +427,44 @@ ob_start();
                 'glow' => false,
                 'hover' => false,
             ]);
+
             ?>
 
-            <!-- Consultation sessions -->
+            <!-- Assigned clinics -->
 
             <?php ob_start(); ?>
 
             <div class="patient-section-header">
 
-                <h2>Consultation Sessions</h2>
+                <h2>Assigned Clinics</h2>
 
             </div>
 
             <p class="doctor-session-description">
-                View the doctor's regular consultation schedule.
+
+                Clinics associated with this doctor.
+
             </p>
 
             <div class="doctor-session-list">
 
-                <?php foreach ($selectedDoctor['sessions'] as $session): ?>
+                <?php if (empty($clinicNames)): ?>
+
+                    <p>
+
+                        No clinic information is available.
+
+                    </p>
+
+                <?php endif; ?>
+
+                <?php foreach ($clinicNames as $clinicName): ?>
 
                     <div class="doctor-session-item">
 
                         <div class="patient-list-icon">
 
-                            <i data-lucide="calendar-days"></i>
+                            <i data-lucide="building-2"></i>
 
                         </div>
 
@@ -344,16 +473,14 @@ ob_start();
                             <strong>
 
                                 <?= dashboardEscape(
-                                    $session['day']
+                                    $clinicName
                                 ) ?>
 
                             </strong>
 
                             <span>
 
-                                <?= dashboardEscape(
-                                    $session['time']
-                                ) ?>
+                                Assigned Clinic
 
                             </span>
 
@@ -365,12 +492,8 @@ ob_start();
 
             </div>
 
-            <p class="doctor-session-note">
-                Session times are sample information.
-                Actual availability will be added later.
-            </p>
-
             <?php
+
             echo renderCard([
                 'content' => ob_get_clean(),
                 'padding' => 'medium',
@@ -379,29 +502,31 @@ ob_start();
                 'glow' => false,
                 'hover' => false,
             ]);
+
             ?>
 
         </div>
 
-        <!-- About the doctor -->
+        <!-- Consultation availability -->
 
         <?php ob_start(); ?>
 
         <div class="patient-section-header">
 
-            <h2>About the Doctor</h2>
+            <h2>Consultation Availability</h2>
 
         </div>
 
-        <p class="doctor-about-text">
+        <p class="doctor-session-description">
 
-            <?= dashboardEscape(
-                $selectedDoctor['about']
-            ) ?>
+            Consultation sessions and available booking
+            times will be displayed once appointment
+            booking integration is completed.
 
         </p>
 
         <?php
+
         echo renderCard([
             'content' => ob_get_clean(),
             'padding' => 'medium',
@@ -410,6 +535,7 @@ ob_start();
             'glow' => false,
             'hover' => false,
         ]);
+
         ?>
 
         <!-- Appointment action -->
@@ -421,31 +547,39 @@ ob_start();
                 <h2>Need a consultation?</h2>
 
                 <p>
-                    Book an appointment with this doctor.
+
+                    Appointment booking with this doctor
+                    will be available soon.
+
                 </p>
 
             </div>
 
             <div class="patient-action-buttons">
 
-                <a
-                    href="/patient/book-appointment.php?id=<?= (int) $selectedDoctor['id'] ?>"
-                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                <button
+                    type="button"
+                    disabled
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
                 >
 
                     <span class="ui-btn__text">
                         Book Appointment
                     </span>
 
-                </a>
+                </button>
 
             </div>
 
         </section>
 
         <p class="patient-demo-note">
-            Doctor profile information is displayed using
-            sample data for development purposes.
+
+            Doctor information is loaded from the
+            clinic's doctor directory. Consultation
+            availability and appointment booking
+            integration are currently in progress.
+
         </p>
 
     <?php endif; ?>
@@ -461,19 +595,27 @@ ob_start();
 
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
 
     <title>
+
         <?= dashboardEscape($pageTitle) ?> | Healthcare Clinic
+
     </title>
 
     <link rel="stylesheet" href="/assets/css/theme.css">
+
     <link rel="stylesheet" href="/assets/css/components.css">
+
     <link rel="stylesheet" href="/assets/css/layout.css">
+
     <link rel="stylesheet" href="/assets/css/patient.css">
 
-    <script defer
+    <script
+        defer
         src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
     </script>
 
@@ -487,31 +629,7 @@ ob_start();
 
     'role' => 'patient',
 
-    'navigation' => [
-        [
-            'label' => 'Patient Portal',
-            'children' => [
-                [
-                    'id' => 'dashboard',
-                    'label' => 'Dashboard',
-                    'icon' => 'layout-dashboard',
-                    'url' => '/patient/index.php',
-                ],
-                [
-                    'id' => 'doctors',
-                    'label' => 'Find Doctors',
-                    'icon' => 'stethoscope',
-                    'url' => '/patient/doctors.php',
-                ],
-                [
-                    'id' => 'appointments',
-                    'label' => 'My Appointments',
-                    'icon' => 'calendar',
-                    'url' => '/patient/appointments.php',
-                ],
-            ],
-        ],
-    ],
+    'navigation' => $navigation,
 
     'activePage' => 'doctors',
 
@@ -526,7 +644,7 @@ ob_start();
     ],
 
     'user' => [
-        'name' => 'Patient',
+        'name' => $patientName,
         'roleLabel' => 'Patient',
     ],
 
@@ -539,10 +657,15 @@ ob_start();
 ]) ?>
 
 <script>
+
     document.addEventListener('DOMContentLoaded', () => {
+
         window.lucide?.createIcons();
+
     });
+
 </script>
 
 </body>
+
 </html>
