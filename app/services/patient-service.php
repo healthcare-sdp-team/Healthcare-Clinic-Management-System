@@ -83,7 +83,7 @@ final class PatientService
             return [];
         }
 
-        $query = http_build_query([
+        $appointments = $this->getAppointmentPages('appointments', [
             'select' => implode(',', [
                 'id',
                 'appointment_code',
@@ -100,23 +100,63 @@ final class PatientService
                 'created_at',
             ]),
             'patient_id' => 'eq.' . $profile['id'],
-            'order' => 'appointment_start.desc,id.asc',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ]);
 
-        $appointments = $this->client->request(
-            'GET',
-            '/rest/v1/appointments?' . $query,
-            null,
-            $this->accessToken
+        usort($appointments, static fn(array $a, array $b): int =>
+            new DateTimeImmutable($b['appointment_start']) <=> new DateTimeImmutable($a['appointment_start'])
+            ?: strcmp($a['id'], $b['id'])
         );
 
-        if (!is_array($appointments)) {
-            throw new SupabaseException(
-                'Invalid appointment response.'
-            );
+        return $appointments;
+    }
+
+    public function getAppointmentHistory(): array
+    {
+        $appointments = $this->getAppointments();
+        if ($appointments === []) {
+            return [];
         }
 
+        $labels = $this->getAppointmentPages('rpc/list_scheduling_patient_appointments', [
+            'select' => 'appointment_code,doctor_name,clinic_name,service_name',
+        ]);
+
+        foreach ($appointments as &$appointment) {
+            $appointment += $labels[$appointment['appointment_code']] ?? [];
+        }
+        unset($appointment);
+
         return $appointments;
+    }
+
+    private function getAppointmentPages(string $resource, array $query): array
+    {
+        $query += ['order' => 'appointment_code.asc', 'limit' => 100];
+        $rows = [];
+
+        // Continue until an empty page, even if PostgREST caps pages below the requested limit.
+        do {
+            $page = $this->client->request(
+                'GET',
+                '/rest/v1/' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
+                null,
+                $this->accessToken
+            );
+            if (!is_array($page) || !array_is_list($page)) {
+                throw new SupabaseException('Invalid appointment response.');
+            }
+
+            foreach ($page as $row) {
+                $code = $row['appointment_code'] ?? null;
+                if (!is_string($code) || $code === '' || isset($rows[$code])) {
+                    throw new SupabaseException('Invalid appointment pagination.');
+                }
+                $rows[$code] = $row;
+                $query['appointment_code'] = 'gt.' . $code;
+            }
+        } while ($page !== []);
+
+        return $rows;
     }
 
     // Get the patient's recent notifications.
