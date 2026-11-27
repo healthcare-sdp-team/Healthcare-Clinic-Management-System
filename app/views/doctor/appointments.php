@@ -201,15 +201,12 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
             </nav>
         <?php endif; ?>
         <?php if ($appointment['has_consultation']): ?>
-            <a href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?>">
+            <a href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?><?= $appointment['status'] === 'completed' ? '&amp;view=published' : '' ?>">
                 <?= $appointment['status'] === 'in_progress' ? 'Continue consultation' : 'View consultation' ?>
             </a>
         <?php elseif ($appointment['status'] === 'confirmed' && $start <= new DateTimeImmutable()): ?>
-            <form method="post" action="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?>"
-                  data-appointment-submit>
-                <?php availabilityForm('start', ['version' => $appointment['version']]); ?>
-                <?= availabilityButton('Start consultation') ?>
-            </form>
+            <a class="ui-btn ui-btn--small ui-btn--primary"
+                href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?>">Start Consultation</a>
         <?php endif; ?>
     </section>
     <?php if (in_array($confirm, $actions, true)): ?>
