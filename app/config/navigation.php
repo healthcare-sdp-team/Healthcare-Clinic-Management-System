@@ -1,7 +1,10 @@
 <?php
 
-// Add links here as each role's application routes become available.
+// Navigation links for each application role.
+
 return [
+
+    // Admin navigation
     'admin' => [
         [
             'id' => 'schedules',
@@ -23,6 +26,7 @@ return [
         ],
     ],
 
+    // Doctor navigation
     'doctor' => [
         [
             'id' => 'dashboard',
@@ -63,6 +67,7 @@ return [
         ],
     ],
 
+    // Patient navigation
     'patient' => [
         [
             'label' => 'Patient Portal',
@@ -83,11 +88,13 @@ return [
                     'id' => 'appointments',
                     'label' => 'My Appointments',
                     'url' => '/patient/appointments.php',
-                    'icon' => 'calendar-days',
+                    'icon' => 'calendar',
                 ],
             ],
         ],
     ],
 
+    // Receptionist navigation
     'receptionist' => [],
+
 ];
