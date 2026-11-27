@@ -478,12 +478,11 @@ ob_start();
                                 'disabled' => true,
                             ]) ?>
 
-                            <?= renderButton([
-                                'text' => 'View Details',
-                                'type' => 'button',
-                                'variant' => 'primary',
-                                'disabled' => true,
-                            ]) ?>
+                            <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                <i data-lucide="eye"></i>
+                                <span class="ui-btn__text">View Details</span>
+                            </a>
 
                         </div>
 

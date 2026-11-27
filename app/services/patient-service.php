@@ -6,6 +6,9 @@ require_once __DIR__ . '/supabase-client.php';
 
 final class PatientService
 {
+    private const APPOINTMENT_LABELS_RPC = 'rpc/list_scheduling_patient_appointments';
+    private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
+
     private SupabaseClient $client;
 
     private string $accessToken;
@@ -117,8 +120,8 @@ final class PatientService
             return [];
         }
 
-        $labels = $this->getAppointmentPages('rpc/list_scheduling_patient_appointments', [
-            'select' => 'appointment_code,doctor_name,clinic_name,service_name',
+        $labels = $this->getAppointmentPages(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::APPOINTMENT_LABELS_COLUMNS,
         ]);
 
         foreach ($appointments as &$appointment) {
@@ -129,6 +132,58 @@ final class PatientService
         return $appointments;
     }
 
+    public static function isAppointmentReference(string $reference): bool
+    {
+        return preg_match('/\AAPT[0-9]{3,19}\z/', $reference) === 1;
+    }
+
+    public function getAppointmentDetails(string $reference): ?array
+    {
+        if (!self::isAppointmentReference($reference)) {
+            throw new InvalidArgumentException('Invalid appointment reference.');
+        }
+
+        $profile = $this->getProfile();
+        if ($profile === null) {
+            return null;
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at',
+            'patient_id' => 'eq.' . $profile['id'],
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+        $appointment = $rows[0] ?? null;
+        if (($appointment['patient_id'] ?? null) !== $profile['id']
+            || ($appointment['appointment_code'] ?? null) !== $reference) {
+            return null;
+        }
+
+        $labels = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::APPOINTMENT_LABELS_COLUMNS,
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+
+        return $appointment + ['patient_name' => $profile['full_name']] + ($labels[0] ?? []);
+    }
+
+    private function requestAppointmentRows(string $resource, array $query): array
+    {
+        $rows = $this->client->request(
+            'GET',
+            '/rest/v1/' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
+            null,
+            $this->accessToken
+        );
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw new SupabaseException('Invalid appointment response.');
+        }
+
+        return $rows;
+    }
+
     private function getAppointmentPages(string $resource, array $query): array
     {
         $query += ['order' => 'appointment_code.asc', 'limit' => 100];
@@ -136,15 +191,7 @@ final class PatientService
 
         // Continue until an empty page, even if PostgREST caps pages below the requested limit.
         do {
-            $page = $this->client->request(
-                'GET',
-                '/rest/v1/' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
-                null,
-                $this->accessToken
-            );
-            if (!is_array($page) || !array_is_list($page)) {
-                throw new SupabaseException('Invalid appointment response.');
-            }
+            $page = $this->requestAppointmentRows($resource, $query);
 
             foreach ($page as $row) {
                 $code = $row['appointment_code'] ?? null;
