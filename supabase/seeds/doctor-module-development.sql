@@ -176,11 +176,10 @@ begin
         time '14:00',time '17:00',60,'[]',true,true,array[pg_temp.fixture_uuid('clinic-service:2:1')]);
     perform public.save_doctor_schedule(null,null,clinic,'exception',null,local_today+8,
         time '09:00',time '12:00',30,'[]',true,true,array[service]);
-    perform public.save_doctor_schedule(null,null,clinic,'exception',null,local_today+9,null,null,30,'[]',false,true,'{}');
-    perform public.set_doctor_leave(null,local_today+11,local_today+11,'Fictional single-day leave',false);
-    perform public.set_doctor_leave(null,local_today+15,local_today+17,'Fictional multiple-day leave',false);
-    d := public.set_doctor_leave(null,local_today+20,local_today+20,'Fictional cancelled leave',false);
-    perform public.set_doctor_leave(d,null,null,null,true);
+    perform public.request_clinic_leave(clinic,local_today+9,local_today+9,'personal','Fictional single-day leave');
+    perform public.request_clinic_leave(clinic,local_today+15,local_today+17,'personal','Fictional multiple-day leave');
+    d := public.request_clinic_leave(clinic,local_today+20,local_today+20,'personal','Fictional withdrawn leave');
+    perform public.decide_clinic_leave(d,'withdrawn');
 
     -- Generate historical slots through the same candidate function; never invent timestamps.
     for i in 1..12 loop
@@ -217,10 +216,8 @@ begin
                 select updated_at into timestamp_version from public.consultation_versions where id = consult_version;
                 perform public.publish_doctor_consultation_version(consult_version,timestamp_version);
             end if;
-        elsif i = 9 then
+        elsif i in (9,10) then
             perform public.change_doctor_appointment_status(a.id,baseline,'no_show');
-        elsif i = 10 then
-            perform public.change_doctor_appointment_status(a.id,baseline,'cancelled','Fictional historical cancellation');
         else
             perform public.start_doctor_consultation(a.id,baseline);
         end if;

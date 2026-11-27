@@ -91,11 +91,12 @@ function calendarEvents(array $events): array
  */
 function renderCalendar(array $options = []): string
 {
-    $allowedViews = ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek'];
+    $defaultViews = ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek'];
+    $allowedViews = [...$defaultViews, 'dayGridWeek', 'dayGridDay'];
     $views = array_values(array_intersect($allowedViews, array_filter(
-        (array) ($options['views'] ?? $allowedViews),
+        (array) ($options['views'] ?? $defaultViews),
         'is_string'
-    ))) ?: $allowedViews;
+    ))) ?: $defaultViews;
     $initialView = $options['initialView'] ?? 'dayGridMonth';
     $initialView = in_array($initialView, $views, true) ? $initialView : $views[0];
     $mobileView = $options['mobileView'] ?? 'listWeek';

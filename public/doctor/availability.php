@@ -198,7 +198,7 @@ try {
             }
         }
         $appointments = array_column(availabilityRows('appointments', $scope + [
-            'select' => 'slot_id,appointment_code,status',
+            'select' => 'id,slot_id,appointment_code,status',
             'status' => 'neq.cancelled',
             'and' => '(appointment_start.gte.' . $date->format(DATE_ATOM) . ',appointment_start.lt.' . $date->modify('+1 day')->format(DATE_ATOM) . ')',
             'order' => 'appointment_start,id',
@@ -248,7 +248,7 @@ try {
                         <li><span><?= $escape(availabilityLocal($slot['start_at'])->format('H:i') . '–' . availabilityLocal($slot['end_at'])->format('H:i')) ?></span>
                             <?= renderBadge(['status' => $slot['status']]) ?>
                             <?php if (isset($appointments[$slot['id']])): ?>
-                                <a href="/doctor/appointments.php"><?= $escape($appointments[$slot['id']]['appointment_code']) ?></a>
+                                <a href="/doctor/appointments.php?appointment=<?= $escape($appointments[$slot['id']]['id']) ?>"><?= $escape($appointments[$slot['id']]['appointment_code']) ?></a>
                                 <?= renderBadge(['status' => $appointments[$slot['id']]['status']]) ?>
                             <?php endif; ?>
                             <?php if (in_array($slot['status'], ['available', 'blocked'], true)): ?>
@@ -372,14 +372,14 @@ try {
                             <?= renderBadge(['status' => $slot['status']]) ?></li>
                     <?php endforeach; ?>
                 </ul>
-                <a href="/doctor/appointments.php">Resolve affected appointments or holds</a>
+                <a href="/doctor/appointments.php">Review affected appointments</a>
             </section>
         <?php endif; ?>
         <?php if ($clinics): ?>
         <form method="post" class="av-card">
             <?php availabilityForm('leave'); ?>
             <h2>Request clinic leave</h2>
-            <p>Pending requests pause new bookings. <a href="/doctor/appointments.php">Manage appointments and rescheduling holds</a> before submitting.</p>
+            <p>Pending requests pause new bookings. <a href="/doctor/appointments.php">Review appointments</a> before submitting.</p>
             <div class="av-grid">
                 <label>Clinic <select name="clinic" required><?php availabilityOptions($clinicOptions, availabilityField('clinic', $clinicId)); ?></select></label>
                 <label>Leave type <input name="kind" required maxlength="80" value="<?= $escape(availabilityField('kind')) ?>"></label>
