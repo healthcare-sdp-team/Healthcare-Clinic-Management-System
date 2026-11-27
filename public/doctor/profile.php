@@ -26,7 +26,6 @@ $editor = null;
 $notice = null;
 $changes = [];
 $profile = null;
-$user = [];
 
 if ($method === 'POST') {
     AuthService::verifyCsrf();
@@ -154,7 +153,7 @@ if ($profile !== null) {
     } catch (SupabaseException) {
         $assignments = doctorAssignmentError();
     }
-    $user = ['name' => $profile['full_name'], 'initials' => doctorProfileInitials($profile['full_name'])];
+    $initials = doctorProfileInitials($profile['full_name']);
     $form = doctorCorrectionForm($service, $profile, $account['id'], $correctionPost, $correctionPost ? $_POST : $_GET);
     $correctionNotice = $method === 'GET' ? ($_SESSION['doctor_correction_notice'] ?? null) : null;
     if ($method === 'GET') {
@@ -163,11 +162,11 @@ if ($profile !== null) {
     $history = renderDoctorCorrectionHistory($service, $profile['id'], $_GET);
     $detail = $method === 'GET' ? renderDoctorCorrectionSelected($service, $profile['id'], $_GET) : '';
     $corrections = renderDoctorCorrections($form, $history, $detail, $correctionNotice);
-    $content = renderDoctorProfile($profile, $account, $user['initials'], $assignments, $editor, $notice, $post, $corrections);
+    $content = renderDoctorProfile($profile, $account, $initials, $assignments, $editor, $notice, $post, $corrections);
 } elseif ($editor !== null) {
     $content .= '<div class="doctor-profile">' . renderDoctorProfileEditor($editor) . '</div>';
 } elseif ($notice !== null) {
     $content = '<p role="status">' . dashboardEscape($notice) . '</p>' . $content;
 }
 
-renderDoctorPage('profile', 'My Profile', '', '', $content, $user);
+renderDoctorPage('profile', 'My Profile', '', '', $content, $profile);

@@ -179,6 +179,11 @@ function availabilityShell(string $role, string $page, string $title, string $de
     if ($passwordChanged) {
         $feedback .= '<p class="av-message" role="status">Your password has been updated successfully.</p>';
     }
+    if ($role === 'doctor') {
+        require_once __DIR__ . '/doctor/shell.php';
+        renderDoctorPage($page, $title, $description, '', '<div class="av-layout">' . $feedback . $content . '</div>');
+        return;
+    }
     ?>
 <!doctype html>
 <html lang="en">
@@ -190,24 +195,19 @@ function availabilityShell(string $role, string $page, string $title, string $de
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
     <link rel="stylesheet" href="/assets/css/availability.css">
-    <?php if (($role === 'doctor' && in_array($page, ['appointments', 'dashboard', 'consultations'], true))
-        || ($role === 'patient' && $page === 'appointments')): ?>
+    <?php if ($role === 'patient' && $page === 'appointments'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-appointments.css">
     <?php endif; ?>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script defer src="/assets/js/layout.js"></script>
-    <?php if ($role === 'doctor' && $page === 'appointments'): ?>
-    <script defer src="/assets/js/doctor-appointments.js"></script>
-    <?php elseif ($page !== 'dashboard' || $role !== 'doctor'): ?>
     <script defer src="/assets/js/availability.js"></script>
-    <?php endif; ?>
 </head>
 <body>
 <?= renderDashboardLayout([
     'role' => $role, 'activePage' => $page, 'pageTitle' => $title, 'pageDescription' => $description,
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
     'content' => '<div class="av-layout">' . $feedback . $content . '</div>',
-] + ($role === 'doctor' ? ['settingsUrl' => '/doctor/settings.php'] : [])) ?>
+]) ?>
 </body>
 </html>
     <?php

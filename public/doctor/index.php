@@ -29,7 +29,7 @@ $customEnd = calendarDate(availabilityQuery('end'), true) ?? '';
 $rangeError = $start === '' || $end === '' || $end < $start || availabilityDate($start)->diff(availabilityDate($end))->days > 365;
 $dashboardUrl = '/doctor/index.php?' . http_build_query(['period' => $period, 'start' => $customStart, 'end' => $customEnd]);
 $notificationError = null;
-$notificationQuery = ['recipient_id' => 'eq.' . $account['id'], 'reference_type' => 'eq.appointment'];
+$notificationQuery = doctorDashboardNotificationScope($account['id']);
 
 $method = $_SERVER['REQUEST_METHOD'];
 if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
@@ -71,9 +71,7 @@ $load = static function (string $section, callable $read) use (&$errors): mixed 
     }
 };
 
-$profile = $load('profile', static fn() => availabilityRows('doctor_profiles', [
-    'select' => 'id,full_name,specialisations,profile_picture_path', 'account_id' => 'eq.' . $account['id'],
-])[0] ?? null);
+$profile = $load('profile', static fn() => doctorDashboardProfile($account['id']));
 $appointments = $load('today', static fn() => doctorDashboardToday($now));
 $upcoming = $profile === null ? null : $load('upcoming', static fn() => doctorDashboardUpcoming($profile['id'], $now));
 $schedules = $profile === null ? null : $load('availability', static fn() => doctorDashboardAvailability($profile['id'], $now));
@@ -85,16 +83,8 @@ $notifications = $load('notifications', static fn() => availabilityRequest('GET'
 $unread = $notifications === null ? null : $load('unread', static fn() => doctorDashboardUnread($notificationQuery));
 
 $name = $profile['full_name'] ?? '';
-$specialisations = implode(', ', $profile['specialisations'] ?? []);
 ob_start();
 require __DIR__ . '/../../app/views/doctor/dashboard-content.php';
-renderDoctorPage('dashboard', 'Dashboard', '', '', ob_get_clean(), [
-    'name' => $name,
-    'roleLabel' => $specialisations ?: 'Doctor',
-    'initials' => '',
-    'avatarUrl' => empty($profile['profile_picture_path']) ? '' : '/doctor/profile-media.php?kind=picture',
-], [
-    'profileUrl' => '/doctor/profile.php',
-    'notificationUrl' => '#notifications',
+renderDoctorPage('dashboard', 'Dashboard', '', '', ob_get_clean(), $profile, [
     'unreadNotifications' => $unread,
 ]);

@@ -2,6 +2,19 @@
 
 declare(strict_types=1);
 
+function doctorDashboardProfile(string $accountId): ?array
+{
+    return availabilityRows('doctor_profiles', [
+        'select' => 'id,full_name,specialisations,profile_picture_path',
+        'account_id' => 'eq.' . $accountId,
+    ])[0] ?? null;
+}
+
+function doctorDashboardNotificationScope(string $accountId): array
+{
+    return ['recipient_id' => 'eq.' . $accountId, 'reference_type' => 'eq.appointment'];
+}
+
 function doctorDashboardUnread(array $scope): int
 {
     $range = null;

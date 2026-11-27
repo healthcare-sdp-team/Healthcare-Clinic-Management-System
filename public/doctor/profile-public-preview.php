@@ -241,5 +241,6 @@ renderDoctorPage(
     'Public profile preview',
     'Private preview of the saved fields used by the Patient directory.',
     '',
-    $content
+    $content,
+    $profile ?? null
 );
