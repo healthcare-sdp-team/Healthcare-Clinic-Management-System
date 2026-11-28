@@ -61,6 +61,12 @@ $navigation = [
                 'icon' => 'bell',
                 'url' => '/patient/notifications.php',
             ],
+            [
+                'id' => 'consultations',
+                'label' => 'Consultations',
+                'icon' => 'clipboard-list',
+                'url' => '/patient/consultations.php',
+            ],
         ],
     ],
 ];
