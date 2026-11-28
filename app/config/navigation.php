@@ -3,24 +3,10 @@
 // Add links here as each role's application routes become available.
 return [
     'admin' => [
-        [
-            'id' => 'schedules',
-            'label' => 'Doctor Schedules',
-            'url' => '/admin/index.php?tab=schedules',
-            'icon' => 'calendar-days',
-        ],
-        [
-            'id' => 'leave',
-            'label' => 'Doctor Leave Requests',
-            'url' => '/admin/index.php?tab=leave',
-            'icon' => 'clipboard-list',
-        ],
-        [
-            'id' => 'clinics',
-            'label' => 'Clinic Availability',
-            'url' => '/admin/index.php?tab=clinics',
-            'icon' => 'building-2',
-        ],
+        ['id' => 'dashboard', 'label' => 'System Activity', 'url' => '/admin/index.php', 'icon' => 'layout-dashboard'],
+        ['id' => 'profile', 'label' => 'Profile', 'url' => '/admin/profile.php', 'icon' => 'user-round'],
+        ['id' => 'users', 'label' => 'Manage Users', 'url' => '/admin/users.php', 'icon' => 'users'],
+        ['id' => 'insights', 'label' => 'Operational Insights', 'url' => '/admin/insights.php', 'icon' => 'clipboard-list'],
     ],
 
     'doctor' => [
