@@ -17,7 +17,29 @@ $patientName = 'Patient';
 $pageTitle = 'Appointment Details';
 $pageDescription = 'View your appointment information and consultation details.';
 
-if ($input === null || (is_string($input) && $reference === '')) {
+$previewStates = [
+    'none' => 'No proposal',
+    'pending' => 'Pending proposal',
+    'expired' => 'Expired proposal',
+    'unavailable' => 'Unavailable proposal',
+    'accepted' => 'Accepted',
+    'declined' => 'Declined',
+    'error' => 'Response error',
+];
+$previewInput = $_GET['ui_preview'] ?? null;
+$previewState = PHP_SAPI === 'cli-server'
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
+    && is_string($previewInput)
+    && isset($previewStates[$previewInput])
+        ? $previewInput
+        : null;
+
+if ($previewState !== null) {
+    $pageTitle = 'Appointment Details UI Preview';
+    $pageDescription = 'Development preview with sample scheduling data. Responses cannot be submitted.';
+} elseif ($input === null || (is_string($input) && $reference === '')) {
     http_response_code(400);
     $pageTitle = 'Appointment reference required';
     $pageDescription = 'Open an appointment from My Appointments to view its details.';
@@ -118,7 +140,125 @@ ob_start();
         </a>
     </div>
 
-    <?php if ($appointment === null): ?>
+    <?php if ($previewState !== null): ?>
+
+        <section class="appointment-detail-action-panel" aria-labelledby="reschedule-preview-title">
+            <div>
+                <h2 id="reschedule-preview-title">Development preview</h2>
+                <p>Sample appointments and outcomes for layout testing. Nothing is saved to an appointment.</p>
+            </div>
+
+            <nav class="appointment-detail-action-buttons" aria-label="Preview states">
+                <?php foreach ($previewStates as $state => $label): ?>
+                    <a href="?ui_preview=<?= dashboardEscape(rawurlencode($state)) ?>"
+                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
+                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>>
+                        <?= dashboardEscape($label) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+        </section>
+
+        <section class="appointment-detail-action-panel" aria-labelledby="reschedule-title">
+            <div>
+                <h2 id="reschedule-title">Doctor-proposed reschedule</h2>
+                <?php if ($previewState === 'pending'): ?>
+                    <p>Your doctor has proposed a new appointment time. Review both times before responding.</p>
+                <?php endif; ?>
+            </div>
+
+            <?php if (in_array($previewState, ['pending', 'expired', 'error'], true)): ?>
+                <div class="appointment-detail-grid">
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Current appointment</h3>
+                            <p>18 Jun 2030 · 9:00 AM–9:30 AM</p>
+                        </div>
+                    </div>
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Proposed appointment</h3>
+                            <p>19 Jun 2030 · 11:00 AM–11:30 AM</p>
+                        </div>
+                    </div>
+                </div>
+                <p><strong><?= $previewState === 'expired' ? 'Proposal expired' : 'Proposal expires' ?></strong>
+                    17 Jun 2030 at 3:00 PM (Asia/Colombo)</p>
+            <?php endif; ?>
+
+            <?php if ($previewState === 'pending' || $previewState === 'error'): ?>
+                <?php if ($previewState === 'error'): ?>
+                    <div class="reschedule-feedback reschedule-feedback--error" role="alert">
+                        <strong>Response could not be saved</strong>
+                        <p>Review the proposal and try again if it is still available.</p>
+                    </div>
+                <?php endif; ?>
+
+                <div class="appointment-detail-action-buttons">
+                    <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                            data-reschedule-dialog="reschedule-decline">
+                        <span class="ui-btn__text">Decline Reschedule</span>
+                    </button>
+                    <button type="button" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                            data-reschedule-dialog="reschedule-accept">
+                        <span class="ui-btn__text">Accept Reschedule</span>
+                    </button>
+                </div>
+
+                <?php foreach ([
+                    'decline' => ['Decline the proposed time?', 'Your current appointment time would be kept.', 'Confirm Decline'],
+                    'accept' => ['Accept the proposed time?', 'Your appointment would move to 19 Jun 2030 at 11:00 AM (Asia/Colombo).', 'Confirm Acceptance'],
+                ] as $decision => [$title, $description, $buttonLabel]): ?>
+                    <dialog class="reschedule-dialog" id="reschedule-<?= dashboardEscape($decision) ?>"
+                            aria-labelledby="reschedule-<?= dashboardEscape($decision) ?>-title">
+                        <form method="dialog">
+                            <h2 id="reschedule-<?= dashboardEscape($decision) ?>-title"><?= dashboardEscape($title) ?></h2>
+                            <p><?= dashboardEscape($description) ?></p>
+                            <p>Development preview. Submitting a response is unavailable.</p>
+                            <div class="appointment-detail-action-buttons">
+                                <button type="submit" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md" autofocus>
+                                    <span class="ui-btn__text">Back</span>
+                                </button>
+                                <?= renderButton([
+                                    'text' => $buttonLabel,
+                                    'variant' => $decision === 'accept' ? 'primary' : 'outline',
+                                    'disabled' => true,
+                                ]) ?>
+                            </div>
+                        </form>
+                    </dialog>
+                <?php endforeach; ?>
+
+            <?php elseif ($previewState === 'accepted' || $previewState === 'declined'): ?>
+                <div class="reschedule-feedback reschedule-feedback--success" role="status">
+                    <strong><?= $previewState === 'accepted' ? 'Reschedule accepted' : 'Reschedule declined' ?></strong>
+                    <p><?= $previewState === 'accepted'
+                        ? 'Your new appointment is 19 Jun 2030 at 11:00 AM (Asia/Colombo).'
+                        : 'Your appointment remains on 18 Jun 2030 at 9:00 AM (Asia/Colombo).' ?></p>
+                </div>
+
+            <?php else: ?>
+                <p><?= match ($previewState) {
+                    'expired' => 'This proposal has expired. Your current appointment time remains unchanged.',
+                    'unavailable' => 'This proposal is no longer available for a response. Check your appointment details for the current time.',
+                    default => 'There is no reschedule proposal for this appointment.',
+                } ?></p>
+            <?php endif; ?>
+        </section>
+
+        <section class="appointment-detail-action-panel" aria-labelledby="preview-doctor-title">
+            <div>
+                <h2 id="preview-doctor-title">Doctor Information</h2>
+                <p><?= $previewState === 'unavailable'
+                    ? 'The doctor profile is unavailable for this sample appointment.'
+                    : 'The profile action is shown for layout review. Live doctor linking is pending.' ?></p>
+            </div>
+            <div class="appointment-detail-action-buttons">
+                <?= renderButton(['text' => 'View Doctor Profile', 'variant' => 'outline', 'disabled' => true]) ?>
+            </div>
+        </section>
+
+    <?php elseif ($appointment === null): ?>
 
         <div class="appointment-empty" role="alert">
             <i data-lucide="calendar-x"></i>
@@ -178,6 +318,7 @@ ob_start();
                             'variant' => 'outline',
                             'disabled' => true,
                         ]) ?>
+                        <p class="reschedule-profile-note">The doctor profile link is unavailable for this appointment.</p>
                     </div>
                 <?php endif; ?>
 
@@ -305,6 +446,12 @@ ob_start();
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     window.lucide?.createIcons();
+
+    document.querySelectorAll('[data-reschedule-dialog]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.getElementById(button.dataset.rescheduleDialog)?.showModal();
+        });
+    });
 });
 </script>
 
