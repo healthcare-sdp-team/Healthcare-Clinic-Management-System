@@ -112,7 +112,7 @@ function renderCalendar(array $options = []): string
         'initialDate' => calendarDate($options['initialDate'] ?? null, true),
         'height' => is_int($height) && $height > 0 ? $height : 'auto',
         'businessHours' => is_bool($hours) || is_array($hours) ? $hours : false,
-        'timeZone' => ($options['timeZone'] ?? '') === 'UTC' ? 'UTC' : 'local',
+        'timeZone' => in_array($options['timeZone'] ?? '', ['UTC', 'Asia/Colombo'], true) ? $options['timeZone'] : 'local',
         'firstDay' => is_int($firstDay) && $firstDay >= 0 && $firstDay <= 6 ? $firstDay : 1,
         'navigation' => ($options['navigation'] ?? true) === true,
         'todayButton' => ($options['todayButton'] ?? true) === true,

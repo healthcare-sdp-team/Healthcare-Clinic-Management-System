@@ -23,6 +23,17 @@
         return { domNodes: [pill] };
     }
 
+    function colomboCalendarNow() {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit",
+            hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+        }).formatToParts(new Date());
+        const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+        // Standard FullCalendar uses UTC-backed markers for named zones without a plugin.
+        // These wall-clock fields are for that calendar only.
+        return `${fields.year}-${fields.month}-${fields.day}T${fields.hour}:${fields.minute}:${fields.second}`;
+    }
+
     /** Initialize one Standard calendar and adapt its view to its available width. */
     function mount(root) {
         if (root.dataset.calendarReady) return;
@@ -45,6 +56,7 @@
                 ...(config.initialDate ? { initialDate: config.initialDate } : {}),
                 height: config.height,
                 timeZone: config.timeZone,
+                ...(config.timeZone === "Asia/Colombo" ? { now: colomboCalendarNow } : {}),
                 firstDay: config.firstDay,
                 businessHours: config.businessHours,
                 headerToolbar: { left: navigation, center: "title", right: viewButtons },

@@ -222,7 +222,7 @@ function renderDoctorConsultationWorkspace(array $appointment, array $consultati
                 <?php elseif (!$history): ?><p>No previous consultations are available.</p><?php endif; ?>
                 <?php foreach ($history as $visit): ?>
                     <details class="consultation-visit">
-                        <summary><?= $e($visit['consultation_code'] . ' · ' . availabilityLocal($visit['completed_at'])->format('j M Y')) ?></summary>
+                        <summary><?= $e($visit['consultation_code'] . ' · ' . doctorLocalTime($visit['completed_at'])->format('j M Y')) ?></summary>
                         <?php renderAppointmentFields(array_filter([
                             'Doctor' => $visit['doctor'], 'Clinic' => $visit['clinic'],
                             'Symptoms' => $visit['symptoms'], 'Diagnosis' => $visit['diagnosis'],
@@ -255,7 +255,7 @@ function renderDoctorConsultationVersions(array $appointment, array $version, ar
                     Version <?= (int) $entry['version_number'] ?> · <?= (int) $entry['version_number'] === 1 ? 'Original' : 'Amendment' ?>
                 </a>
                 <p><?= $entry['id'] === ($current['id'] ?? null) ? 'Current published version' : ucfirst($e($entry['status'])) ?>
-                    · <?= $e(availabilityLocal($entry['published_at'] ?? $entry['created_at'])->format('j M Y, H:i T')) ?></p>
+                    · <?= $e(doctorLocalTime($entry['published_at'] ?? $entry['created_at'])->format('j M Y, H:i T')) ?></p>
                 <p><?= $e($entry['doctor_snapshot']['name']) ?></p>
                 <?php if ($entry['amendment_reason']): ?><p><?= $e($entry['amendment_reason']) ?></p><?php endif; ?>
             </section>
@@ -327,9 +327,9 @@ function renderDoctorConsultationDetails(array $appointment, array $consultation
         <?php renderAppointmentFields([
             'Doctor' => $version['doctor_snapshot']['name'] . ' (' . $version['doctor_snapshot']['code'] . ')',
             'Clinic' => $version['clinic_snapshot']['name'] . ' (' . $version['clinic_snapshot']['code'] . ')',
-            'Started' => availabilityLocal($consultation['started_at'])->format('j M Y, H:i T'),
-            'Completed' => availabilityLocal($consultation['completed_at'])->format('j M Y, H:i T'),
-            'Version published' => availabilityLocal($version['published_at'])->format('j M Y, H:i T'),
+            'Started' => doctorLocalTime($consultation['started_at'])->format('j M Y, H:i T'),
+            'Completed' => doctorLocalTime($consultation['completed_at'])->format('j M Y, H:i T'),
+            'Version published' => doctorLocalTime($version['published_at'])->format('j M Y, H:i T'),
         ]); ?>
         <?php if ($version['amendment_reason']): ?><p>Amendment reason · <?= $e($version['amendment_reason']) ?></p><?php endif; ?>
     </section>

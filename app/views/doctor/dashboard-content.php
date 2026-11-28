@@ -219,7 +219,7 @@ $next = $upcoming[0] ?? null;
                             <div class="dd-entry-body">
                                 <strong><?= $e($notification['title']) ?></strong>
                                 <small><?= $e($notification['message']) ?></small>
-                                <small><?= $e(availabilityLocal($notification['created_at'])->format('j M Y, g:i A')) ?></small>
+                                <small><?= $e(doctorLocalTime($notification['created_at'])->format('j M Y, g:i A')) ?></small>
                                 <?php if ($notification['reference_id']): ?>
                                     <a href="<?= $e($detailUrl(['id' => $notification['reference_id']])) ?>">View appointment</a>
                                 <?php endif; ?>
@@ -254,14 +254,14 @@ $next = $upcoming[0] ?? null;
         <?php elseif ($analytics === null): ?>
             <?= $failure('Appointment analytics are temporarily unavailable.') ?>
         <?php else: ?>
-            <p class="dd-muted"><?= $e(availabilityDate($start)->format('j M Y') . ' – ' . availabilityDate($end)->format('j M Y')) ?> · Clinic-local appointment dates</p>
+            <p class="dd-muted"><?= $e(doctorLocalTime($start)->format('j M Y') . ' – ' . doctorLocalTime($end)->format('j M Y')) ?> · Clinic-local appointment dates</p>
             <?php if (!array_sum($analytics['status'])): ?>
                 <p class="dd-empty">No appointment data for this period.</p>
             <?php else: ?>
                 <div class="dd-charts">
                     <?= renderBarChart([
                         'title' => 'Appointment trends', 'labels' => array_map(
-                            static fn(string $day): string => availabilityDate($day)->format('j M'), array_keys($analytics['trend'])
+                            static fn(string $day): string => doctorLocalTime($day)->format('j M'), array_keys($analytics['trend'])
                         ), 'datasets' => [['label' => 'Appointments', 'data' => array_values($analytics['trend']), 'color' => '#0f766e']],
                         'height' => 230, 'legend' => false, 'xLabel' => 'Scheduled date', 'yLabel' => 'Appointments',
                     ]) ?>

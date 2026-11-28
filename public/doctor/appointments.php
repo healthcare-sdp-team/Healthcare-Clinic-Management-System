@@ -13,10 +13,11 @@ $path = '/doctor/appointments.php';
 $labels = doctorAppointmentStatuses();
 $view = availabilityQuery('view') === 'calendar' ? 'calendar' : 'table';
 $calendarView = availabilityQuery('calendarView', 'dayGridMonth');
-$today = availabilityDate('today');
+$now = doctorLocalTime();
+$today = doctorCalendarDate(null, $now);
 $date = calendarDate(availabilityQuery('date'), true);
 preg_match('/\A.{0,100}/us', trim(availabilityQuery('q')), $search);
-$month = availabilityDate(calendarDate(availabilityQuery('month'), true) ?? $date ?? 'today')->modify('first day of this month');
+$month = doctorCalendarDate(calendarDate(availabilityQuery('month'), true) ?? $date, $now)->modify('first day of this month');
 if ($view === 'calendar' && ($date === null || substr($date, 0, 7) !== $month->format('Y-m'))) {
     $date = $month->format('Y-m') === $today->format('Y-m') ? $today->format('Y-m-d') : $month->format('Y-m-d');
 }
@@ -93,7 +94,7 @@ try {
             } catch (SupabaseException) {
                 $historyError = true;
             }
-            renderDoctorAppointmentDetails($appointment, $history, $historyError, $url, $confirm);
+            renderDoctorAppointmentDetails($appointment, $history, $historyError, $url, $confirm, $now);
         }
     } else {
         $data = availabilityRpc('list_doctor_appointments', [
@@ -103,7 +104,7 @@ try {
             'sort_key' => $query['sort'], 'descending' => $query['direction'] === 'desc',
             'page_number' => $query['page'], 'page_size' => $query['pageSize'],
         ]);
-        renderDoctorAppointments($data, $query, $url, $month, $today);
+        renderDoctorAppointments($data, $query, $url, $month, $today, $now);
     }
 } catch (SupabaseException) {
     ob_clean();

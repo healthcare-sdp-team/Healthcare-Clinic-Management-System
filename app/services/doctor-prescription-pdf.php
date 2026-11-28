@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/doctor-date-time.php';
+
 function doctorPrescriptionPdf(array $appointment, array $consultation, array $version, array $items): string
 {
     $reference = $consultation['consultation_code'] . '-V' . (int) $version['version_number'];
@@ -15,8 +17,7 @@ function doctorPrescriptionPdf(array $appointment, array $consultation, array $v
         ['Doctor · ' . $doctor['name'] . ' (' . $doctor['code'] . ')', 11, false],
         ['Clinic · ' . $clinic['name'] . ' (' . $clinic['code'] . ')', 11, false],
         ['Consultation · ' . $consultation['consultation_code'] . ' | Appointment · ' . $appointment['appointment_code'], 11, false],
-        ['Issued · ' . doctorAppointmentTime(['appointment_start' => $version['published_at'],
-            'timezone' => $appointment['timezone']])->format('j M Y, H:i T'), 11, false],
+        ['Issued · ' . doctorLocalTime($version['published_at'])->format('j M Y, H:i T'), 11, false],
     ];
 
     $encode = static function (string $text): string {

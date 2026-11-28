@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../components/ui/table.php';
 require_once __DIR__ . '/../../components/ui/card.php';
+require_once __DIR__ . '/../../services/doctor-date-time.php';
 
 function doctorAppointmentStatuses(): array
 {
@@ -16,7 +17,7 @@ function doctorAppointmentActionLabels(): array
     return ['confirmed' => 'Confirm appointment', 'cancelled' => 'Cancel appointment', 'no_show' => 'Mark as no-show'];
 }
 
-function doctorAppointmentActions(array $appointment): array
+function doctorAppointmentActions(array $appointment, DateTimeImmutable $now): array
 {
     $status = $appointment['status'];
     $actions = [];
@@ -24,7 +25,7 @@ function doctorAppointmentActions(array $appointment): array
         $actions[] = 'confirmed';
     }
     if (in_array($status, ['pending', 'confirmed'], true)
-        && new DateTimeImmutable($appointment['appointment_start']) > new DateTimeImmutable()) {
+        && doctorAppointmentTime($appointment) > $now) {
         $actions[] = 'cancelled';
     }
     if ($status === 'confirmed' && $appointment['grace_elapsed'] && !$appointment['has_consultation']) {
@@ -35,7 +36,7 @@ function doctorAppointmentActions(array $appointment): array
 
 function doctorAppointmentTime(array $appointment, string $field = 'appointment_start'): DateTimeImmutable
 {
-    return (new DateTimeImmutable($appointment[$field]))->setTimezone(new DateTimeZone($appointment['timezone']));
+    return doctorLocalTime($appointment[$field]);
 }
 
 function doctorAppointmentBadge(string $status): string
@@ -64,7 +65,7 @@ function renderDoctorAppointmentStatistics(array $statistics): void
     <?php
 }
 
-function renderDoctorAppointments(array $data, array $query, callable $url, DateTimeImmutable $month, DateTimeImmutable $today): void
+function renderDoctorAppointments(array $data, array $query, callable $url, DateTimeImmutable $month, DateTimeImmutable $today, DateTimeImmutable $now): void
 {
     $escape = 'dashboardEscape';
     $calendar = $query['view'] === 'calendar';
@@ -122,13 +123,14 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                 <?= renderCalendar(['title' => 'Appointments by clinic-local date', 'events' => $events,
                     'views' => ['dayGridMonth', 'dayGridWeek', 'dayGridDay'], 'initialView' => $query['calendarView'],
                     'mobileView' => $query['calendarView'], 'initialDate' => $query['date'], 'navigation' => false,
+                    'timeZone' => DOCTOR_CLINIC_TIME_ZONE,
                     'todayButton' => false, 'interactive' => true]) ?>
             </div>
         </section>
     <?php endif; ?>
     <section aria-label="Matching appointments">
         <div class="appointment-section-heading">
-            <h2 class="type-card"><?= $calendar ? $escape(availabilityDate($query['date'])->format('l, j F Y')) : 'Appointment records' ?></h2>
+            <h2 class="type-card"><?= $calendar ? $escape(doctorLocalTime($query['date'])->format('l, j F Y')) : 'Appointment records' ?></h2>
             <p><?= number_format($data['total']) ?> matching <?= $data['total'] === 1 ? 'appointment' : 'appointments' ?></p>
         </div>
         <?= renderTable([
@@ -144,10 +146,10 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                     doctorAppointmentTime($row)->format('H:i') . ' - ' . doctorAppointmentTime($row, 'appointment_end')->format('H:i')],
                 ['key' => 'status', 'label' => 'Status', 'render' => 'doctorAppointmentBadge'],
             ],
-            'actions' => static function (array $row) use ($url): array {
+            'actions' => static function (array $row) use ($url, $now): array {
                 $actions = [['label' => 'View details', 'accessibleLabel' => 'View details for ' . $row['appointment_code'],
                     'url' => $url(['appointment' => $row['id']]), 'variant' => 'outline']];
-                foreach (doctorAppointmentActions($row) as $action) {
+                foreach (doctorAppointmentActions($row, $now) as $action) {
                     $actions[] = ['label' => doctorAppointmentActionLabels()[$action],
                         'accessibleLabel' => doctorAppointmentActionLabels()[$action] . ' for ' . $row['appointment_code'],
                         'url' => $url(['appointment' => $row['id'], 'confirm' => $action]), 'variant' => 'secondary'];
@@ -175,13 +177,13 @@ function renderAppointmentFields(array $fields): void
     <?php
 }
 
-function renderDoctorAppointmentDetails(array $appointment, array $care, bool $careError, callable $url, string $confirm): void
+function renderDoctorAppointmentDetails(array $appointment, array $care, bool $careError, callable $url, string $confirm, DateTimeImmutable $now): void
 {
     $escape = 'dashboardEscape';
     $start = doctorAppointmentTime($appointment);
     $dateTime = $start->format('D, j M Y, H:i') . ' - ' . doctorAppointmentTime($appointment, 'appointment_end')->format('H:i T');
     $target = ['appointment' => $appointment['id']];
-    $actions = doctorAppointmentActions($appointment);
+    $actions = doctorAppointmentActions($appointment, $now);
     $labels = doctorAppointmentActionLabels();
     ?>
     <a href="<?= $escape($url()) ?>">Back to appointments</a>
@@ -204,7 +206,7 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
             <a href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?><?= $appointment['status'] === 'completed' ? '&amp;view=published' : '' ?>">
                 <?= $appointment['status'] === 'in_progress' ? 'Continue consultation' : 'View consultation' ?>
             </a>
-        <?php elseif ($appointment['status'] === 'confirmed' && $start <= new DateTimeImmutable()): ?>
+        <?php elseif ($appointment['status'] === 'confirmed' && $start <= $now): ?>
             <a class="ui-btn ui-btn--small ui-btn--primary"
                 href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?>">Start Consultation</a>
         <?php endif; ?>
@@ -259,7 +261,7 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
             <?php foreach ($care as $visit): ?>
                 <details class="appointment-history-entry">
                     <summary><?= $escape($visit['consultation_code'] . ' | ' . doctorAppointmentTime(
-                        ['timezone' => $appointment['timezone']] + $visit, 'published_at')->format('j M Y')) ?></summary>
+                        $visit, 'published_at')->format('j M Y')) ?></summary>
                     <?php renderAppointmentFields(['Patient summary' => $visit['patient_summary'], 'Medical advice' => $visit['medical_advice']]); ?>
                     <?php if ($visit['prescriptions']): ?>
                         <h3 class="type-card">Prescriptions</h3>
@@ -281,7 +283,7 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
                 <?php foreach ($appointment['history'] as $event): ?>
                     <li>
                         <strong><?= $escape($eventLabels[$event['action']] ?? ucfirst(str_replace('_', ' ', $event['action']))) ?></strong>
-                        <p><?= $escape(doctorAppointmentTime(['timezone' => $appointment['timezone']] + $event, 'at')->format('j M Y, H:i T')
+                        <p><?= $escape(doctorAppointmentTime($event, 'at')->format('j M Y, H:i T')
                             . ' | ' . ucfirst($event['role'])) ?>
                             <span title="<?= $escape($event['actor']) ?>"><?= $escape($event['by_me'] ? '(you)' : substr($event['actor'], 0, 8)) ?></span>
                         </p>

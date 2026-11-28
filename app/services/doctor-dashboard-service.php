@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/doctor-date-time.php';
+
 function doctorDashboardProfile(string $accountId): ?array
 {
     return availabilityRows('doctor_profiles', [
@@ -31,36 +33,22 @@ function doctorDashboardUnread(array $scope): int
 function doctorDashboardToday(DateTimeImmutable $now): array
 {
     $rows = [];
-    $utc = $now->setTimezone(new DateTimeZone('UTC'));
-    // A clinic's local date falls between the dates at UTC-12 and UTC+14.
-    $firstDate = $utc->modify('-12 hours')->setTime(0, 0);
-    $lastDate = $utc->modify('+14 hours')->setTime(0, 0);
-    $appDate = $now->format('Y-m-d');
-    $linkDate = $appDate;
-    for ($day = $firstDate; $day <= $lastDate; $day = $day->modify('+1 day')) {
-        $date = $day->format('Y-m-d');
-        for ($page = 1; ; $page++) {
-            $result = availabilityRpc('list_doctor_appointments', [
-                'date_filter' => $date, 'descending' => false, 'page_number' => $page, 'page_size' => 50,
-            ]);
-            foreach ($result['rows'] as $appointment) {
-                $localToday = $now->setTimezone(new DateTimeZone($appointment['timezone']))->format('Y-m-d');
-                if ($date === $localToday) {
-                    $rows[$appointment['id']] = $appointment;
-                }
-                if (($date === $localToday) !== ($date === $appDate)) {
-                    $linkDate = null;
-                }
-            }
-            if ($page * $result['page_size'] >= $result['total']) {
-                break;
-            }
+    $date = doctorCalendarDate(null, $now)->format('Y-m-d');
+    for ($page = 1; ; $page++) {
+        $result = availabilityRpc('list_doctor_appointments', [
+            'date_filter' => $date, 'descending' => false, 'page_number' => $page, 'page_size' => 50,
+        ]);
+        foreach ($result['rows'] as $appointment) {
+            $rows[$appointment['id']] = $appointment;
+        }
+        if ($page * $result['page_size'] >= $result['total']) {
+            break;
         }
     }
     usort($rows, static fn(array $a, array $b): int =>
-        [new DateTimeImmutable($a['appointment_start']), $a['id']]
-        <=> [new DateTimeImmutable($b['appointment_start']), $b['id']]);
-    return ['rows' => $rows, 'link_date' => $linkDate];
+        [doctorLocalTime($a['appointment_start']), $a['id']]
+        <=> [doctorLocalTime($b['appointment_start']), $b['id']]);
+    return ['rows' => $rows, 'link_date' => $date];
 }
 
 function doctorDashboardUpcoming(string $doctorId, DateTimeImmutable $now): array
@@ -76,7 +64,7 @@ function doctorDashboardUpcoming(string $doctorId, DateTimeImmutable $now): arra
         $result = availabilityRpc('list_doctor_appointments', ['search_text' => $identity['id'], 'page_size' => 1]);
         $row = $result['rows'][0] ?? null;
         if ($row !== null && $row['id'] === $identity['id'] && in_array($row['status'], ['pending', 'confirmed'], true)
-            && !$row['has_consultation'] && new DateTimeImmutable($row['appointment_start']) > $now) {
+            && !$row['has_consultation'] && doctorLocalTime($row['appointment_start']) > $now) {
             $rows[] = $row;
         }
     }
@@ -85,8 +73,8 @@ function doctorDashboardUpcoming(string $doctorId, DateTimeImmutable $now): arra
 
 function doctorDashboardAnalytics(string $start, string $end): array
 {
-    $startDate = availabilityDate($start);
-    $endDate = availabilityDate($end);
+    $startDate = doctorLocalTime($start);
+    $endDate = doctorLocalTime($end);
     $trend = [];
     for ($day = $startDate; $day <= $endDate; $day = $day->modify('+1 day')) {
         $trend[$day->format('Y-m-d')] = 0;
@@ -170,9 +158,9 @@ function doctorDashboardAvailability(string $doctorId, DateTimeImmutable $now): 
         'or' => '(' . implode(',', $windows) . ')', 'order' => 'start_at,id',
     ]) as $slot) {
         $status = $slot['status'];
-        if (($status === 'available' && new DateTimeImmutable($slot['start_at']) <= $now)
-            || ($status === 'held' && (new DateTimeImmutable($slot['start_at']) <= $now
-                || new DateTimeImmutable($slot['hold_expires_at']) <= $now))) {
+        if (($status === 'available' && doctorLocalTime($slot['start_at']) <= $now)
+            || ($status === 'held' && (doctorLocalTime($slot['start_at']) <= $now
+                || doctorLocalTime($slot['hold_expires_at']) <= $now))) {
             $status = 'expired';
         }
         $clinics[$slot['clinic_id']]['counts'][$status]++;

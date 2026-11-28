@@ -14,7 +14,7 @@ require_once __DIR__ . '/../../app/components/ui/bar-chart.php';
 require_once __DIR__ . '/../../app/components/ui/pie-chart.php';
 require_once __DIR__ . '/../../app/views/doctor/appointments.php';
 
-$now = availabilityLocal('now');
+$now = doctorLocalTime();
 $today = $now->format('Y-m-d');
 $periods = ['week' => 'This week', 'month' => 'This month', 'custom' => 'Custom date range'];
 $period = availabilityQuery('period', 'week');
@@ -26,7 +26,7 @@ $customEnd = calendarDate(availabilityQuery('end'), true) ?? '';
     'custom' => [$customStart, $customEnd],
     default => [$now->modify('monday this week')->format('Y-m-d'), $now->modify('sunday this week')->format('Y-m-d')],
 };
-$rangeError = $start === '' || $end === '' || $end < $start || availabilityDate($start)->diff(availabilityDate($end))->days > 365;
+$rangeError = $start === '' || $end === '' || $end < $start || doctorLocalTime($start)->diff(doctorLocalTime($end))->days > 365;
 $dashboardUrl = '/doctor/index.php?' . http_build_query(['period' => $period, 'start' => $customStart, 'end' => $customEnd]);
 $notificationError = null;
 $notificationQuery = doctorDashboardNotificationScope($account['id']);

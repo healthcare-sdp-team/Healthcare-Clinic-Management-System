@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 $account = requireAccount('doctor');
 require_once __DIR__ . '/../../app/views/availability-shared.php';
+require_once __DIR__ . '/../../app/services/doctor-date-time.php';
 
 $path = '/doctor/availability.php';
 $days = [1 => 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -12,8 +13,10 @@ $tabs = ['calendar' => 'Calendar', 'weekly' => 'Weekly Schedule', 'settings' => 
     'exceptions' => 'Date Exceptions', 'leave' => 'Leave Management'];
 $tab = availabilityQuery('tab', 'calendar');
 $tab = isset($tabs[$tab]) ? $tab : 'calendar';
-$today = availabilityDate('today');
-$date = availabilityDate(availabilityQuery('day'));
+$now = doctorLocalTime();
+$today = doctorCalendarDate(null, $now);
+$date = doctorCalendarDate(availabilityQuery('day'), $now);
+$horizon = $today->modify('+30 days');
 $day = $date->format('Y-m-d');
 $escape = 'dashboardEscape';
 $error = null;
@@ -121,22 +124,21 @@ try {
     $pending = array_filter($leaves, static fn(array $l): bool => $l['status'] === 'pending' && ($clinicId === '' || $l['clinic_id'] === $clinicId));
     $slots = $tab === 'calendar' ? availabilityRows('appointment_slots', $overview + [
         'select' => 'id,clinic_id,start_at,end_at,status,version,blocked_reason,hold_expires_at',
-        'or' => '(and(start_at.gte.' . $today->format(DATE_ATOM) . ',start_at.lt.' . $today->modify('+30 days')->format(DATE_ATOM)
+        'or' => '(and(start_at.gte.' . $today->format(DATE_ATOM) . ',start_at.lt.' . $horizon->format(DATE_ATOM)
             . '),and(start_at.gte.' . $date->format(DATE_ATOM) . ',start_at.lt.' . $date->modify('+1 day')->format(DATE_ATOM) . '))',
         'order' => 'start_at,id',
     ]) : [];
     $slotCounts = ['available' => 0, 'booked' => 0, 'held' => 0, 'blocked' => 0];
     $daySlots = [];
-    $now = new DateTimeImmutable();
     foreach ($slots as $slot) {
-        $local = availabilityLocal($slot['start_at']);
+        $local = doctorLocalTime($slot['start_at']);
         if ($slot['status'] === 'expired' && $local > $now) {
             continue;
         }
         if ($local <= $now && in_array($slot['status'], ['available', 'held', 'blocked'], true)) {
             $slot['status'] = 'expired';
         }
-        if ($local > $now && $local < $today->modify('+30 days') && isset($slotCounts[$slot['status']])) {
+        if ($local > $now && $local < $horizon && isset($slotCounts[$slot['status']])) {
             $slotCounts[$slot['status']]++;
         }
         if ($local->format('Y-m-d') === $day) {
@@ -214,9 +216,10 @@ try {
             }
             ?>
         </div>
-        <section class="av-card" data-availability-calendar>
+        <section class="av-card" data-availability-calendar
+                 data-first-day="<?= $escape($first->format('Y-m-d')) ?>" data-last-day="<?= $escape($last->format('Y-m-d')) ?>">
             <?= renderCalendarAssets('/assets') ?>
-            <?= renderCalendar(['title' => 'Clinic calendar', 'events' => $events, 'initialDate' => $day,
+            <?= renderCalendar(['title' => 'Clinic calendar', 'events' => $events, 'initialDate' => $day, 'timeZone' => DOCTOR_CLINIC_TIME_ZONE,
                 'views' => ['dayGridMonth', 'timeGridWeek', 'listWeek'], 'mobileView' => 'listWeek', 'eventClickable' => true]) ?>
         </section>
         <section class="av-card" id="daily">
@@ -245,7 +248,7 @@ try {
                     <?php if (empty($daySlots[$id])): ?><p>No appointment slots for this day.</p><?php endif; ?>
                     <ul class="av-slot-list">
                     <?php foreach ($daySlots[$id] ?? [] as $slot): ?>
-                        <li><span><?= $escape(availabilityLocal($slot['start_at'])->format('H:i') . '–' . availabilityLocal($slot['end_at'])->format('H:i')) ?></span>
+                        <li><span><?= $escape(doctorLocalTime($slot['start_at'])->format('H:i') . '–' . doctorLocalTime($slot['end_at'])->format('H:i')) ?></span>
                             <?= renderBadge(['status' => $slot['status']]) ?>
                             <?php if (isset($appointments[$slot['id']])): ?>
                                 <a href="/doctor/appointments.php?appointment=<?= $escape($appointments[$slot['id']]['id']) ?>"><?= $escape($appointments[$slot['id']]['appointment_code']) ?></a>
@@ -354,7 +357,7 @@ try {
                     <article class="av-day">
                         <h3><?= $escape($notification['title']) ?></h3>
                         <p><?= $escape($notification['message']) ?></p>
-                        <small><?= $escape(availabilityLocal($notification['created_at'])->format('j M Y, H:i')) ?></small>
+                        <small><?= $escape(doctorLocalTime($notification['created_at'])->format('j M Y, H:i')) ?></small>
                         <form method="post">
                             <?php availabilityForm('read-notification', ['notification' => $notification['id']]); ?>
                             <?= availabilityButton('Mark as read', 'outline') ?>
@@ -368,7 +371,7 @@ try {
                 <h2>Appointments and holds in the requested period</h2>
                 <ul class="av-slot-list">
                     <?php foreach ($conflicts as $slot): ?>
-                        <li><?= $escape(availabilityLocal($slot['start_at'])->format('D, j M Y, H:i')) ?>
+                        <li><?= $escape(doctorLocalTime($slot['start_at'])->format('D, j M Y, H:i')) ?>
                             <?= renderBadge(['status' => $slot['status']]) ?></li>
                     <?php endforeach; ?>
                 </ul>
@@ -403,11 +406,11 @@ try {
                         <?= renderBadge(['status' => $leave['status']]) ?>
                     </div>
                     <p><?= $escape($leave['start_date'] . ' – ' . $leave['end_date']) ?> ·
-                        <?= availabilityDate($leave['start_date'])->diff(availabilityDate($leave['end_date']))->days + 1 ?> days</p>
+                        <?= doctorLocalTime($leave['start_date'])->diff(doctorLocalTime($leave['end_date']))->days + 1 ?> days</p>
                     <p><?= $escape($leave['reason'] ?? '') ?></p>
-                    <small>Request <?= $escape($leave['id']) ?> · Submitted <?= $escape(availabilityLocal($leave['created_at'])->format('j M Y, H:i')) ?></small>
+                    <small>Request <?= $escape($leave['id']) ?> · Submitted <?= $escape(doctorLocalTime($leave['created_at'])->format('j M Y, H:i')) ?></small>
                     <?php if ($leave['reviewed_at']): ?>
-                        <p>Reviewed <?= $escape(availabilityLocal($leave['reviewed_at'])->format('j M Y, H:i')) ?>
+                        <p>Reviewed <?= $escape(doctorLocalTime($leave['reviewed_at'])->format('j M Y, H:i')) ?>
                             <?= $escape($leave['rejection_reason'] ?? '') ?></p>
                     <?php endif; ?>
                     <?php if ($leave['status'] === 'pending'): ?>
