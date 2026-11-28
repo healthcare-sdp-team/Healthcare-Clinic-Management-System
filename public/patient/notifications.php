@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
+require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/components/ui/stat-card.php';
+require_once __DIR__ . '/../../app/components/ui/button.php';
+
+$account = requireAccount('patient');
+$notificationsUrl = '/patient/notifications.php';
+$patientName = 'Patient';
+$loadError = false;
+$notifications = [];
+$timezone = new DateTimeZone('Asia/Colombo');
+$notificationLimit = 50;
+
+$filters = ['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'];
+$previewStates = [
+    'mixed' => 'Mixed history',
+    'unread' => 'Unread only',
+    'read' => 'Read only',
+    'appointment' => 'Appointment updates',
+    'reschedule' => 'Reschedule request',
+    'empty' => 'Empty inbox',
+    'no-match' => 'No matches',
+    'error' => 'Load error',
+];
+$previewInput = $_GET['ui_preview'] ?? null;
+$previewState = PHP_SAPI === 'cli-server'
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
+    && is_string($previewInput)
+    && isset($previewStates[$previewInput])
+        ? $previewInput
+        : null;
+
+$previewQuery = $previewState === null ? [] : ['ui_preview' => $previewState];
+$defaultFilter = match ($previewState) {
+    'unread' => 'unread',
+    'read', 'no-match' => 'read',
+    default => 'all',
+};
+$filterInput = $_GET['filter'] ?? $defaultFilter;
+$filter = is_string($filterInput) && isset($filters[$filterInput]) ? $filterInput : 'all';
+
+$categories = [
+    'appointment_confirmed' => ['Appointment confirmed', 'calendar-check', true],
+    'appointment_cancelled' => ['Appointment cancelled', 'calendar-x', true],
+    'reschedule_requested' => ['Reschedule proposed', 'calendar-clock', true],
+    'consultation_amended' => ['Consultation update', 'clipboard-list', false],
+];
+
+try {
+    if ($previewState === null) {
+        $patientService = new PatientService($account);
+        $notifications = $patientService->getNotifications($notificationLimit);
+    } elseif ($previewState === 'error') {
+        $loadError = true;
+    } elseif ($previewState !== 'empty') {
+        $sampleTime = new DateTimeImmutable('today 09:00', $timezone);
+        foreach ([
+            ['reschedule_requested', 'New appointment time proposed', 'Your doctor has proposed a different time for your appointment.', false],
+            ['appointment_confirmed', 'Appointment confirmed', 'Your upcoming appointment has been confirmed.', false],
+            ['appointment_cancelled', 'Appointment cancelled', 'Open My Appointments to review the appointment status.', true],
+            ['consultation_amended', 'Consultation summary updated', 'A new version of your consultation summary has been published.', true],
+        ] as $index => [$type, $title, $message, $isRead]) {
+            if (($previewState === 'appointment' && !in_array($type, ['appointment_confirmed', 'appointment_cancelled'], true))
+                || (in_array($previewState, ['reschedule', 'no-match'], true) && $type !== 'reschedule_requested')) {
+                continue;
+            }
+
+            $notifications[] = [
+                'type' => $type,
+                'title' => $title,
+                'message' => $message,
+                'is_read' => $isRead,
+                'created_at' => $sampleTime->modify("-$index days")->format(DATE_ATOM),
+            ];
+        }
+    }
+
+    foreach ($notifications as &$notification) {
+        $notification['local_time'] = (new DateTimeImmutable($notification['created_at']))->setTimezone($timezone);
+    }
+    unset($notification);
+} catch (Exception $error) {
+    error_log('[patient_notifications] Unable to load notifications.');
+    http_response_code(503);
+    $notifications = [];
+    $loadError = true;
+}
+
+if (isset($patientService)) {
+    try {
+        $profile = $patientService->getProfile();
+        $patientName = trim($profile['full_name'] ?? '') ?: $patientName;
+    } catch (Exception $error) {
+        error_log('[patient_notifications] Unable to load patient profile.');
+    }
+}
+
+$totalCount = count($notifications);
+$unreadCount = count(array_filter($notifications, static fn(array $notification): bool => !$notification['is_read']));
+$visibleNotifications = array_filter($notifications, static fn(array $notification): bool =>
+    $filter === 'all' || $notification['is_read'] === ($filter === 'read')
+);
+
+$navigation = (require __DIR__ . '/../../app/config/navigation.php')['patient'];
+$navigation[0]['children'][] = [
+    'id' => 'notifications',
+    'label' => 'Notifications',
+    'icon' => 'bell',
+    'url' => $notificationsUrl,
+];
+
+ob_start();
+?>
+
+<div class="patient-dashboard">
+    <?php if ($previewState !== null): ?>
+        <section class="appointment-detail-action-panel" aria-labelledby="notification-preview-title">
+            <div>
+                <h2 id="notification-preview-title">Development preview</h2>
+                <p>Sample notifications for layout testing. Read statuses cannot be changed here.</p>
+            </div>
+            <nav class="appointment-detail-action-buttons" aria-label="Notification preview states">
+                <?php foreach ($previewStates as $state => $label): ?>
+                    <a href="<?= dashboardEscape($notificationsUrl . '?ui_preview=' . rawurlencode($state)) ?>"
+                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
+                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>>
+                        <?= dashboardEscape($label) ?>
+                    </a>
+                <?php endforeach; ?>
+                <a href="<?= dashboardEscape($notificationsUrl) ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                    Back to live notifications
+                </a>
+            </nav>
+        </section>
+    <?php endif; ?>
+
+    <?php if (!$loadError): ?>
+        <div class="patient-notification-summary">
+            <?= renderStatCard(['label' => 'Total in this view', 'value' => $totalCount, 'icon' => 'clipboard-list']) ?>
+            <?= renderStatCard(['label' => 'Unread in this view', 'value' => $unreadCount, 'icon' => 'bell']) ?>
+        </div>
+    <?php endif; ?>
+
+    <section class="appointment-panel" aria-labelledby="notification-inbox-title">
+        <div class="appointment-panel-header">
+            <h2 id="notification-inbox-title">Notification Inbox</h2>
+            <?php if ($previewState === null): ?>
+                <p>Showing up to the <?= $notificationLimit ?> most recent notifications. Counts reflect this list before filtering.</p>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($loadError): ?>
+            <div class="appointment-empty" role="alert">
+                <i data-lucide="alert-circle" aria-hidden="true"></i>
+                <h3>Notifications unavailable</h3>
+                <p>Unable to load notifications. Please try again later.</p>
+                <a href="<?= dashboardEscape($notificationsUrl . '?' . http_build_query($previewQuery + ['filter' => $filter])) ?>"
+                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+                    <?= $previewState === 'error' ? 'Reload preview' : 'Try Again' ?>
+                </a>
+            </div>
+        <?php else: ?>
+            <div class="patient-notification-toolbar">
+                <nav class="patient-action-buttons" aria-label="Filter notifications">
+                    <?php foreach ($filters as $filterValue => $filterLabel): ?>
+                        <a href="<?= dashboardEscape($notificationsUrl . '?' . http_build_query($previewQuery + ['filter' => $filterValue])) ?>"
+                           class="ui-btn ui-btn--<?= $filterValue === $filter ? 'primary' : 'outline' ?> ui-btn--medium ui-btn--rounded-md"
+                           <?= $filterValue === $filter ? 'aria-current="page"' : '' ?>>
+                            <?= dashboardEscape($filterLabel) ?>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+                <?= renderButton(['text' => 'Mark All as Read', 'variant' => 'outline', 'disabled' => true]) ?>
+            </div>
+
+            <?php if ($unreadCount > 0): ?>
+                <p class="type-support patient-notification-note">Marking notifications as read is currently unavailable.</p>
+            <?php endif; ?>
+
+            <?php if ($totalCount === 0): ?>
+                <div class="appointment-empty">
+                    <i data-lucide="bell" aria-hidden="true"></i>
+                    <h3>No notifications yet</h3>
+                    <p>Notifications from the clinic will appear here.</p>
+                </div>
+            <?php elseif ($visibleNotifications === []): ?>
+                <div class="appointment-empty">
+                    <i data-lucide="filter" aria-hidden="true"></i>
+                    <h3>No matching notifications</h3>
+                    <p>Select All to see the recent notifications in this inbox.</p>
+                </div>
+            <?php else: ?>
+                <div class="appointment-list">
+                    <?php foreach ($visibleNotifications as $notification): ?>
+                        <?php
+                        [$category, $icon, $appointmentRelated] = $categories[$notification['type']] ?? ['Notification', 'bell', false];
+                        $isRead = $notification['is_read'];
+                        $localTime = $notification['local_time'];
+                        ?>
+                        <article class="appointment-card patient-notification<?= $isRead ? '' : ' patient-notification--unread' ?>">
+                            <div class="patient-list-icon"><i data-lucide="<?= dashboardEscape($icon) ?>" aria-hidden="true"></i></div>
+                            <div class="patient-notification-content">
+                                <div class="patient-notification-heading">
+                                    <span class="type-caption"><?= dashboardEscape($category) ?></span>
+                                    <span class="appointment-status <?= $isRead ? 'patient-notification-read' : 'appointment-status--completed' ?>">
+                                        <?= $isRead ? 'Read' : 'Unread' ?>
+                                    </span>
+                                </div>
+                                <h3><?= dashboardEscape($notification['title']) ?></h3>
+                                <p><?= dashboardEscape($notification['message']) ?></p>
+                                <time datetime="<?= dashboardEscape($localTime->format(DATE_ATOM)) ?>">
+                                    <?= dashboardEscape($localTime->format('d M Y, g:i A')) ?> (Asia/Colombo)
+                                </time>
+                                <?php if (($appointmentRelated && $previewState === null)
+                                    || ($previewState !== null && $notification['type'] === 'reschedule_requested')
+                                    || !$isRead): ?>
+                                    <div class="patient-action-buttons patient-notification-actions">
+                                        <?php if ($previewState !== null && $notification['type'] === 'reschedule_requested'): ?>
+                                            <a href="/patient/appointment-details.php?ui_preview=pending"
+                                               class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                                                Preview Appointment Details
+                                            </a>
+                                        <?php elseif ($appointmentRelated && $previewState === null): ?>
+                                            <a href="/patient/appointments.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                                                My Appointments
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if (!$isRead): ?>
+                                            <?= renderButton(['text' => 'Mark as Read', 'variant' => 'outline', 'size' => 'small', 'disabled' => true]) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+    </section>
+</div>
+
+<?php $content = ob_get_clean(); ?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Notifications | Healthcare Clinic</title>
+    <link rel="stylesheet" href="/assets/css/theme.css">
+    <link rel="stylesheet" href="/assets/css/components.css">
+    <link rel="stylesheet" href="/assets/css/layout.css">
+    <link rel="stylesheet" href="/assets/css/patient.css">
+    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script defer src="/assets/js/layout.js"></script>
+</head>
+<body>
+<?= renderDashboardLayout([
+    'role' => 'patient',
+    'navigation' => $navigation,
+    'activePage' => 'notifications',
+    'pageTitle' => 'Notifications',
+    'pageDescription' => 'Review appointment and clinic updates.',
+    'breadcrumbs' => [
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'Notifications'],
+    ],
+    'user' => ['name' => $patientName, 'roleLabel' => 'Patient'],
+    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+    'showSidebarUser' => true,
+    'content' => $content,
+]) ?>
+<script>
+document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
+</script>
+</body>
+</html>

@@ -1,5 +1,89 @@
 /* Patient module styles */
 
+.patient-notification-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.patient-notification-toolbar,
+.patient-notification-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.patient-notification-toolbar {
+    margin-bottom: 16px;
+}
+
+.patient-notification-note {
+    margin: 0 0 16px;
+    color: var(--text-secondary);
+}
+
+.patient-notification {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.patient-notification--unread {
+    background: #f5f9ff;
+    border-color: #bfdbfe;
+}
+
+.patient-notification-content {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.patient-notification-heading,
+.patient-notification time {
+    color: var(--text-secondary);
+}
+
+.patient-notification h3 {
+    margin: 6px 0;
+}
+
+.patient-notification p {
+    margin: 0 0 10px;
+    white-space: pre-wrap;
+}
+
+.patient-notification time {
+    font-size: var(--font-size-caption);
+}
+
+.patient-notification-read {
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.patient-notification-actions {
+    margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+    .patient-notification-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .patient-notification-toolbar,
+    .patient-notification {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .patient-notification-actions > .ui-btn {
+        flex: 1 1 100%;
+    }
+}
+
 .patient-dashboard {
     display: flex;
     flex-direction: column;

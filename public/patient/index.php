@@ -55,6 +55,12 @@ $navigation = [
                 'icon' => 'calendar',
                 'url' => '/patient/appointments.php',
             ],
+            [
+                'id' => 'notifications',
+                'label' => 'Notifications',
+                'icon' => 'bell',
+                'url' => '/patient/notifications.php',
+            ],
         ],
     ],
 ];
@@ -320,6 +326,10 @@ ob_start();
         <div class="patient-section-header">
 
             <h2>Recent Notifications</h2>
+
+            <a href="/patient/notifications.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                View Notifications
+            </a>
 
         </div>
 
