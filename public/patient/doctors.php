@@ -420,17 +420,19 @@ ob_start();
 
                         <!-- Appointment booking -->
 
-                        <button
-                            type="button"
-                            disabled
-                            class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--full"
-                        >
-
-                            <span class="ui-btn__text">
-                                Book Appointment
-                            </span>
-
-                        </button>
+                        <?php if ($doctorCode !== '' && strlen($doctorCode) <= 100): ?>
+                            <a
+                                href="/patient/book-appointment.php?code=<?= dashboardEscape(rawurlencode($doctorCode)) ?>"
+                                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover ui-btn--full"
+                            >
+                                <span class="ui-btn__text">Book Appointment</span>
+                            </a>
+                        <?php else: ?>
+                            <button type="button" disabled
+                                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--full">
+                                <span class="ui-btn__text">Book Appointment</span>
+                            </button>
+                        <?php endif; ?>
 
                     </div>
 
@@ -452,13 +454,6 @@ ob_start();
             <?php endforeach; ?>
 
         </div>
-
-        <p class="patient-demo-note">
-
-            Appointment booking integration is
-            currently in progress.
-
-        </p>
 
     <?php endif; ?>
 

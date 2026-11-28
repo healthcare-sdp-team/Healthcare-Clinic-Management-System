@@ -137,6 +137,37 @@ final class PatientService
         return preg_match('/\AAPT[0-9]{3,19}\z/', $reference) === 1;
     }
 
+    public function getAppointmentReferenceById(string $appointmentId): ?string
+    {
+        if (!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $appointmentId)) {
+            throw new InvalidArgumentException('Invalid appointment ID.');
+        }
+        $appointmentId = strtolower($appointmentId);
+
+        $profile = $this->getProfile();
+        if ($profile === null) {
+            return null;
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'id,patient_id,appointment_code',
+            'id' => 'eq.' . $appointmentId,
+            'patient_id' => 'eq.' . $profile['id'],
+            'limit' => 1,
+        ]);
+        $appointment = $rows[0] ?? null;
+        $reference = $appointment['appointment_code'] ?? null;
+
+        if (($appointment['id'] ?? null) !== $appointmentId
+            || ($appointment['patient_id'] ?? null) !== $profile['id']
+            || !is_string($reference)
+            || !self::isAppointmentReference($reference)) {
+            return null;
+        }
+
+        return $reference;
+    }
+
     public function getAppointmentDetails(string $reference): ?array
     {
         if (!self::isAppointmentReference($reference)) {
