@@ -241,6 +241,32 @@ final class PatientService
         return $notifications;
     }
 
+    public function getUnreadNotificationCount(): int
+    {
+        $query = http_build_query([
+            'select' => 'id',
+            'recipient_id' => 'eq.' . $this->accountId,
+            'is_read' => 'eq.false',
+            'limit' => 1,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        $range = null;
+        $this->client->request(
+            'GET',
+            '/rest/v1/notifications?' . $query,
+            null,
+            $this->accessToken,
+            'count=exact',
+            $range
+        );
+
+        if (!preg_match('~/([0-9]+)$~D', $range ?? '', $matches)) {
+            throw new SupabaseException('Unread notification count unavailable.');
+        }
+
+        return (int) $matches[1];
+    }
+
     // Get doctors available in the patient directory.
     public function getDoctors(): array
     {
