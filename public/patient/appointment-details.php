@@ -223,7 +223,7 @@ ob_start();
                 <h2 id="preview-doctor-title">Doctor Information</h2>
                 <p><?= $previewState === 'unavailable'
                     ? 'The doctor profile is unavailable for this sample appointment.'
-                    : 'The profile action is shown for layout review. Live doctor linking is pending.' ?></p>
+                    : 'Doctor profile links are disabled in this development preview.' ?></p>
             </div>
             <div class="appointment-detail-action-buttons">
                 <?= renderButton(['text' => 'View Doctor Profile', 'variant' => 'outline', 'disabled' => true]) ?>
@@ -285,12 +285,19 @@ ob_start();
 
                 <?php if ($heading === 'Doctor Information'): ?>
                     <div class="appointment-detail-card-footer">
-                        <?= renderButton([
-                            'text' => 'View Doctor Profile',
-                            'variant' => 'outline',
-                            'disabled' => true,
-                        ]) ?>
-                        <p class="reschedule-profile-note">The doctor profile link is unavailable for this appointment.</p>
+                        <?php if (isset($appointment['doctor_code'])): ?>
+                            <a href="/patient/doctor-profile.php?code=<?= dashboardEscape(rawurlencode($appointment['doctor_code'])) ?>"
+                               class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                View Doctor Profile
+                            </a>
+                        <?php else: ?>
+                            <?= renderButton([
+                                'text' => 'View Doctor Profile',
+                                'variant' => 'outline',
+                                'disabled' => true,
+                            ]) ?>
+                            <p class="reschedule-profile-note">The doctor profile link is unavailable for this appointment.</p>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
 

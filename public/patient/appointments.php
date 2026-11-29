@@ -82,6 +82,7 @@ try {
                 $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
                 $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
                 $appointments[] = [
+                    'id' => $record['id'],
                     'reference' => $record['appointment_code'],
                     'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
                     'service' => $record['service_name'] ?? 'Service unavailable',
@@ -162,6 +163,10 @@ foreach ($appointments as $appointment) {
         $filteredAppointments[] = $appointment;
     }
 }
+
+$doctorCodes = $previewState === null && $filteredAppointments !== []
+    ? $patientService->resolveAppointmentDoctorCodes(array_column($filteredAppointments, 'id'))
+    : [];
 
 ob_start();
 ?>
@@ -521,14 +526,20 @@ ob_start();
 
                         <div class="appointment-card-actions">
 
-                            <p class="appointment-doctor-link-note">Doctor profile link unavailable for this appointment.</p>
-
-                            <?= renderButton([
-                                'text' => 'View Doctor',
-                                'type' => 'button',
-                                'variant' => 'outline',
-                                'disabled' => true,
-                            ]) ?>
+                            <?php $doctorCode = $doctorCodes[$appointment['id'] ?? ''] ?? null; ?>
+                            <?php if ($doctorCode !== null): ?>
+                                <a href="/patient/doctor-profile.php?code=<?= dashboardEscape(rawurlencode($doctorCode)) ?>"
+                                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                    View Doctor
+                                </a>
+                            <?php else: ?>
+                                <p class="appointment-doctor-link-note">Doctor profile link unavailable for this appointment.</p>
+                                <?= renderButton([
+                                    'text' => 'View Doctor',
+                                    'variant' => 'outline',
+                                    'disabled' => true,
+                                ]) ?>
+                            <?php endif; ?>
 
                             <?php if ($previewState === null): ?>
                                 <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"

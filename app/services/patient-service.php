@@ -8,6 +8,7 @@ final class PatientService
 {
     private const APPOINTMENT_LABELS_RPC = 'rpc/list_scheduling_patient_appointments';
     private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
+    private const DOCTOR_CODE_BATCH_SIZE = 100;
 
     private SupabaseClient $client;
 
@@ -136,6 +137,50 @@ final class PatientService
         return preg_match('/\AAPT[0-9]{3,19}\z/', $reference) === 1;
     }
 
+    /** @return array<string, string> Public doctor codes keyed by appointment UUID. */
+    public function resolveAppointmentDoctorCodes(array $appointmentIds): array
+    {
+        $uniqueIds = [];
+        foreach ($appointmentIds as $id) {
+            if (is_string($id) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id)) {
+                $uniqueIds[strtolower($id)] = true;
+            }
+        }
+
+        $codes = [];
+        foreach (array_chunk($uniqueIds, self::DOCTOR_CODE_BATCH_SIZE, true) as $batch) {
+            try {
+                $rows = $this->client->request(
+                    'POST',
+                    '/rest/v1/rpc/resolve_patient_appointment_doctor_codes',
+                    ['appointment_ids' => array_keys($batch)],
+                    $this->accessToken
+                );
+                if (!is_array($rows) || !array_is_list($rows)) {
+                    throw new SupabaseException('Invalid appointment doctor response.');
+                }
+
+                $batchCodes = [];
+                foreach ($rows as $row) {
+                    $id = $row['appointment_id'] ?? null;
+                    $code = $row['doctor_code'] ?? null;
+                    if (!is_string($id) || !isset($batch[$id]) || isset($batchCodes[$id])
+                        || !is_string($code) || $code === '' || $code !== trim($code)
+                        || strlen($code) > 100 || preg_match('/[[:cntrl:]]/', $code)) {
+                        throw new SupabaseException('Invalid appointment doctor mapping.');
+                    }
+                    $batchCodes[$id] = $code;
+                }
+
+                $codes += $batchCodes;
+            } catch (SupabaseException $error) {
+                error_log('[patient_appointments] Unable to resolve appointment doctor profiles.');
+            }
+        }
+
+        return $codes;
+    }
+
     public function getAppointmentReferenceById(string $appointmentId): ?string
     {
         if (!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $appointmentId)) {
@@ -179,7 +224,7 @@ final class PatientService
         }
 
         $rows = $this->requestAppointmentRows('appointments', [
-            'select' => 'appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at',
+            'select' => 'id,appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at',
             'patient_id' => 'eq.' . $profile['id'],
             'appointment_code' => 'eq.' . $reference,
             'limit' => 1,
@@ -196,7 +241,13 @@ final class PatientService
             'limit' => 1,
         ]);
 
-        return $appointment + ['patient_name' => $profile['full_name']] + ($labels[0] ?? []);
+        $appointmentId = $appointment['id'] ?? '';
+        $doctorCodes = $this->resolveAppointmentDoctorCodes([$appointmentId]);
+
+        return $appointment + [
+            'patient_name' => $profile['full_name'],
+            'doctor_code' => $doctorCodes[$appointmentId] ?? null,
+        ] + ($labels[0] ?? []);
     }
 
     private function requestAppointmentRows(string $resource, array $query): array
