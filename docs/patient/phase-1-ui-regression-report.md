@@ -4,16 +4,16 @@ Phase 1, Milestone 08. Baseline `feature/patient` at `96d0ffa59b0478253d7fc731fd
 
 ## Completion assessment
 
-The ten Patient pages are ready for Milestone 08 manual verification. No in-scope UI defect was confirmed by the executed checks, so no application code changed. Disabled actions, preview-only consultation views and the dashboard integration notice correspond to the current implementation. The cancellation RPC and doctor-code resolver already exist in the inspected database. Their availability does not authorize wiring or using them in this milestone.
+The user confirmed that all 12 final manual browser scenarios passed. Phase 1 UI verification is complete. No in-scope UI defect was confirmed by the executed checks, so no application code changed. Disabled actions, preview-only consultation views and the dashboard integration notice correspond to the current implementation. The cancellation RPC and doctor-code resolver already exist in the inspected database. Their availability does not authorize wiring or using them in this milestone.
 
 | Evidence | Executed | Passed | Failed | Blocked | Pending |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | PHP development server HTTP with mocked auth and PatientService | 109 | 109 | 0 | 0 | 0 |
 | Headless Chrome with mocked data | 50 | 50 | 0 | 0 | 0 |
-| New signed-in manual browser scenarios | 0 | 0 | 0 | 0 | 12 |
+| Final manual browser scenarios, user-confirmed | 12 | 12 | 0 | 0 | 0 |
 | Authorized live account and write-path scenarios | 0 | 0 | 0 | 4 | 0 |
 
-Total newly executed regression cases **159**, all passed. PHP lint, Git checks, and the live read-only catalog audit are separate validation. The user previously reported **15/15 manual passes for Milestone 07** and approved Milestones 01–07. Those passes are prior evidence.
+Total recorded Milestone 08 regression cases **171**, all passed (159 automated and 12 user-confirmed manual). PHP lint, Git checks, and the live read-only catalog audit are separate validation. The user previously reported **15/15 manual passes for Milestone 07** and approved Milestones 01–07. Those passes are prior evidence.
 
 ## Automated HTTP cases
 
@@ -82,7 +82,7 @@ $env:CLINIC_PATIENT_UI_PREVIEW = '1'
 & 'C:\xampp\php\php.exe' -S 127.0.0.1:8001 -t public
 ```
 
-All of **MAN-01–12** are pending. Preconditions are the server and signed-in Patient session unless noted. Expected results are included in each step. A live data scenario without suitable existing records remains pending.
+The user confirmed that **MAN-01–12** passed. Preconditions are the server and signed-in Patient session unless noted. Expected results are included in each step. The four separate live security and write-path scenarios remain blocked.
 
 1. **MAN-01** Open [Dashboard](http://127.0.0.1:8001/patient/index.php). Verify the real name, counts, nearest future appointment, recent history, unread CTA, quick links and correct active navigation.
 2. **MAN-02** Open [Find Doctors](http://127.0.0.1:8001/patient/doctors.php), search, filter and select View Profile. Target `http://127.0.0.1:8001/patient/doctor-profile.php?code=<directory-code>`. Verify the doctor matches and breadcrumbs return to the directory. [Invalid code](http://127.0.0.1:8001/patient/doctor-profile.php?code=INVALID) should show the safe fallback.
