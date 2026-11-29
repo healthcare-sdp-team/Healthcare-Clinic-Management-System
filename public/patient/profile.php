@@ -89,12 +89,6 @@ $profileSections = [
     ],
 ];
 
-$navigation = (require __DIR__ . '/../../app/config/navigation.php')['patient'];
-array_push($navigation[0]['children'],
-    ['id' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => '/patient/notifications.php'],
-    ['id' => 'consultations', 'label' => 'Consultations', 'icon' => 'clipboard-list', 'url' => '/patient/consultations.php'],
-    ['id' => 'profile', 'label' => 'My Profile', 'icon' => 'user-round', 'url' => $profileUrl]
-);
 
 ob_start();
 ?>
@@ -208,7 +202,7 @@ ob_start();
 <body>
 <?= renderDashboardLayout([
     'role' => 'patient',
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
     'activePage' => 'profile',
     'pageTitle' => 'My Profile',
     'pageDescription' => 'Review your patient and account information.',

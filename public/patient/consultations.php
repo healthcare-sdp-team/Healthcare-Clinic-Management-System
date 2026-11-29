@@ -68,9 +68,6 @@ $visibleConsultations = array_filter($consultations, static function (array $con
         && ($search === '' || stripos($consultation['reference'], $search) !== false);
 });
 
-$navigation = (require __DIR__ . '/../../app/config/navigation.php')['patient'];
-$navigation[0]['children'][] = ['id' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => '/patient/notifications.php'];
-$navigation[0]['children'][] = ['id' => 'consultations', 'label' => 'Consultations', 'icon' => 'clipboard-list', 'url' => $historyUrl];
 
 ob_start();
 ?>
@@ -233,7 +230,7 @@ ob_start();
 <body>
 <?= renderDashboardLayout([
     'role' => 'patient',
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
     'activePage' => 'consultations',
     'pageTitle' => 'Consultations',
     'pageDescription' => 'Find your completed consultations and published summaries.',

@@ -121,33 +121,6 @@ if ($selectedDoctor !== null) {
     );
 }
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
-
 ob_start();
 ?>
 
@@ -620,7 +593,7 @@ ob_start();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'doctors',
 
@@ -629,8 +602,8 @@ ob_start();
     'pageDescription' => $pageDescription,
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
-        ['label' => 'Find Doctors'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'Find Doctors', 'url' => '/patient/doctors.php'],
         ['label' => 'Doctor Profile'],
     ],
 

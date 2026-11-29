@@ -163,33 +163,6 @@ foreach ($appointments as $appointment) {
     }
 }
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar-days',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
-
 ob_start();
 ?>
 
@@ -624,7 +597,7 @@ $content = ob_get_clean();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'appointments',
 
@@ -634,7 +607,7 @@ $content = ob_get_clean();
         'View and manage your healthcare appointments.',
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'My Appointments'],
     ],
 

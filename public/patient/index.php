@@ -32,51 +32,6 @@ try {
     $profileError = 'Unable to load your patient profile. Please try again later.';
 }
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-            [
-                'id' => 'notifications',
-                'label' => 'Notifications',
-                'icon' => 'bell',
-                'url' => '/patient/notifications.php',
-            ],
-            [
-                'id' => 'consultations',
-                'label' => 'Consultations',
-                'icon' => 'clipboard-list',
-                'url' => '/patient/consultations.php',
-            ],
-            [
-                'id' => 'profile',
-                'label' => 'My Profile',
-                'icon' => 'user-round',
-                'url' => '/patient/profile.php',
-            ],
-        ],
-    ],
-];
-
 $timezone = new DateTimeZone('Asia/Colombo');
 $now = new DateTimeImmutable('now', $timezone);
 $statusLabels = [
@@ -174,7 +129,7 @@ if ($patientService !== null) {
 ob_start();
 ?>
 
-<div class="patient-dashboard">
+<div class="patient-dashboard patient-home">
 
     <!-- Patient profile error message -->
     <?php if ($profileError !== ''): ?>
@@ -211,18 +166,21 @@ ob_start();
             'label' => 'Upcoming Appointments',
             'value' => $upcomingAppointments ?? 'Unavailable',
             'icon' => 'calendar',
+            'href' => '/patient/appointments.php',
         ]) ?>
 
         <?= renderStatCard([
             'label' => 'Completed Appointments',
             'value' => $completedAppointments ?? 'Unavailable',
             'icon' => 'calendar-check',
+            'href' => '/patient/appointments.php?status=completed',
         ]) ?>
 
         <?= renderStatCard([
             'label' => 'Unread Notifications',
             'value' => $unreadNotifications ?? 'Unavailable',
             'icon' => 'bell',
+            'href' => '/patient/notifications.php?filter=unread',
         ]) ?>
 
     </div>
@@ -232,10 +190,10 @@ ob_start();
 
         <div>
 
-            <h2>Need a medical consultation?</h2>
+            <h2>Quick Actions</h2>
 
             <p>
-                Find a doctor and book your next appointment.
+                Choose a doctor to book an appointment, or open another area of your patient portal.
             </p>
 
         </div>
@@ -260,21 +218,42 @@ ob_start();
                 </span>
             </a>
 
+            <?php foreach ([
+                '/patient/appointments.php' => 'My Appointments',
+                '/patient/notifications.php' => 'Notifications',
+                '/patient/consultations.php' => 'Consultations',
+                '/patient/profile.php' => 'My Profile',
+            ] as $url => $label): ?>
+                <a href="<?= dashboardEscape($url) ?>" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                    <span class="ui-btn__text"><?= dashboardEscape($label) ?></span>
+                </a>
+            <?php endforeach; ?>
+
         </div>
+
+        <p class="type-support">Published consultation summaries are not available online yet.</p>
 
     </section>
 
     <?php foreach ([
         ['Upcoming Appointments', $upcoming, 'You have no upcoming appointments.'],
-        ['Previous Appointments', $previous, 'You have no previous appointments.'],
+        ['Recent Appointments', array_slice($previous, 0, 5), 'You have no previous appointments.'],
     ] as [$heading, $rows, $emptyMessage]): ?>
         <?php ob_start(); ?>
 
         <div class="patient-section-header">
             <h2><?= dashboardEscape($heading) ?></h2>
+            <a href="/patient/appointments.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                All Appointments
+            </a>
         </div>
 
-        <div class="patient-table-wrapper">
+        <?php if ($rows === []): ?>
+            <div class="appointment-empty" <?= $appointmentError !== '' ? 'role="alert"' : '' ?>>
+                <p><?= dashboardEscape($appointmentError ?: $emptyMessage) ?></p>
+            </div>
+        <?php else: ?>
+        <div class="patient-table-wrapper" role="region" aria-label="<?= dashboardEscape($heading) ?>" tabindex="0">
             <table class="patient-table">
                 <thead>
                     <tr>
@@ -289,12 +268,6 @@ ob_start();
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if ($rows === []): ?>
-                        <tr>
-                            <td colspan="8"><?= dashboardEscape($appointmentError ?: $emptyMessage) ?></td>
-                        </tr>
-                    <?php endif; ?>
-
                     <?php foreach ($rows as $appointment): ?>
                         <tr>
                             <td><?= dashboardEscape($appointment['reference']) ?></td>
@@ -304,12 +277,13 @@ ob_start();
                             <td><?= dashboardEscape($appointment['date']) ?></td>
                             <td><?= dashboardEscape($appointment['time']) ?></td>
                             <td>
-                                <span class="patient-status patient-status-<?= dashboardEscape($appointment['status']) ?>">
+                                <span class="appointment-status appointment-status--<?= dashboardEscape($appointment['status']) ?>">
                                     <?= dashboardEscape($statusLabels[$appointment['status']] ?? 'Status unavailable') ?>
                                 </span>
                             </td>
                             <td>
                                 <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                                   aria-label="<?= dashboardEscape('View details for ' . $appointment['reference']) ?>"
                                    class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
                                     <span class="ui-btn__text">View Details</span>
                                 </a>
@@ -319,6 +293,7 @@ ob_start();
                 </tbody>
             </table>
         </div>
+        <?php endif; ?>
 
         <?= renderCard([
             'content' => ob_get_clean(),
@@ -479,7 +454,7 @@ $content = ob_get_clean();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'dashboard',
 

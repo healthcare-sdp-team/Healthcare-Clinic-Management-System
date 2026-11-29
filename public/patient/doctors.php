@@ -129,33 +129,6 @@ $filteredDoctors = array_filter(
     }
 );
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
-
 ob_start();
 ?>
 
@@ -498,7 +471,7 @@ ob_start();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'doctors',
 
@@ -508,7 +481,7 @@ ob_start();
         'Find the right doctor for your healthcare needs.',
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Find Doctors'],
     ],
 

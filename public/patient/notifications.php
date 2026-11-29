@@ -108,13 +108,6 @@ $visibleNotifications = array_filter($notifications, static fn(array $notificati
     $filter === 'all' || $notification['is_read'] === ($filter === 'read')
 );
 
-$navigation = (require __DIR__ . '/../../app/config/navigation.php')['patient'];
-$navigation[0]['children'][] = [
-    'id' => 'notifications',
-    'label' => 'Notifications',
-    'icon' => 'bell',
-    'url' => $notificationsUrl,
-];
 
 ob_start();
 ?>
@@ -264,7 +257,7 @@ ob_start();
 <body>
 <?= renderDashboardLayout([
     'role' => 'patient',
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
     'activePage' => 'notifications',
     'pageTitle' => 'Notifications',
     'pageDescription' => 'Review appointment and clinic updates.',

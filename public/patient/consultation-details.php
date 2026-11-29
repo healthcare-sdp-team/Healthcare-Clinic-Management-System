@@ -86,9 +86,6 @@ if ($previewState !== null) {
 }
 
 $backUrl = $historyUrl . ($previewState === null ? '' : '?ui_preview=mixed');
-$navigation = (require __DIR__ . '/../../app/config/navigation.php')['patient'];
-$navigation[0]['children'][] = ['id' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => '/patient/notifications.php'];
-$navigation[0]['children'][] = ['id' => 'consultations', 'label' => 'Consultations', 'icon' => 'clipboard-list', 'url' => $historyUrl];
 
 ob_start();
 ?>
@@ -239,7 +236,7 @@ ob_start();
 <body>
 <?= renderDashboardLayout([
     'role' => 'patient',
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
     'activePage' => 'consultations',
     'pageTitle' => 'Consultation Details',
     'pageDescription' => 'Published consultation summary and prescription information.',
