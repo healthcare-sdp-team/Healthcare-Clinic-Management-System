@@ -41,16 +41,15 @@ final class PatientService
     }
 
     // Get the authenticated patient's profile.
-    public function getProfile(): ?array
+    public function getProfile(bool $includePersonalDetails = false): ?array
     {
+        $columns = ['id', 'account_id', 'patient_code', 'full_name', 'contact_number'];
+        if ($includePersonalDetails) {
+            $columns = array_merge($columns, ['date_of_birth', 'gender', 'address']);
+        }
+
         $query = http_build_query([
-            'select' => implode(',', [
-                'id',
-                'account_id',
-                'patient_code',
-                'full_name',
-                'contact_number',
-            ]),
+            'select' => implode(',', $columns),
             'account_id' => 'eq.' . $this->accountId,
             'limit' => 2,
         ], '', '&', PHP_QUERY_RFC3986);

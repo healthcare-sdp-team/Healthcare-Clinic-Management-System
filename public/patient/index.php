@@ -67,6 +67,12 @@ $navigation = [
                 'icon' => 'clipboard-list',
                 'url' => '/patient/consultations.php',
             ],
+            [
+                'id' => 'profile',
+                'label' => 'My Profile',
+                'icon' => 'user-round',
+                'url' => '/patient/profile.php',
+            ],
         ],
     ],
 ];
