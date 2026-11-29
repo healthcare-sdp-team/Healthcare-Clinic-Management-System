@@ -49,17 +49,12 @@
     });
 
     document.addEventListener("calendar:dates-change", (event) => {
-        if (!event.target.closest("[data-availability-calendar]")) return;
-        const start = event.detail.view.currentStart;
-        const pivot = new Date(Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())).toISOString().slice(0, 10);
+        const calendar = event.target.closest("[data-availability-calendar][data-first-day][data-last-day]");
+        if (!calendar) return;
+        // FullCalendar serializes its Colombo calendar markers as ISO wall-clock dates.
+        const pivot = event.detail.view.calendar.formatIso(event.detail.view.currentStart, true);
+        if (pivot >= calendar.dataset.firstDay && pivot <= calendar.dataset.lastDay) return;
         const url = new URL(window.location.href);
-        const selected = url.searchParams.get("day") || new Intl.DateTimeFormat("sv-SE", {
-            timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit",
-        }).format(new Date());
-        const margin = new Date(selected + "T12:00:00Z");
-        const first = new Date(Date.UTC(margin.getUTCFullYear(), margin.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
-        const last = new Date(Date.UTC(margin.getUTCFullYear(), margin.getUTCMonth() + 2, 0)).toISOString().slice(0, 10);
-        if (pivot >= first && pivot <= last) return;
         url.searchParams.set("day", pivot);
         url.hash = "";
         window.location.assign(url);

@@ -40,7 +40,15 @@ function renderDashboardTopbar(array $options): string
             <?php endif; ?>
             <strong><?= $e($options['pageTitle']) ?></strong>
         </div>
-        <?php if ($options['notifications']): ?>
+        <?php $notificationUrl = dashboardUrl($options['notificationUrl'] ?? ''); ?>
+        <?php if ($notificationUrl !== ''): ?>
+            <?php $unread = $options['unreadNotifications'] ?? null; ?>
+            <a class="dashboard-icon-button dashboard-notification-link" href="<?= $e($notificationUrl) ?>"
+               aria-label="<?= $e($unread === null ? 'Recent notifications' : "Recent notifications, $unread unread") ?>">
+                <i data-lucide="bell" aria-hidden="true"></i><span aria-hidden="true">&#128276;</span>
+                <?php if ($unread > 0): ?><small aria-hidden="true"><?= $unread > 99 ? '99+' : (int) $unread ?></small><?php endif; ?>
+            </a>
+        <?php elseif ($options['notifications']): ?>
             <button class="dashboard-icon-button" type="button" disabled title="Notifications unavailable" aria-label="Notifications unavailable">
                 <i data-lucide="bell" aria-hidden="true"></i><span aria-hidden="true">♧</span>
             </button>

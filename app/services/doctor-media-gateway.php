@@ -95,7 +95,7 @@ final class DoctorMediaGateway
         if (!$ok || $status !== 200 || !is_array($result)) {
             error_log(sprintf('[doctor-media-gateway] status=%d transport=%s', $status, $ok ? 'ok' : 'failed'));
             throw new SupabaseException('Media operation could not be confirmed.',
-                in_array($status, [403, 409, 422], true) ? $status : 503,
+                in_array($status, [403, 409, 410, 422], true) ? $status : 503,
                 apiCode: match ($result['code'] ?? null) {
                     '40001' => '40001', '23505' => '23505', default => null,
                 });

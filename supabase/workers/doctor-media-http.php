@@ -28,16 +28,20 @@ try {
         echo json_encode(DoctorMediaWorker::fromEnvironment()->result($auth[1], $operation), JSON_THROW_ON_ERROR);
         exit;
     }
-    $evidence = $kind === 'correction';
+    if ($kind === 'correction') {
+        http_response_code(410);
+        echo '{}';
+        exit;
+    }
     $version = $intent['version'] ?? null;
-    if (!in_array($kind, ['picture', 'remove_picture', 'correction'], true) || !is_int($version) || $version < 1
-        || getenv($evidence ? 'DOCTOR_MEDIA_EVIDENCE_ENABLED' : 'DOCTOR_MEDIA_PICTURE_ENABLED') !== '1'
-        || !DoctorMediaGateway::uploadLimitsReady($evidence)) {
+    if (!in_array($kind, ['picture', 'remove_picture'], true) || !is_int($version) || $version < 1
+        || getenv('DOCTOR_MEDIA_PICTURE_ENABLED') !== '1'
+        || !DoctorMediaGateway::uploadLimitsReady(false)) {
         throw new InvalidArgumentException();
     }
-    $files = DoctorMediaGateway::files($_FILES['media'] ?? [], $evidence ? 3 : 1, $evidence ? 10485760 : 5242880);
+    $files = DoctorMediaGateway::files($_FILES['media'] ?? [], 1, 5242880);
     echo json_encode(DoctorMediaWorker::fromEnvironment()->execute(
-        $auth[1], $operation, $kind, $version, $files, $intent['correction'] ?? null
+        $auth[1], $operation, $kind, $version, $files
     ), JSON_THROW_ON_ERROR);
 } catch (InvalidArgumentException | JsonException) {
     http_response_code(422);

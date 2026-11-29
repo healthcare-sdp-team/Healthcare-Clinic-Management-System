@@ -2,6 +2,9 @@
 
 require_once __DIR__ . '/../../components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../components/ui/card.php';
+require_once __DIR__ . '/../../components/ui/chart-assets.php';
+require_once __DIR__ . '/../availability-shared.php';
+require_once __DIR__ . '/../../services/doctor-dashboard-service.php';
 
 function renderDoctorPage(
     string $activePage,
@@ -9,8 +12,25 @@ function renderDoctorPage(
     string $description,
     string $placeholder,
     ?string $content = null,
-    array $user = []
+    ?array $profile = null,
+    array $dashboardOptions = []
 ): void {
+    $accountId = $_SESSION['auth']['id'];
+    if ($profile === null && $activePage !== 'dashboard') {
+        try {
+            $profile = doctorDashboardProfile($accountId);
+        } catch (SupabaseException) {
+            // Keep the page usable when header profile data is unavailable.
+        }
+    }
+    if (!array_key_exists('unreadNotifications', $dashboardOptions)) {
+        try {
+            $dashboardOptions['unreadNotifications'] = doctorDashboardUnread(doctorDashboardNotificationScope($accountId));
+        } catch (SupabaseException) {
+            // The bell can still link to the dashboard when the count is unavailable.
+        }
+    }
+    $workspacePage = in_array($activePage, ['appointments', 'availability', 'consultations'], true);
     $passwordChanged = $_SESSION['password_change_notice'] ?? false;
     unset($_SESSION['password_change_notice']);
     $notice = $passwordChanged
@@ -25,16 +45,27 @@ function renderDoctorPage(
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= dashboardEscape($title) ?> | Doctor | Healthcare Clinic</title>
+    <title><?= dashboardEscape($title) ?><?= $workspacePage ? '' : ' | Doctor' ?> | Healthcare Clinic</title>
     <link rel="stylesheet" href="/assets/css/theme.css">
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
+    <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
     <?php if ($activePage === 'profile'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-profile.css">
     <script defer src="/assets/js/doctor-profile.js"></script>
+    <?php elseif ($activePage === 'dashboard'): ?>
+    <?= renderChartAssets('/assets') ?>
+    <?php elseif ($workspacePage): ?>
+    <link rel="stylesheet" href="/assets/css/availability.css">
+    <?php if ($activePage !== 'availability'): ?>
+    <link rel="stylesheet" href="/assets/css/doctor-appointments.css">
+    <?php endif; ?>
     <?php endif; ?>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script defer src="/assets/js/layout.js"></script>
+    <?php if ($workspacePage): ?>
+    <script defer src="/assets/js/<?= $activePage === 'appointments' ? 'doctor-appointments' : 'availability' ?>.js"></script>
+    <?php endif; ?>
 </head>
 <body>
 <?= renderDashboardLayout([
@@ -42,11 +73,23 @@ function renderDoctorPage(
     'activePage' => $activePage,
     'pageTitle' => $title,
     'pageDescription' => $description,
-    'className' => $activePage === 'profile' ? 'doctor-profile-dashboard' : '',
-    'user' => $user + ['roleLabel' => 'Doctor', 'initials' => 'D'],
+    'className' => 'doctor-shell ' . match ($activePage) {
+        'profile' => 'doctor-profile-dashboard',
+        'dashboard' => 'doctor-overview',
+        default => '',
+    },
+    'user' => [
+        'name' => $profile['full_name'] ?? '',
+        'roleLabel' => implode(', ', $profile['specialisations'] ?? []) ?: 'Doctor',
+        'initials' => '',
+        'avatarUrl' => empty($profile['profile_picture_path']) ? '' : '/doctor/profile-media.php?kind=picture',
+    ],
+    'profileUrl' => '/doctor/profile.php',
+    'settingsUrl' => '/doctor/settings.php',
+    'notificationUrl' => $activePage === 'dashboard' ? '#notifications' : '/doctor/index.php#notifications',
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
     'content' => $notice . $content,
-]) ?>
+] + $dashboardOptions) ?>
 <script>
     document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());
 </script>

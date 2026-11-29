@@ -336,12 +336,12 @@ if (getenv('DOCTOR_MEDIA_TEST_STORAGE_ORIGIN')) {
                     'kind' => 'correction', 'operation' => DoctorMediaGateway::operationId(), 'version' => 8,
                     'correction' => ['field' => 'full_name', 'proposed' => 'Fixture', 'reason' => 'Fixture'],
                 ], $fixture);
-                throw new RuntimeException('Evidence without malware scanning was accepted.');
+                throw new RuntimeException('Retired evidence ingress accepted a correction.');
             } catch (SupabaseException $error) {
-                check($error->getCode() === 503, 'Unexpected evidence security response.');
+                check($error->getCode() === 410, 'Retired evidence ingress must return Gone.');
             }
             check(scalar('select count(*) from public.profile_correction_requests') === $before, 'Rejected evidence created a request.');
-            echo "PASS multipart web-to-worker transport, upload, replacement, removal, replay and fail-closed evidence.\n";
+            echo "PASS multipart web-to-worker transport, upload, replacement, removal, replay and retired evidence rejection.\n";
             $webOrigin = getenv('DOCTOR_MEDIA_TEST_WEB_ORIGIN');
             if ($webOrigin && preg_match('~\Ahttp://127\.0\.0\.1:[0-9]+\z~', $webOrigin)) {
                 $http = curl_init();

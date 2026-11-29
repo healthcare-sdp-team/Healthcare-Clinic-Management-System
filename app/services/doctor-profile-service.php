@@ -35,145 +35,6 @@ final class DoctorProfileService
         );
     }
 
-    public function submitCorrection(
-        string $field,
-        string|array $proposed,
-        string $reason,
-        int $version
-    ): void {
-        $this->client->request(
-            'POST',
-            '/rest/v1/rpc/submit_doctor_profile_correction',
-            [
-                'field' => $field,
-                'proposed' => $proposed,
-                'justification' => $reason,
-                'expected_version' => $version,
-            ],
-            $this->accessToken
-        );
-    }
-
-    public function correctionDetail(
-        string $doctorId,
-        string $requestId
-    ): ?array {
-        $rows = $this->read('profile_correction_requests', [
-            'select' => 'field_name,current_value,proposed_value,status,created_at,reviewed_at,reason,supporting_documents',
-            'doctor_id' => 'eq.' . $doctorId,
-            'id' => 'eq.' . $requestId,
-            'limit' => 1,
-        ]);
-
-        return $rows[0] ?? null;
-    }
-
-    public function correctionHistory(
-        string $doctorId,
-        array $query
-    ): array {
-        $filters = [
-            'select' => 'id,field_name,current_value,proposed_value,status,created_at,reviewed_at',
-            'doctor_id' => 'eq.' . $doctorId,
-        ];
-
-        if ($query['status'] !== '') {
-            $filters['status'] = 'eq.' . $query['status'];
-        }
-
-        if ($query['search'] !== '') {
-            $fields = array_keys(array_filter(
-                DOCTOR_CORRECTION_FIELDS,
-                static fn (string $label): bool =>
-                    stripos($label, $query['search']) !== false
-            ));
-
-            if ($fields === []) {
-                return [
-                    'rows' => [],
-                    'total' => 0,
-                    'page' => 1,
-                ];
-            }
-
-            $filters['field_name'] =
-                'in.(' . implode(',', $fields) . ')';
-        }
-
-        $size = $query['size'];
-        $page = $query['page'];
-
-        $filters += [
-            'order' => $query['sort'] . '.' .
-                $query['direction'] . '.nullslast,id.desc',
-            'limit' => $size,
-        ];
-
-        $range = null;
-
-        try {
-            $rows = $this->read(
-                'profile_correction_requests',
-                $filters + [
-                    'offset' => ($page - 1) * $size,
-                ],
-                'count=exact',
-                $range
-            );
-        } catch (SupabaseException $error) {
-            if ($error->getCode() !== 416 || $page === 1) {
-                throw $error;
-            }
-
-            $page = 1;
-
-            $rows = $this->read(
-                'profile_correction_requests',
-                $filters,
-                'count=exact',
-                $range
-            );
-        }
-
-        if (
-            !is_string($range) ||
-            !preg_match('~/([0-9]+)$~D', $range, $matches)
-        ) {
-            throw new SupabaseException(
-                'Correction history count unavailable.'
-            );
-        }
-
-        $total = (int) $matches[1];
-
-        if ($rows === [] && $total > 0 && $page > 1) {
-            $page = 1;
-
-            $rows = $this->read(
-                'profile_correction_requests',
-                $filters,
-                'count=exact',
-                $range
-            );
-
-            if (
-                preg_match(
-                    '~/([0-9]+)$~D',
-                    $range ?? '',
-                    $matches
-                )
-            ) {
-                $total = (int) $matches[1];
-            }
-        }
-
-        return [
-            'rows' => $rows,
-            'total' => $total,
-            'page' => $page,
-        ];
-    }
-
     /**
      * Assignment RLS scopes this read to the signed-in Doctor.
      * Left embeds preserve inactive rows.
@@ -190,51 +51,6 @@ final class DoctorProfileService
             $query['select'] = 'doctor_fee,assigned_at,' . $query['select'];
         }
         return $this->read('doctor_clinic_assignments', $query);
-    }
-
-    public function correctionNotifications(
-        string $accountId,
-        int $offset
-    ): array {
-        return $this->read('notifications', [
-            'select' => 'id,title,message,reference_id,is_read,created_at',
-            'recipient_id' => 'eq.' . $accountId,
-            'type' => 'eq.profile_correction',
-            'reference_type' => 'eq.profile_correction',
-            'order' => 'created_at.desc,id.desc',
-            'offset' => $offset,
-            'limit' => 21,
-        ]);
-    }
-
-    public function markCorrectionNotificationRead(
-        string $accountId,
-        string $id
-    ): void {
-        $rows = $this->read('notifications', [
-            'select' => 'id',
-            'id' => 'eq.' . $id,
-            'recipient_id' => 'eq.' . $accountId,
-            'type' => 'eq.profile_correction',
-            'reference_type' => 'eq.profile_correction',
-            'limit' => 1,
-        ]);
-
-        if ($rows === []) {
-            throw new SupabaseException(
-                'Notification unavailable.',
-                404
-            );
-        }
-
-        $this->client->request(
-            'POST',
-            '/rest/v1/rpc/mark_doctor_module_notification_read',
-            [
-                'notification' => $id,
-            ],
-            $this->accessToken
-        );
     }
 
     public function media(
@@ -317,9 +133,7 @@ final class DoctorProfileService
 
     private function read(
         string $table,
-        array $query,
-        ?string $prefer = null,
-        ?string &$range = null
+        array $query
     ): array {
         $path = '/rest/v1/' . $table . '?' .
             http_build_query(
@@ -333,9 +147,7 @@ final class DoctorProfileService
             'GET',
             $path,
             null,
-            $this->accessToken,
-            $prefer,
-            $range
+            $this->accessToken
         );
 
         if (!is_array($rows) || !array_is_list($rows)) {
