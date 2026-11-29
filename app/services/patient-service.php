@@ -100,6 +100,7 @@ final class PatientService
                 'booking_reason',
                 'status',
                 'version',
+                'cancelled_at',
                 'created_at',
             ]),
             'patient_id' => 'eq.' . $profile['id'],
@@ -214,24 +215,9 @@ final class PatientService
 
     public function getAppointmentDetails(string $reference): ?array
     {
-        if (!self::isAppointmentReference($reference)) {
-            throw new InvalidArgumentException('Invalid appointment reference.');
-        }
-
         $profile = $this->getProfile();
-        if ($profile === null) {
-            return null;
-        }
-
-        $rows = $this->requestAppointmentRows('appointments', [
-            'select' => 'id,appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at',
-            'patient_id' => 'eq.' . $profile['id'],
-            'appointment_code' => 'eq.' . $reference,
-            'limit' => 1,
-        ]);
-        $appointment = $rows[0] ?? null;
-        if (($appointment['patient_id'] ?? null) !== $profile['id']
-            || ($appointment['appointment_code'] ?? null) !== $reference) {
+        $appointment = $this->getOwnedAppointment($reference, $profile);
+        if ($appointment === null) {
             return null;
         }
 
@@ -248,6 +234,73 @@ final class PatientService
             'patient_name' => $profile['full_name'],
             'doctor_code' => $doctorCodes[$appointmentId] ?? null,
         ] + ($labels[0] ?? []);
+    }
+
+    public static function canRequestAppointmentCancellation(array $appointment): bool
+    {
+        return is_int($appointment['version'] ?? null)
+            && in_array($appointment['status'] ?? null, ['pending', 'confirmed'], true)
+            && (new DateTimeImmutable($appointment['appointment_start'])) > new DateTimeImmutable('now');
+    }
+
+    public function cancelAppointment(string $reference, int $expectedVersion, string $reason): string
+    {
+        $reason = preg_replace('/\A[[:space:]]+|[[:space:]]+\z/u', '', $reason);
+        if ($reason === null || $reason === '' || str_contains($reason, "\0") || mb_strlen($reason, 'UTF-8') > 500) {
+            return 'invalid_reason';
+        }
+
+        $appointment = $this->getOwnedAppointment($reference, $this->getProfile());
+        if ($appointment === null || !self::canRequestAppointmentCancellation($appointment)) {
+            return 'unavailable';
+        }
+        if ($appointment['version'] !== $expectedVersion) {
+            return 'changed';
+        }
+
+        try {
+            $response = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/cancel_patient_appointment',
+                ['appointment' => $appointment['id'], 'expected_version' => $appointment['version'], 'reason' => $reason],
+                $this->accessToken
+            );
+
+            if ($response !== null) {
+                throw new SupabaseException('Unexpected appointment cancellation response.');
+            }
+            return 'cancelled';
+        } catch (SupabaseException $error) {
+            return match ($error->apiCode) {
+                '40001' => 'changed',
+                '42501', '22023' => 'unavailable',
+                default => 'unconfirmed',
+            };
+        }
+    }
+
+    private function getOwnedAppointment(string $reference, ?array $profile): ?array
+    {
+        if (!self::isAppointmentReference($reference)) {
+            throw new InvalidArgumentException('Invalid appointment reference.');
+        }
+        if ($profile === null) {
+            return null;
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'id,appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at,version',
+            'patient_id' => 'eq.' . $profile['id'],
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+        $appointment = $rows[0] ?? null;
+        if (($appointment['patient_id'] ?? null) !== $profile['id']
+            || ($appointment['appointment_code'] ?? null) !== $reference) {
+            return null;
+        }
+
+        return $appointment;
     }
 
     private function requestAppointmentRows(string $resource, array $query): array

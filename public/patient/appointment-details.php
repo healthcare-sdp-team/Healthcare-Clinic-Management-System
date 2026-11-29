@@ -12,6 +12,10 @@ $account = requireAccount('patient');
 
 $input = $_GET['reference'] ?? null;
 $reference = is_string($input) ? trim($input) : '';
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+$detailsUrl = '/patient/appointment-details.php?reference=' . rawurlencode($reference);
+$cancellationToken = null;
+$cancellationFeedback = null;
 $appointment = null;
 $patientName = 'Patient';
 $pageTitle = 'Appointment Details';
@@ -28,13 +32,55 @@ $previewStates = [
 ];
 $previewInput = $_GET['ui_preview'] ?? null;
 $previewState = PHP_SAPI === 'cli-server'
-    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && $method === 'GET'
     && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
     && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
     && is_string($previewInput)
     && isset($previewStates[$previewInput])
         ? $previewInput
         : null;
+
+if ($method === 'POST') {
+    if (array_key_exists('ui_preview', $_GET) || ($_POST['action'] ?? null) !== 'cancel_appointment'
+        || !PatientService::isAppointmentReference($reference)) {
+        http_response_code(400);
+        exit('Invalid cancellation request.');
+    }
+
+    AuthService::verifyCsrf();
+    $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
+    $submittedToken = $_POST['cancellation_token'] ?? null;
+    $outcome = 'changed';
+    if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+        && hash_equals($form['token'], $submittedToken)) {
+        unset($_SESSION['patient_cancellation_forms'][$reference]);
+        try {
+            $reason = $_POST['reason'] ?? null;
+            $outcome = (new PatientService($account))->cancelAppointment(
+                $reference,
+                $form['version'],
+                is_string($reason) ? $reason : ''
+            );
+        } catch (Exception $error) {
+            error_log('[patient_appointment_details] Unable to verify cancellation.');
+            $outcome = 'unconfirmed';
+        }
+    }
+
+    $_SESSION['patient_cancellation_feedback'] = [
+        'account' => $account['id'],
+        'reference' => $reference,
+        'outcome' => $outcome,
+    ];
+    header('Location: ' . $detailsUrl, true, 303);
+    exit;
+}
+
+if ($method !== 'GET') {
+    header('Allow: GET, POST');
+    http_response_code(405);
+    exit('Method not allowed.');
+}
 
 if ($previewState !== null) {
     $pageTitle = 'Appointment Details UI Preview';
@@ -48,6 +94,12 @@ if ($previewState !== null) {
     $pageTitle = 'Invalid appointment reference';
     $pageDescription = 'Select an appointment from My Appointments and try again.';
 } else {
+    $feedback = $_SESSION['patient_cancellation_feedback'] ?? null;
+    if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
+        $cancellationFeedback = $feedback['outcome'];
+        unset($_SESSION['patient_cancellation_feedback']);
+    }
+
     try {
         $appointment = (new PatientService($account))->getAppointmentDetails($reference);
 
@@ -73,6 +125,25 @@ if ($previewState !== null) {
                 default => 'Status unavailable',
             };
             $visitReason = trim($appointment['booking_reason'] ?? '');
+
+            if (PatientService::canRequestAppointmentCancellation($appointment)) {
+                $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
+                if (($form['account'] ?? null) !== $account['id']
+                    || $form['version'] !== $appointment['version']) {
+                    $form = [
+                        'account' => $account['id'],
+                        'version' => $appointment['version'],
+                        'token' => bin2hex(random_bytes(32)),
+                    ];
+                    $_SESSION['patient_cancellation_forms'][$reference] = $form;
+                    $_SESSION['patient_cancellation_forms'] = array_slice(
+                        $_SESSION['patient_cancellation_forms'], -20, null, true
+                    );
+                }
+                $cancellationToken = $form['token'];
+            } else {
+                unset($_SESSION['patient_cancellation_forms'][$reference]);
+            }
 
             $informationCards = [
                 'Doctor Information' => [
@@ -334,10 +405,29 @@ ob_start();
             'hover' => false,
         ]) ?>
 
+        <?php if ($cancellationFeedback !== null): ?>
+            <?php
+            $cancelled = $cancellationFeedback === 'cancelled';
+            $feedbackMessage = match ($cancellationFeedback) {
+                'cancelled' => 'Your appointment was cancelled.',
+                'invalid_reason' => 'Enter a cancellation reason between 1 and 500 characters.',
+                'changed' => 'This cancellation request is no longer current. Review the appointment before trying again.',
+                'unavailable' => 'This appointment is no longer available for cancellation.',
+                default => 'We could not confirm the cancellation. Check the current appointment status before trying again.',
+            };
+            ?>
+            <div class="reschedule-feedback <?= $cancelled ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
+                 role="<?= $cancelled ? 'status' : 'alert' ?>">
+                <p><?= dashboardEscape($feedbackMessage) ?></p>
+            </div>
+        <?php endif; ?>
+
         <section class="appointment-detail-action-panel">
             <div>
                 <h2>Appointment Actions</h2>
-                <p>Online cancellation is currently unavailable.</p>
+                <p><?= $cancellationToken !== null
+                    ? 'You can request cancellation before your appointment starts.'
+                    : 'Online cancellation is unavailable for this appointment.' ?></p>
             </div>
 
             <div class="appointment-detail-action-buttons">
@@ -347,13 +437,44 @@ ob_start();
                     <span class="ui-btn__text">My Appointments</span>
                 </a>
 
-                <?= renderButton([
-                    'text' => 'Cancel Appointment',
-                    'variant' => 'danger',
-                    'disabled' => true,
-                ]) ?>
+                <?php if ($cancellationToken !== null): ?>
+                    <button type="button" class="appointment-cancel-button" id="open-cancellation">
+                        Cancel Appointment
+                    </button>
+                <?php else: ?>
+                    <?= renderButton([
+                        'text' => 'Cancel Appointment',
+                        'variant' => 'danger',
+                        'disabled' => true,
+                    ]) ?>
+                <?php endif; ?>
             </div>
         </section>
+
+        <?php if ($cancellationToken !== null): ?>
+            <dialog class="appointment-cancel-dialog" id="cancellation-dialog"
+                    aria-labelledby="cancellation-title" aria-describedby="cancellation-warning">
+                <div class="appointment-cancel-dialog-content">
+                    <h2 id="cancellation-title">Cancel Appointment?</h2>
+                    <p id="cancellation-warning">Cancelling releases your appointment time. This action cannot be undone here.</p>
+                    <form method="post" action="<?= dashboardEscape($detailsUrl) ?>" id="cancellation-form">
+                        <input type="hidden" name="action" value="cancel_appointment">
+                        <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                        <input type="hidden" name="cancellation_token" value="<?= dashboardEscape($cancellationToken) ?>">
+                        <div class="booking-field">
+                            <label for="cancellation-reason">Reason for cancellation (1–500 characters)</label>
+                            <textarea id="cancellation-reason" name="reason" rows="3" required></textarea>
+                        </div>
+                        <div class="appointment-cancel-dialog-actions">
+                            <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                    id="keep-appointment" autofocus>Keep Appointment</button>
+                            <button type="submit" class="ui-btn ui-btn--danger ui-btn--medium ui-btn--rounded-md"
+                                    id="confirm-cancellation">Confirm Cancellation</button>
+                        </div>
+                    </form>
+                </div>
+            </dialog>
+        <?php endif; ?>
 
     <?php endif; ?>
 
@@ -431,6 +552,37 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById(button.dataset.rescheduleDialog)?.showModal();
         });
     });
+
+    const cancellationDialog = document.getElementById('cancellation-dialog');
+    if (cancellationDialog) {
+        const form = document.getElementById('cancellation-form');
+        const keep = document.getElementById('keep-appointment');
+        const confirm = document.getElementById('confirm-cancellation');
+        const resetSubmission = () => {
+            confirm.disabled = false;
+            keep.disabled = false;
+            confirm.textContent = 'Confirm Cancellation';
+            form.removeAttribute('aria-busy');
+        };
+        document.getElementById('open-cancellation').addEventListener('click', () => cancellationDialog.showModal());
+        keep.addEventListener('click', () => cancellationDialog.close());
+        cancellationDialog.addEventListener('cancel', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+            }
+        });
+        form.addEventListener('submit', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+                return;
+            }
+            confirm.disabled = true;
+            keep.disabled = true;
+            confirm.textContent = 'Cancelling…';
+            form.setAttribute('aria-busy', 'true');
+        });
+        window.addEventListener('pageshow', resetSubmission);
+    }
 });
 </script>
 

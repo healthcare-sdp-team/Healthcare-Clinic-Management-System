@@ -60,7 +60,7 @@ if ($patientProfile !== null) {
 
             $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
             $isUpcoming = $start > $now && in_array($status, ['pending', 'confirmed'], true);
-            if ($start > $now && !$isUpcoming) {
+            if ($start > $now && !$isUpcoming && $status !== 'cancelled') {
                 continue;
             }
 
@@ -80,12 +80,15 @@ if ($patientProfile !== null) {
             if ($isUpcoming) {
                 $upcoming[] = $appointment;
             } else {
+                $appointment['activity'] = $status === 'cancelled' && isset($record['cancelled_at'])
+                    ? new DateTimeImmutable($record['cancelled_at'])
+                    : min($start, $now);
                 $previous[] = $appointment;
             }
         }
 
-        // The service already returns the history newest first.
         usort($upcoming, static fn(array $a, array $b): int => $a['start'] <=> $b['start']);
+        usort($previous, static fn(array $a, array $b): int => $b['activity'] <=> $a['activity']);
         $upcomingAppointments = count($upcoming);
         $completedAppointments = $completed;
     } catch (Exception $error) {
