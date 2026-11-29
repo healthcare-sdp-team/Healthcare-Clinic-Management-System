@@ -16,6 +16,8 @@ $method = $_SERVER['REQUEST_METHOD'] ?? '';
 $detailsUrl = '/patient/appointment-details.php?reference=' . rawurlencode($reference);
 $cancellationToken = null;
 $cancellationFeedback = null;
+$rescheduleToken = null;
+$rescheduleFeedback = null;
 $appointment = null;
 $patientName = 'Patient';
 $pageTitle = 'Appointment Details';
@@ -41,13 +43,43 @@ $previewState = PHP_SAPI === 'cli-server'
         : null;
 
 if ($method === 'POST') {
-    if (array_key_exists('ui_preview', $_GET) || ($_POST['action'] ?? null) !== 'cancel_appointment'
+    $action = $_POST['action'] ?? null;
+    $isReschedule = in_array($action, ['accept_reschedule', 'decline_reschedule'], true);
+    if (array_key_exists('ui_preview', $_GET) || (!$isReschedule && $action !== 'cancel_appointment')
         || !PatientService::isAppointmentReference($reference)) {
         http_response_code(400);
-        exit('Invalid cancellation request.');
+        exit('Invalid appointment action.');
     }
 
     AuthService::verifyCsrf();
+    if ($isReschedule) {
+        $form = $_SESSION['patient_reschedule_forms'][$reference] ?? null;
+        $submittedToken = $_POST['reschedule_token'] ?? null;
+        $outcome = 'unavailable';
+        if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+            && hash_equals($form['token'], $submittedToken)) {
+            unset($_SESSION['patient_reschedule_forms'][$reference]);
+            try {
+                $outcome = (new PatientService($account))->respondToAppointmentReschedule(
+                    $reference,
+                    $form['proposal'],
+                    $action === 'accept_reschedule'
+                );
+            } catch (Exception $error) {
+                error_log('[patient_appointment_details] Unable to verify reschedule response.');
+                $outcome = 'unconfirmed';
+            }
+        }
+
+        $_SESSION['patient_reschedule_feedback'] = [
+            'account' => $account['id'],
+            'reference' => $reference,
+            'outcome' => $outcome,
+        ];
+        header('Location: ' . $detailsUrl, true, 303);
+        exit;
+    }
+
     $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
     $submittedToken = $_POST['cancellation_token'] ?? null;
     $outcome = 'changed';
@@ -94,6 +126,11 @@ if ($previewState !== null) {
     $pageTitle = 'Invalid appointment reference';
     $pageDescription = 'Select an appointment from My Appointments and try again.';
 } else {
+    $feedback = $_SESSION['patient_reschedule_feedback'] ?? null;
+    if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
+        $rescheduleFeedback = $feedback['outcome'];
+        unset($_SESSION['patient_reschedule_feedback']);
+    }
     $feedback = $_SESSION['patient_cancellation_feedback'] ?? null;
     if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
         $cancellationFeedback = $feedback['outcome'];
@@ -125,6 +162,23 @@ if ($previewState !== null) {
                 default => 'Status unavailable',
             };
             $visitReason = trim($appointment['booking_reason'] ?? '');
+
+            $proposal = $appointment['reschedule'] ?? null;
+            if ($proposal !== null && PatientService::canRespondToReschedule($appointment, $proposal)) {
+                $form = $_SESSION['patient_reschedule_forms'][$reference] ?? null;
+                if (($form['account'] ?? null) !== $account['id'] || $form['proposal'] !== $proposal) {
+                    $form = [
+                        'account' => $account['id'],
+                        'proposal' => $proposal,
+                        'token' => bin2hex(random_bytes(32)),
+                    ];
+                    $_SESSION['patient_reschedule_forms'][$reference] = $form;
+                    $_SESSION['patient_reschedule_forms'] = array_slice(
+                        $_SESSION['patient_reschedule_forms'], -20, null, true
+                    );
+                }
+                $rescheduleToken = $form['token'];
+            }
 
             if (PatientService::canRequestAppointmentCancellation($appointment)) {
                 $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
@@ -405,6 +459,86 @@ ob_start();
             'hover' => false,
         ]) ?>
 
+        <?php if ($rescheduleFeedback !== null): ?>
+            <?php
+            $responded = in_array($rescheduleFeedback, ['accepted', 'rejected'], true);
+            $responseMessage = match ($rescheduleFeedback) {
+                'accepted' => 'Reschedule accepted. Check the appointment information above for your current time.',
+                'rejected' => 'Reschedule declined. Check the appointment information above for your current time.',
+                'expired' => 'This reschedule proposal has expired.',
+                'changed' => 'The appointment or proposal changed. Review the current details before responding.',
+                'unavailable' => 'This proposal is unavailable or has already been processed.',
+                default => 'We could not confirm your response. Check the current appointment and proposal before trying again.',
+            };
+            ?>
+            <div class="reschedule-feedback <?= $responded ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
+                 role="<?= $responded ? 'status' : 'alert' ?>">
+                <p><?= dashboardEscape($responseMessage) ?></p>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($proposal !== null): ?>
+            <?php
+            $proposedTime = (new DateTimeImmutable('@' . $proposal['proposed_start']))->setTimezone($timezone);
+            $proposalExpiry = (new DateTimeImmutable('@' . $proposal['expires_at']))->setTimezone($timezone);
+            ?>
+            <section class="appointment-detail-action-panel" aria-labelledby="live-reschedule-title">
+                <div>
+                    <h2 id="live-reschedule-title">Doctor-proposed reschedule</h2>
+                    <p><?= $rescheduleToken !== null ? 'Pending response (Asia/Colombo)' : 'This proposal is unavailable for a response.' ?></p>
+                </div>
+                <div class="appointment-detail-grid">
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Current appointment</h3>
+                            <p><?= dashboardEscape($start->format('d M Y, g:i A') . ' – '
+                                . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A')) ?></p>
+                        </div>
+                    </div>
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Proposed appointment start</h3>
+                            <p><?= dashboardEscape($proposedTime->format('d M Y, g:i A')) ?></p>
+                        </div>
+                    </div>
+                </div>
+                <?php if ($proposal['reason'] !== ''): ?>
+                    <p><strong>Reason for reschedule</strong> <?= dashboardEscape($proposal['reason']) ?></p>
+                <?php endif; ?>
+                <p><strong>Proposal expiry</strong> <?= dashboardEscape($proposalExpiry->format('d M Y, g:i A')) ?> (Asia/Colombo)</p>
+                <?php if ($rescheduleToken !== null): ?>
+                    <div class="appointment-detail-action-buttons">
+                        <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                data-reschedule-dialog="live-reschedule-decline">Decline Reschedule</button>
+                        <button type="button" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+                                data-reschedule-dialog="live-reschedule-accept">Accept Reschedule</button>
+                    </div>
+                    <?php foreach ([
+                        'decline' => ['Decline the proposed time?', 'Declining keeps your current appointment time.', 'Confirm Decline', 'outline'],
+                        'accept' => ['Accept the proposed time?', 'Your appointment would move to ' . $proposedTime->format('d M Y, g:i A') . ' (Asia/Colombo).', 'Confirm Acceptance', 'primary'],
+                    ] as $decision => [$title, $description, $buttonLabel, $variant]): ?>
+                        <dialog class="reschedule-dialog" id="live-reschedule-<?= dashboardEscape($decision) ?>"
+                                aria-labelledby="live-reschedule-<?= dashboardEscape($decision) ?>-title">
+                            <h2 id="live-reschedule-<?= dashboardEscape($decision) ?>-title"><?= dashboardEscape($title) ?></h2>
+                            <p><?= dashboardEscape($description) ?></p>
+                            <form method="post" action="<?= dashboardEscape($detailsUrl) ?>" data-reschedule-response>
+                                <input type="hidden" name="action" value="<?= dashboardEscape($decision . '_reschedule') ?>">
+                                <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                                <input type="hidden" name="reschedule_token" value="<?= dashboardEscape($rescheduleToken) ?>">
+                                <div class="appointment-detail-action-buttons">
+                                    <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                            data-reschedule-back autofocus>Back</button>
+                                    <button type="submit" class="ui-btn ui-btn--<?= dashboardEscape($variant) ?> ui-btn--medium ui-btn--rounded-md">
+                                        <?= dashboardEscape($buttonLabel) ?>
+                                    </button>
+                                </div>
+                            </form>
+                        </dialog>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
+
         <?php if ($cancellationFeedback !== null): ?>
             <?php
             $cancelled = $cancellationFeedback === 'cancelled';
@@ -550,6 +684,35 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-reschedule-dialog]').forEach((button) => {
         button.addEventListener('click', () => {
             document.getElementById(button.dataset.rescheduleDialog)?.showModal();
+        });
+    });
+
+    document.querySelectorAll('[data-reschedule-response]').forEach((form) => {
+        const dialog = form.closest('dialog');
+        const back = form.querySelector('[data-reschedule-back]');
+        const confirm = form.querySelector('[type="submit"]');
+        const label = confirm.textContent;
+        back.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('cancel', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+            }
+        });
+        form.addEventListener('submit', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+                return;
+            }
+            confirm.disabled = true;
+            back.disabled = true;
+            confirm.textContent = 'Saving response…';
+            form.setAttribute('aria-busy', 'true');
+        });
+        window.addEventListener('pageshow', () => {
+            confirm.disabled = false;
+            back.disabled = false;
+            confirm.textContent = label;
+            form.removeAttribute('aria-busy');
         });
     });
 

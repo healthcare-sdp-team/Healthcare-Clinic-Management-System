@@ -8,6 +8,7 @@ final class PatientService
 {
     private const APPOINTMENT_LABELS_RPC = 'rpc/list_scheduling_patient_appointments';
     private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
+    private const RESCHEDULE_COLUMNS = 'reschedule_id,proposed_start,expires_at,reschedule_reason';
     private const DOCTOR_CODE_BATCH_SIZE = 100;
 
     private SupabaseClient $client;
@@ -222,7 +223,7 @@ final class PatientService
         }
 
         $labels = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
-            'select' => self::APPOINTMENT_LABELS_COLUMNS,
+            'select' => self::APPOINTMENT_LABELS_COLUMNS . ',' . self::RESCHEDULE_COLUMNS,
             'appointment_code' => 'eq.' . $reference,
             'limit' => 1,
         ]);
@@ -233,7 +234,87 @@ final class PatientService
         return $appointment + [
             'patient_name' => $profile['full_name'],
             'doctor_code' => $doctorCodes[$appointmentId] ?? null,
+            'reschedule' => self::getPendingReschedule($appointment, $labels[0] ?? []),
         ] + ($labels[0] ?? []);
+    }
+
+    private static function getPendingReschedule(array $appointment, array $row): ?array
+    {
+        $id = $row['reschedule_id'] ?? null;
+        if (!is_string($id) || !preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id)
+            || !is_string($row['proposed_start'] ?? null) || $row['proposed_start'] === ''
+            || !is_string($row['expires_at'] ?? null) || $row['expires_at'] === ''
+            || !is_int($appointment['version'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return [
+                'id' => $id,
+                'version' => $appointment['version'],
+                'proposed_start' => (new DateTimeImmutable($row['proposed_start']))->format('U.u'),
+                'expires_at' => (new DateTimeImmutable($row['expires_at']))->format('U.u'),
+                'reason' => is_string($row['reschedule_reason'] ?? null) ? $row['reschedule_reason'] : '',
+            ];
+        } catch (Exception $error) {
+            return null;
+        }
+    }
+
+    public static function canRespondToReschedule(array $appointment, array $proposal): bool
+    {
+        $now = new DateTimeImmutable('now');
+        return in_array($appointment['status'] ?? null, ['pending', 'confirmed'], true)
+            && (new DateTimeImmutable($appointment['appointment_start'])) > $now
+            && $proposal['proposed_start'] > $now->format('U.u')
+            && $proposal['expires_at'] > $now->format('U.u');
+    }
+
+    public function respondToAppointmentReschedule(string $reference, array $reviewed, bool $accept): string
+    {
+        $appointment = $this->getOwnedAppointment($reference, $this->getProfile());
+        if ($appointment === null) {
+            return 'unavailable';
+        }
+        if ($appointment['version'] !== $reviewed['version']) {
+            return 'changed';
+        }
+        if ($reviewed['expires_at'] <= (new DateTimeImmutable('now'))->format('U.u')) {
+            return 'expired';
+        }
+
+        $rows = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::RESCHEDULE_COLUMNS,
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+        $proposal = self::getPendingReschedule($appointment, $rows[0] ?? []);
+        if ($proposal === null) {
+            return $reviewed['expires_at'] <= (new DateTimeImmutable('now'))->format('U.u')
+                ? 'expired'
+                : 'unavailable';
+        }
+        if ($proposal !== $reviewed || !self::canRespondToReschedule($appointment, $proposal)) {
+            return 'changed';
+        }
+
+        try {
+            $response = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/respond_to_doctor_appointment_reschedule',
+                ['request' => $proposal['id'], 'accept' => $accept],
+                $this->accessToken
+            );
+            return in_array($response, [$accept ? 'accepted' : 'rejected', 'expired'], true)
+                ? $response
+                : 'unconfirmed';
+        } catch (SupabaseException $error) {
+            return match ($error->apiCode) {
+                '40001' => 'changed',
+                '42501', '22023' => 'unavailable',
+                default => 'unconfirmed',
+            };
+        }
     }
 
     public static function canRequestAppointmentCancellation(array $appointment): bool
