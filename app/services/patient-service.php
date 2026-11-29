@@ -9,6 +9,7 @@ final class PatientService
     private const APPOINTMENT_LABELS_RPC = 'rpc/list_scheduling_patient_appointments';
     private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
     private const RESCHEDULE_COLUMNS = 'reschedule_id,proposed_start,expires_at,reschedule_reason';
+    private const CONSULTATION_HISTORY_RPC = 'rpc/list_patient_consultations';
     private const DOCTOR_CODE_BATCH_SIZE = 100;
 
     private SupabaseClient $client;
@@ -454,6 +455,137 @@ final class PatientService
         }
 
         return $notifications;
+    }
+
+    public static function isConsultationId(string $id): bool
+    {
+        return preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id) === 1;
+    }
+
+    public function getConsultationHistory(): array
+    {
+        $history = [];
+        $query = ['order' => 'completed_at.desc,consultation_id.asc', 'limit' => 100, 'offset' => 0];
+        do {
+            $rows = $this->getConsultationHistoryRows($query);
+            foreach ($rows as $row) {
+                $id = $row['consultation_id'];
+                if (isset($history[$id])) {
+                    throw new SupabaseException('Invalid consultation pagination.');
+                }
+                $history[$id] = $row;
+            }
+            $query['offset'] += count($rows);
+        } while ($rows !== []);
+
+        return array_values($history);
+    }
+
+    public function getPublishedConsultation(string $id): ?array
+    {
+        if (!self::isConsultationId($id)) {
+            throw new InvalidArgumentException('Invalid consultation identifier.');
+        }
+        $id = strtolower($id);
+        $history = $this->getConsultationHistoryRows(['consultation_id' => 'eq.' . $id, 'limit' => 1]);
+        if ($history === [] || $history[0]['consultation_id'] !== $id) {
+            return null;
+        }
+
+        $summary = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/get_patient_consultation_summary',
+            ['consultation' => $id],
+            $this->accessToken
+        );
+        if ($summary === null) {
+            return null;
+        }
+        if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $history[0]['consultation_code']
+            || !is_int($summary['version'] ?? null) || $summary['version'] < 1
+            || !is_array($summary['prescriptions'] ?? null) || !array_is_list($summary['prescriptions'])) {
+            throw new SupabaseException('Invalid published consultation response.');
+        }
+
+        $prescriptions = [];
+        foreach ($summary['prescriptions'] as $item) {
+            if (!is_array($item)) {
+                throw new SupabaseException('Invalid published prescription response.');
+            }
+            $medication = [];
+            foreach (['medicine_name', 'dosage', 'frequency', 'duration', 'instructions'] as $field) {
+                $medication[$field] = self::consultationText($item, $field);
+            }
+            if (trim($medication['medicine_name'] ?? '') === '') {
+                throw new SupabaseException('Invalid published prescription response.');
+            }
+            $prescriptions[] = $medication;
+        }
+
+        $followUp = self::consultationText($summary, 'follow_up_date');
+        $followUpDate = null;
+        if ($followUp !== null) {
+            $followUpDate = DateTimeImmutable::createFromFormat('!Y-m-d', $followUp, new DateTimeZone('Asia/Colombo'));
+            if ($followUpDate === false || $followUpDate->format('Y-m-d') !== $followUp) {
+                throw new SupabaseException('Invalid consultation follow-up date.');
+            }
+        }
+
+        return [
+            'consultation' => $history[0],
+            'summary' => [
+                'version' => $summary['version'],
+                'published_at' => self::consultationTimestamp($summary['published_at'] ?? null),
+                'patient_summary' => self::consultationText($summary, 'patient_summary'),
+                'medical_advice' => self::consultationText($summary, 'medical_advice'),
+                'follow_up_date' => $followUpDate,
+                'prescriptions' => $prescriptions,
+            ],
+        ];
+    }
+
+    private function getConsultationHistoryRows(array $query): array
+    {
+        $query['select'] = 'consultation_id,consultation_code,completed_at,published_at';
+        $rows = $this->requestAppointmentRows(self::CONSULTATION_HISTORY_RPC, $query);
+        $history = [];
+        foreach ($rows as $row) {
+            $id = $row['consultation_id'] ?? null;
+            $code = $row['consultation_code'] ?? null;
+            if (!is_string($id) || !self::isConsultationId($id) || !is_string($code) || trim($code) === '') {
+                throw new SupabaseException('Invalid consultation history response.');
+            }
+            $history[] = [
+                'consultation_id' => strtolower($id),
+                'consultation_code' => $code,
+                'completed_at' => self::consultationTimestamp($row['completed_at'] ?? null),
+                'published_at' => self::consultationTimestamp($row['published_at'] ?? null),
+            ];
+        }
+
+        return $history;
+    }
+
+    private static function consultationText(array $record, string $field): ?string
+    {
+        $value = $record[$field] ?? null;
+        if ($value !== null && (!is_string($value) || str_contains($value, "\0"))) {
+            throw new SupabaseException('Invalid published consultation field.');
+        }
+        return $value;
+    }
+
+    private static function consultationTimestamp(mixed $value): DateTimeImmutable
+    {
+        if (!is_string($value)
+            || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})\z/', $value)) {
+            throw new SupabaseException('Invalid consultation timestamp.');
+        }
+        $timestamp = new DateTimeImmutable($value);
+        if (DateTimeImmutable::getLastErrors() !== false) {
+            throw new SupabaseException('Invalid consultation timestamp.');
+        }
+        return $timestamp->setTimezone(new DateTimeZone('Asia/Colombo'));
     }
 
     public static function isNotificationId(string $id): bool

@@ -5,8 +5,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 
-requireAccount('patient');
+$account = requireAccount('patient');
+header('Cache-Control: private, no-store');
 
 $detailsUrl = '/patient/consultation-details.php';
 $historyUrl = '/patient/consultations.php';
@@ -31,8 +33,9 @@ $previewState = PHP_SAPI === 'cli-server'
 
 $consultation = null;
 $summary = null;
-$emptyTitle = 'Consultation details are not available yet';
-$emptyMessage = 'Published summaries will appear here after live integration.';
+$emptyTitle = 'Consultation unavailable';
+$emptyMessage = 'This consultation could not be opened. Return to Consultation History.';
+$loadError = false;
 
 if ($previewState !== null) {
     // Preview references belong only to these fixtures. Live identifiers are never looked up here.
@@ -48,6 +51,7 @@ if ($previewState !== null) {
 
     if ($previewState === 'error') {
         http_response_code(503);
+        $loadError = true;
         $emptyTitle = 'Consultation details unavailable';
         $emptyMessage = 'Unable to load consultation details. Please try again later.';
     } elseif ($previewState === 'invalid' || (array_key_exists('reference', $_GET)
@@ -83,6 +87,29 @@ if ($previewState !== null) {
             ];
         }
     }
+} else {
+    $id = $_GET['id'] ?? null;
+    if (!is_string($id) || !PatientService::isConsultationId($id)) {
+        http_response_code(400);
+        $emptyTitle = 'Invalid or missing consultation reference';
+        $emptyMessage = 'Open the consultation from Consultation History.';
+    } else {
+        try {
+            $published = (new PatientService($account))->getPublishedConsultation($id);
+            if ($published === null) {
+                http_response_code(404);
+            } else {
+                $consultation = $published['consultation'];
+                $summary = $published['summary'];
+            }
+        } catch (Exception $error) {
+            error_log('[patient_consultations] Unable to load consultation details.');
+            http_response_code(503);
+            $loadError = true;
+            $emptyTitle = 'Consultation details unavailable';
+            $emptyMessage = 'Unable to load consultation details. Please try again later.';
+        }
+    }
 }
 
 $backUrl = $historyUrl . ($previewState === null ? '' : '?ui_preview=mixed');
@@ -115,7 +142,7 @@ ob_start();
     <?php endif; ?>
 
     <?php if ($consultation === null): ?>
-        <div class="appointment-empty" <?= $previewState === 'error' ? 'role="alert"' : '' ?>>
+        <div class="appointment-empty" <?= $loadError ? 'role="alert"' : '' ?>>
             <i data-lucide="clipboard-list" aria-hidden="true"></i>
             <h2><?= dashboardEscape($emptyTitle) ?></h2>
             <p><?= dashboardEscape($emptyMessage) ?></p>

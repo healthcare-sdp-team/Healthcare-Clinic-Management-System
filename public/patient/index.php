@@ -234,8 +234,6 @@ ob_start();
 
         </div>
 
-        <p class="type-support">Published consultation summaries are not available online yet.</p>
-
     </section>
 
     <?php foreach ([
