@@ -45,6 +45,39 @@ $defaultFilter = match ($previewState) {
 };
 $filterInput = $_GET['filter'] ?? $defaultFilter;
 $filter = is_string($filterInput) && isset($filters[$filterInput]) ? $filterInput : 'all';
+$filterUrl = $notificationsUrl . '?' . http_build_query(['filter' => $filter]);
+$readFeedback = null;
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    if (array_key_exists('ui_preview', $_GET) || ($_POST['action'] ?? null) !== 'mark_read') {
+        http_response_code(400);
+        exit('Invalid notification action.');
+    }
+
+    AuthService::verifyCsrf();
+    $id = $_POST['notification_id'] ?? null;
+    $outcome = 'invalid';
+    if (is_string($id) && PatientService::isNotificationId($id)) {
+        try {
+            $outcome = (new PatientService($account))->markNotificationAsRead($id);
+        } catch (Exception $error) {
+            error_log('[patient_notifications] Unable to verify notification read status.');
+            $outcome = 'unconfirmed';
+        }
+    }
+
+    $_SESSION['patient_notification_feedback'] = ['account' => $account['id'], 'outcome' => $outcome];
+    header('Location: ' . $filterUrl, true, 303);
+    exit;
+}
+
+if ($previewState === null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    $feedback = $_SESSION['patient_notification_feedback'] ?? null;
+    if (($feedback['account'] ?? null) === $account['id']) {
+        $readFeedback = $feedback['outcome'];
+        unset($_SESSION['patient_notification_feedback']);
+    }
+}
 
 $categories = [
     'appointment_confirmed' => ['Appointment confirmed', 'calendar-check', true],
@@ -134,6 +167,23 @@ ob_start();
         </section>
     <?php endif; ?>
 
+    <?php if ($readFeedback !== null): ?>
+        <?php
+        $confirmed = in_array($readFeedback, ['read', 'already_read'], true);
+        $feedbackMessage = match ($readFeedback) {
+            'read' => 'Notification marked as read.',
+            'already_read' => 'This notification is already marked as read.',
+            'invalid' => 'Invalid notification. Select a notification from your inbox.',
+            'unavailable' => 'This notification is unavailable.',
+            default => 'We could not confirm the change. Check the notification’s current status.',
+        };
+        ?>
+        <div class="reschedule-feedback <?= $confirmed ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
+             role="<?= $confirmed ? 'status' : 'alert' ?>">
+            <p><?= dashboardEscape($feedbackMessage) ?></p>
+        </div>
+    <?php endif; ?>
+
     <?php if (!$loadError): ?>
         <div class="patient-notification-summary">
             <?= renderStatCard(['label' => 'Total in this view', 'value' => $totalCount, 'icon' => 'clipboard-list']) ?>
@@ -174,7 +224,9 @@ ob_start();
             </div>
 
             <?php if ($unreadCount > 0): ?>
-                <p class="type-support patient-notification-note">Marking notifications as read is currently unavailable.</p>
+                <p class="type-support patient-notification-note"><?= $previewState === null
+                    ? 'You can mark unread notifications individually. Mark All as Read is unavailable.'
+                    : 'Read status actions are disabled in this development preview.' ?></p>
             <?php endif; ?>
 
             <?php if ($totalCount === 0): ?>
@@ -225,7 +277,16 @@ ob_start();
                                                 My Appointments
                                             </a>
                                         <?php endif; ?>
-                                        <?php if (!$isRead): ?>
+                                        <?php if (!$isRead && $previewState === null
+                                            && is_string($notification['id'] ?? null)
+                                            && PatientService::isNotificationId($notification['id'])): ?>
+                                            <form method="post" action="<?= dashboardEscape($filterUrl) ?>">
+                                                <input type="hidden" name="action" value="mark_read">
+                                                <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                                                <input type="hidden" name="notification_id" value="<?= dashboardEscape($notification['id']) ?>">
+                                                <?= renderButton(['text' => 'Mark as Read', 'variant' => 'outline', 'size' => 'small', 'type' => 'submit']) ?>
+                                            </form>
+                                        <?php elseif (!$isRead): ?>
                                             <?= renderButton(['text' => 'Mark as Read', 'variant' => 'outline', 'size' => 'small', 'disabled' => true]) ?>
                                         <?php endif; ?>
                                     </div>

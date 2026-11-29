@@ -456,6 +456,65 @@ final class PatientService
         return $notifications;
     }
 
+    public static function isNotificationId(string $id): bool
+    {
+        return preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id) === 1;
+    }
+
+    public function markNotificationAsRead(string $id): string
+    {
+        if (!self::isNotificationId($id)) {
+            return 'invalid';
+        }
+        $id = strtolower($id);
+
+        try {
+            $isRead = $this->getOwnedNotificationReadStatus($id);
+            if ($isRead === null) {
+                return 'unavailable';
+            }
+            if ($isRead) {
+                return 'already_read';
+            }
+
+            $result = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/mark_doctor_module_notification_read',
+                ['notification' => $id],
+                $this->accessToken
+            );
+
+            // A void response alone cannot distinguish an update from a no-op.
+            return $result === null && $this->getOwnedNotificationReadStatus($id) === true
+                ? 'read'
+                : 'unconfirmed';
+        } catch (SupabaseException $error) {
+            return $error->apiCode === '42501' ? 'unavailable' : 'unconfirmed';
+        }
+    }
+
+    private function getOwnedNotificationReadStatus(string $id): ?bool
+    {
+        $query = http_build_query([
+            'select' => 'id,recipient_id,is_read',
+            'id' => 'eq.' . $id,
+            'recipient_id' => 'eq.' . $this->accountId,
+            'limit' => 1,
+        ], '', '&', PHP_QUERY_RFC3986);
+        $rows = $this->client->request('GET', '/rest/v1/notifications?' . $query, null, $this->accessToken);
+        if ($rows === []) {
+            return null;
+        }
+        if (!is_array($rows) || !array_is_list($rows) || count($rows) !== 1
+            || ($rows[0]['id'] ?? null) !== $id
+            || ($rows[0]['recipient_id'] ?? null) !== $this->accountId
+            || !is_bool($rows[0]['is_read'] ?? null)) {
+            throw new SupabaseException('Invalid notification status response.');
+        }
+
+        return $rows[0]['is_read'];
+    }
+
     public function getUnreadNotificationCount(): int
     {
         $query = http_build_query([
