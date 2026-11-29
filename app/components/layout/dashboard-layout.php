@@ -91,7 +91,7 @@ function renderDashboardLayout(array $options = []): string
             <main class="dashboard-main" id="<?= $id ?>-main" tabindex="-1">
                 <header class="dashboard-page-heading">
                     <div>
-                        <h1><?= $e($layout['pageTitle']) ?></h1>
+                        <h1><?= $e($layout['headingTitle'] ?? $layout['pageTitle']) ?></h1>
                         <?php if ($layout['pageDescription'] !== ''): ?>
                             <p><?= $e($layout['pageDescription']) ?></p>
                         <?php endif; ?>
