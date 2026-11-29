@@ -6,6 +6,11 @@ require_once __DIR__ . '/supabase-client.php';
 
 final class PatientService
 {
+    private const APPOINTMENT_LABELS_RPC = 'rpc/list_scheduling_patient_appointments';
+    private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
+    private const RESCHEDULE_COLUMNS = 'reschedule_id,proposed_start,expires_at,reschedule_reason';
+    private const DOCTOR_CODE_BATCH_SIZE = 100;
+
     private SupabaseClient $client;
 
     private string $accessToken;
@@ -38,16 +43,15 @@ final class PatientService
     }
 
     // Get the authenticated patient's profile.
-    public function getProfile(): ?array
+    public function getProfile(bool $includePersonalDetails = false): ?array
     {
+        $columns = ['id', 'account_id', 'patient_code', 'full_name', 'contact_number'];
+        if ($includePersonalDetails) {
+            $columns = array_merge($columns, ['date_of_birth', 'gender', 'address']);
+        }
+
         $query = http_build_query([
-            'select' => implode(',', [
-                'id',
-                'account_id',
-                'patient_code',
-                'full_name',
-                'contact_number',
-            ]),
+            'select' => implode(',', $columns),
             'account_id' => 'eq.' . $this->accountId,
             'limit' => 2,
         ], '', '&', PHP_QUERY_RFC3986);
@@ -83,7 +87,7 @@ final class PatientService
             return [];
         }
 
-        $query = http_build_query([
+        $appointments = $this->getAppointmentPages('appointments', [
             'select' => implode(',', [
                 'id',
                 'appointment_code',
@@ -97,26 +101,324 @@ final class PatientService
                 'booking_reason',
                 'status',
                 'version',
+                'cancelled_at',
                 'created_at',
             ]),
             'patient_id' => 'eq.' . $profile['id'],
-            'order' => 'appointment_start.desc,id.asc',
-        ], '', '&', PHP_QUERY_RFC3986);
+        ]);
 
-        $appointments = $this->client->request(
+        usort($appointments, static fn(array $a, array $b): int =>
+            new DateTimeImmutable($b['appointment_start']) <=> new DateTimeImmutable($a['appointment_start'])
+            ?: strcmp($a['id'], $b['id'])
+        );
+
+        return $appointments;
+    }
+
+    public function getAppointmentHistory(): array
+    {
+        $appointments = $this->getAppointments();
+        if ($appointments === []) {
+            return [];
+        }
+
+        $labels = $this->getAppointmentPages(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::APPOINTMENT_LABELS_COLUMNS,
+        ]);
+
+        foreach ($appointments as &$appointment) {
+            $appointment += $labels[$appointment['appointment_code']] ?? [];
+        }
+        unset($appointment);
+
+        return $appointments;
+    }
+
+    public static function isAppointmentReference(string $reference): bool
+    {
+        return preg_match('/\AAPT[0-9]{3,19}\z/', $reference) === 1;
+    }
+
+    /** @return array<string, string> Public doctor codes keyed by appointment UUID. */
+    public function resolveAppointmentDoctorCodes(array $appointmentIds): array
+    {
+        $uniqueIds = [];
+        foreach ($appointmentIds as $id) {
+            if (is_string($id) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id)) {
+                $uniqueIds[strtolower($id)] = true;
+            }
+        }
+
+        $codes = [];
+        foreach (array_chunk($uniqueIds, self::DOCTOR_CODE_BATCH_SIZE, true) as $batch) {
+            try {
+                $rows = $this->client->request(
+                    'POST',
+                    '/rest/v1/rpc/resolve_patient_appointment_doctor_codes',
+                    ['appointment_ids' => array_keys($batch)],
+                    $this->accessToken
+                );
+                if (!is_array($rows) || !array_is_list($rows)) {
+                    throw new SupabaseException('Invalid appointment doctor response.');
+                }
+
+                $batchCodes = [];
+                foreach ($rows as $row) {
+                    $id = $row['appointment_id'] ?? null;
+                    $code = $row['doctor_code'] ?? null;
+                    if (!is_string($id) || !isset($batch[$id]) || isset($batchCodes[$id])
+                        || !is_string($code) || $code === '' || $code !== trim($code)
+                        || strlen($code) > 100 || preg_match('/[[:cntrl:]]/', $code)) {
+                        throw new SupabaseException('Invalid appointment doctor mapping.');
+                    }
+                    $batchCodes[$id] = $code;
+                }
+
+                $codes += $batchCodes;
+            } catch (SupabaseException $error) {
+                error_log('[patient_appointments] Unable to resolve appointment doctor profiles.');
+            }
+        }
+
+        return $codes;
+    }
+
+    public function getAppointmentReferenceById(string $appointmentId): ?string
+    {
+        if (!preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $appointmentId)) {
+            throw new InvalidArgumentException('Invalid appointment ID.');
+        }
+        $appointmentId = strtolower($appointmentId);
+
+        $profile = $this->getProfile();
+        if ($profile === null) {
+            return null;
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'id,patient_id,appointment_code',
+            'id' => 'eq.' . $appointmentId,
+            'patient_id' => 'eq.' . $profile['id'],
+            'limit' => 1,
+        ]);
+        $appointment = $rows[0] ?? null;
+        $reference = $appointment['appointment_code'] ?? null;
+
+        if (($appointment['id'] ?? null) !== $appointmentId
+            || ($appointment['patient_id'] ?? null) !== $profile['id']
+            || !is_string($reference)
+            || !self::isAppointmentReference($reference)) {
+            return null;
+        }
+
+        return $reference;
+    }
+
+    public function getAppointmentDetails(string $reference): ?array
+    {
+        $profile = $this->getProfile();
+        $appointment = $this->getOwnedAppointment($reference, $profile);
+        if ($appointment === null) {
+            return null;
+        }
+
+        $labels = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::APPOINTMENT_LABELS_COLUMNS . ',' . self::RESCHEDULE_COLUMNS,
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+
+        $appointmentId = $appointment['id'] ?? '';
+        $doctorCodes = $this->resolveAppointmentDoctorCodes([$appointmentId]);
+
+        return $appointment + [
+            'patient_name' => $profile['full_name'],
+            'doctor_code' => $doctorCodes[$appointmentId] ?? null,
+            'reschedule' => self::getPendingReschedule($appointment, $labels[0] ?? []),
+        ] + ($labels[0] ?? []);
+    }
+
+    private static function getPendingReschedule(array $appointment, array $row): ?array
+    {
+        $id = $row['reschedule_id'] ?? null;
+        if (!is_string($id) || !preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id)
+            || !is_string($row['proposed_start'] ?? null) || $row['proposed_start'] === ''
+            || !is_string($row['expires_at'] ?? null) || $row['expires_at'] === ''
+            || !is_int($appointment['version'] ?? null)) {
+            return null;
+        }
+
+        try {
+            return [
+                'id' => $id,
+                'version' => $appointment['version'],
+                'proposed_start' => (new DateTimeImmutable($row['proposed_start']))->format('U.u'),
+                'expires_at' => (new DateTimeImmutable($row['expires_at']))->format('U.u'),
+                'reason' => is_string($row['reschedule_reason'] ?? null) ? $row['reschedule_reason'] : '',
+            ];
+        } catch (Exception $error) {
+            return null;
+        }
+    }
+
+    public static function canRespondToReschedule(array $appointment, array $proposal): bool
+    {
+        $now = new DateTimeImmutable('now');
+        return in_array($appointment['status'] ?? null, ['pending', 'confirmed'], true)
+            && (new DateTimeImmutable($appointment['appointment_start'])) > $now
+            && $proposal['proposed_start'] > $now->format('U.u')
+            && $proposal['expires_at'] > $now->format('U.u');
+    }
+
+    public function respondToAppointmentReschedule(string $reference, array $reviewed, bool $accept): string
+    {
+        $appointment = $this->getOwnedAppointment($reference, $this->getProfile());
+        if ($appointment === null) {
+            return 'unavailable';
+        }
+        if ($appointment['version'] !== $reviewed['version']) {
+            return 'changed';
+        }
+        if ($reviewed['expires_at'] <= (new DateTimeImmutable('now'))->format('U.u')) {
+            return 'expired';
+        }
+
+        $rows = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
+            'select' => self::RESCHEDULE_COLUMNS,
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+        $proposal = self::getPendingReschedule($appointment, $rows[0] ?? []);
+        if ($proposal === null) {
+            return $reviewed['expires_at'] <= (new DateTimeImmutable('now'))->format('U.u')
+                ? 'expired'
+                : 'unavailable';
+        }
+        if ($proposal !== $reviewed || !self::canRespondToReschedule($appointment, $proposal)) {
+            return 'changed';
+        }
+
+        try {
+            $response = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/respond_to_doctor_appointment_reschedule',
+                ['request' => $proposal['id'], 'accept' => $accept],
+                $this->accessToken
+            );
+            return in_array($response, [$accept ? 'accepted' : 'rejected', 'expired'], true)
+                ? $response
+                : 'unconfirmed';
+        } catch (SupabaseException $error) {
+            return match ($error->apiCode) {
+                '40001' => 'changed',
+                '42501', '22023' => 'unavailable',
+                default => 'unconfirmed',
+            };
+        }
+    }
+
+    public static function canRequestAppointmentCancellation(array $appointment): bool
+    {
+        return is_int($appointment['version'] ?? null)
+            && in_array($appointment['status'] ?? null, ['pending', 'confirmed'], true)
+            && (new DateTimeImmutable($appointment['appointment_start'])) > new DateTimeImmutable('now');
+    }
+
+    public function cancelAppointment(string $reference, int $expectedVersion, string $reason): string
+    {
+        $reason = preg_replace('/\A[[:space:]]+|[[:space:]]+\z/u', '', $reason);
+        if ($reason === null || $reason === '' || str_contains($reason, "\0") || mb_strlen($reason, 'UTF-8') > 500) {
+            return 'invalid_reason';
+        }
+
+        $appointment = $this->getOwnedAppointment($reference, $this->getProfile());
+        if ($appointment === null || !self::canRequestAppointmentCancellation($appointment)) {
+            return 'unavailable';
+        }
+        if ($appointment['version'] !== $expectedVersion) {
+            return 'changed';
+        }
+
+        try {
+            $response = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/cancel_patient_appointment',
+                ['appointment' => $appointment['id'], 'expected_version' => $appointment['version'], 'reason' => $reason],
+                $this->accessToken
+            );
+
+            if ($response !== null) {
+                throw new SupabaseException('Unexpected appointment cancellation response.');
+            }
+            return 'cancelled';
+        } catch (SupabaseException $error) {
+            return match ($error->apiCode) {
+                '40001' => 'changed',
+                '42501', '22023' => 'unavailable',
+                default => 'unconfirmed',
+            };
+        }
+    }
+
+    private function getOwnedAppointment(string $reference, ?array $profile): ?array
+    {
+        if (!self::isAppointmentReference($reference)) {
+            throw new InvalidArgumentException('Invalid appointment reference.');
+        }
+        if ($profile === null) {
+            return null;
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'id,appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at,version',
+            'patient_id' => 'eq.' . $profile['id'],
+            'appointment_code' => 'eq.' . $reference,
+            'limit' => 1,
+        ]);
+        $appointment = $rows[0] ?? null;
+        if (($appointment['patient_id'] ?? null) !== $profile['id']
+            || ($appointment['appointment_code'] ?? null) !== $reference) {
+            return null;
+        }
+
+        return $appointment;
+    }
+
+    private function requestAppointmentRows(string $resource, array $query): array
+    {
+        $rows = $this->client->request(
             'GET',
-            '/rest/v1/appointments?' . $query,
+            '/rest/v1/' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
             null,
             $this->accessToken
         );
-
-        if (!is_array($appointments)) {
-            throw new SupabaseException(
-                'Invalid appointment response.'
-            );
+        if (!is_array($rows) || !array_is_list($rows)) {
+            throw new SupabaseException('Invalid appointment response.');
         }
 
-        return $appointments;
+        return $rows;
+    }
+
+    private function getAppointmentPages(string $resource, array $query): array
+    {
+        $query += ['order' => 'appointment_code.asc', 'limit' => 100];
+        $rows = [];
+
+        // Continue until an empty page, even if PostgREST caps pages below the requested limit.
+        do {
+            $page = $this->requestAppointmentRows($resource, $query);
+
+            foreach ($page as $row) {
+                $code = $row['appointment_code'] ?? null;
+                if (!is_string($code) || $code === '' || isset($rows[$code])) {
+                    throw new SupabaseException('Invalid appointment pagination.');
+                }
+                $rows[$code] = $row;
+                $query['appointment_code'] = 'gt.' . $code;
+            }
+        } while ($page !== []);
+
+        return $rows;
     }
 
     // Get the patient's recent notifications.
@@ -152,6 +454,91 @@ final class PatientService
         }
 
         return $notifications;
+    }
+
+    public static function isNotificationId(string $id): bool
+    {
+        return preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id) === 1;
+    }
+
+    public function markNotificationAsRead(string $id): string
+    {
+        if (!self::isNotificationId($id)) {
+            return 'invalid';
+        }
+        $id = strtolower($id);
+
+        try {
+            $isRead = $this->getOwnedNotificationReadStatus($id);
+            if ($isRead === null) {
+                return 'unavailable';
+            }
+            if ($isRead) {
+                return 'already_read';
+            }
+
+            $result = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/mark_doctor_module_notification_read',
+                ['notification' => $id],
+                $this->accessToken
+            );
+
+            // A void response alone cannot distinguish an update from a no-op.
+            return $result === null && $this->getOwnedNotificationReadStatus($id) === true
+                ? 'read'
+                : 'unconfirmed';
+        } catch (SupabaseException $error) {
+            return $error->apiCode === '42501' ? 'unavailable' : 'unconfirmed';
+        }
+    }
+
+    private function getOwnedNotificationReadStatus(string $id): ?bool
+    {
+        $query = http_build_query([
+            'select' => 'id,recipient_id,is_read',
+            'id' => 'eq.' . $id,
+            'recipient_id' => 'eq.' . $this->accountId,
+            'limit' => 1,
+        ], '', '&', PHP_QUERY_RFC3986);
+        $rows = $this->client->request('GET', '/rest/v1/notifications?' . $query, null, $this->accessToken);
+        if ($rows === []) {
+            return null;
+        }
+        if (!is_array($rows) || !array_is_list($rows) || count($rows) !== 1
+            || ($rows[0]['id'] ?? null) !== $id
+            || ($rows[0]['recipient_id'] ?? null) !== $this->accountId
+            || !is_bool($rows[0]['is_read'] ?? null)) {
+            throw new SupabaseException('Invalid notification status response.');
+        }
+
+        return $rows[0]['is_read'];
+    }
+
+    public function getUnreadNotificationCount(): int
+    {
+        $query = http_build_query([
+            'select' => 'id',
+            'recipient_id' => 'eq.' . $this->accountId,
+            'is_read' => 'eq.false',
+            'limit' => 1,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        $range = null;
+        $this->client->request(
+            'GET',
+            '/rest/v1/notifications?' . $query,
+            null,
+            $this->accessToken,
+            'count=exact',
+            $range
+        );
+
+        if (!preg_match('~/([0-9]+)$~D', $range ?? '', $matches)) {
+            throw new SupabaseException('Unread notification count unavailable.');
+        }
+
+        return (int) $matches[1];
     }
 
     // Get doctors available in the patient directory.
@@ -229,5 +616,288 @@ final class PatientService
         }
 
         return null;
+    }
+
+    // Get eligible clinic services for patient booking.
+    public function getEligibleClinicServices(): array
+    {
+        $services = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/list_eligible_clinic_services',
+            new stdClass(),
+            $this->accessToken
+        );
+
+        if (!is_array($services) || !array_is_list($services)) {
+            throw new SupabaseException(
+                'Invalid clinic services response.'
+            );
+        }
+
+        return $services;
+    }
+
+    // Get available booking slots for a selected doctor.
+    public function getAvailableBookingDates(
+        string $clinicServiceId,
+        string $doctorCode
+    ): array {
+        $clinicServiceId = trim($clinicServiceId);
+        $doctorCode = trim($doctorCode);
+
+        // Validate clinic service UUID.
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+            $clinicServiceId
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid clinic service ID.'
+            );
+        }
+
+        // Validate doctor code.
+        if ($doctorCode === '' || strlen($doctorCode) > 100) {
+            throw new InvalidArgumentException(
+                'Invalid doctor code.'
+            );
+        }
+
+        // Use the clinic's local timezone.
+        $timezone = new DateTimeZone('Asia/Colombo');
+
+        $today = new DateTimeImmutable('today', $timezone);
+
+        $maximumDate = $today->modify('+30 days');
+
+        $now = new DateTimeImmutable('now', $timezone);
+        $maximumDateString = $maximumDate->format('Y-m-d');
+        $seenSlots = [];
+        $slots = [];
+
+        $cursorAt = null;
+        $cursorSlot = null;
+
+        $pageSize = 100;
+
+        $seenCursors = [];
+
+        do {
+            $result = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/list_doctor_booking_slots',
+                [
+                    'clinic_service' => $clinicServiceId,
+                    'cursor_at' => $cursorAt,
+                    'cursor_slot' => $cursorSlot,
+                    'page_size' => $pageSize,
+                ],
+                $this->accessToken
+            );
+
+            if (!is_array($result) || !array_is_list($result)) {
+                throw new SupabaseException(
+                    'Invalid booking slots response.'
+                );
+            }
+
+            if (empty($result)) {
+                break;
+            }
+
+            foreach ($result as $slot) {
+
+                if (
+                    !is_array($slot) ||
+                    !is_string($slot['start_at'] ?? null) ||
+                    !is_string($slot['end_at'] ?? null) ||
+                    !is_string($slot['slot_id'] ?? null) ||
+                    !is_string($slot['doctor_code'] ?? null)
+                ) {
+                    throw new SupabaseException(
+                        'Invalid booking slot information.'
+                    );
+                }
+
+                $start = new DateTimeImmutable(
+                    $slot['start_at']
+                );
+
+                $start = $start->setTimezone($timezone);
+
+                $slotDate = $start->format('Y-m-d');
+
+                if ($slot['doctor_code'] === $doctorCode &&
+                    $slotDate <= $maximumDateString && $start > $now &&
+                    !isset($seenSlots[$slot['slot_id']])) {
+                    $seenSlots[$slot['slot_id']] = true;
+                    $slots[$slotDate][] = $slot;
+                }
+            }
+
+            $lastSlot = $result[count($result) - 1];
+
+            $nextAt = $lastSlot['start_at'] ?? null;
+
+            $nextSlot = $lastSlot['slot_id'] ?? null;
+
+            if (
+                !is_string($nextAt) ||
+                $nextAt === '' ||
+                !is_string($nextSlot) ||
+                $nextSlot === ''
+            ) {
+                throw new RuntimeException(
+                    'Invalid booking slot pagination.'
+                );
+            }
+
+            $cursorKey = $nextAt . '|' . $nextSlot;
+
+            if (isset($seenCursors[$cursorKey])) {
+                throw new RuntimeException(
+                    'Repeated booking slot pagination cursor.'
+                );
+            }
+
+            $seenCursors[$cursorKey] = true;
+
+            $cursorAt = $nextAt;
+
+            $cursorSlot = $nextSlot;
+
+        } while (count($result) === $pageSize);
+
+        ksort($slots);
+        foreach ($slots as &$daySlots) {
+            usort($daySlots, static fn(array $a, array $b): int =>
+                new DateTimeImmutable($a['start_at']) <=> new DateTimeImmutable($b['start_at']));
+        }
+        unset($daySlots);
+        return $slots;
+    }
+
+    // Get available booking slots for a selected doctor.
+    public function getBookingSlots(
+        string $clinicServiceId,
+        string $doctorCode,
+        string $appointmentDate
+    ): array {
+        $clinicServiceId = trim($clinicServiceId);
+        $doctorCode = trim($doctorCode);
+        $appointmentDate = trim($appointmentDate);
+
+        // Validate clinic service UUID.
+        if (!preg_match(
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',
+            $clinicServiceId
+        )) {
+            throw new InvalidArgumentException(
+                'Invalid clinic service ID.'
+            );
+        }
+
+        // Validate doctor code.
+        if ($doctorCode === '' || strlen($doctorCode) > 100) {
+            throw new InvalidArgumentException(
+                'Invalid doctor code.'
+            );
+        }
+
+        // Use the clinic's local timezone.
+        $timezone = new DateTimeZone('Asia/Colombo');
+
+        $today = new DateTimeImmutable('today', $timezone);
+
+        $maximumDate = $today->modify('+30 days');
+
+        // Validate the appointment date.
+        $selectedDate = DateTimeImmutable::createFromFormat(
+            '!Y-m-d',
+            $appointmentDate,
+            $timezone
+        );
+
+        if (
+            $selectedDate === false ||
+            $selectedDate->format('Y-m-d') !== $appointmentDate
+        ) {
+            throw new InvalidArgumentException(
+                'Invalid appointment date.'
+            );
+        }
+
+        // Allow bookings only within the next 30 days.
+        if (
+            $selectedDate < $today ||
+            $selectedDate > $maximumDate
+        ) {
+            throw new InvalidArgumentException(
+                'Appointment date must be within the next 30 days.'
+            );
+        }
+
+        $dates = $this->getAvailableBookingDates($clinicServiceId, $doctorCode);
+        return $dates[$appointmentDate] ?? [];
+    }
+
+    // Create an appointment using the existing Supabase RPC.
+    public function bookAppointment(
+        string $requestId,
+        string $slotId,
+        string $clinicServiceId,
+        ?string $reason = null
+    ): string {
+        $uuidPattern =
+            '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
+
+        foreach ([$requestId, $slotId, $clinicServiceId] as $id) {
+            if (!preg_match($uuidPattern, $id)) {
+                throw new InvalidArgumentException(
+                    'Invalid appointment booking information.'
+                );
+            }
+        }
+
+        $reason = trim($reason ?? '');
+
+        if (strlen($reason) > 500) {
+            throw new InvalidArgumentException(
+                'Reason for visit must not exceed 500 bytes.'
+            );
+        }
+
+        if ($reason === '') {
+            $reason = null;
+        }
+
+        // Ensure the patient has a linked profile.
+        if ($this->getProfile() === null) {
+            throw new RuntimeException(
+                'No patient profile is linked to your account.'
+            );
+        }
+
+        $appointmentId = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/book_doctor_appointment',
+            [
+                'request_id' => $requestId,
+                'slot' => $slotId,
+                'clinic_service' => $clinicServiceId,
+                'reason' => $reason,
+            ],
+            $this->accessToken
+        );
+
+        if (
+            !is_string($appointmentId) ||
+            !preg_match($uuidPattern, $appointmentId)
+        ) {
+            throw new SupabaseException(
+                'Invalid appointment booking response.'
+            );
+        }
+
+        return $appointmentId;
     }
 }

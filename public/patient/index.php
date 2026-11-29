@@ -15,137 +15,124 @@ $account = requireAccount('patient');
 // Default patient information.
 $patientName = 'Patient';
 $patientProfile = null;
+$patientService = null;
 $profileError = '';
 
-// Load the authenticated patient's profile from Supabase.
 try {
     $patientService = new PatientService($account);
-
     $patientProfile = $patientService->getProfile();
 
-    if ($patientProfile !== null) {
-        $fullName = trim(
-            (string) ($patientProfile['full_name'] ?? '')
-        );
-
-        if ($fullName !== '') {
-            $patientName = $fullName;
-        }
+    if ($patientProfile === null) {
+        $profileError = 'No patient profile is linked to your account. Please contact the clinic.';
     } else {
-        $profileError =
-            'No patient profile is linked to your account. '
-            . 'Please contact the clinic administration.';
+        $patientName = trim($patientProfile['full_name']) ?: $patientName;
     }
 } catch (RuntimeException $error) {
-    error_log(
-        '[patient_dashboard] Unable to load patient profile.'
-    );
-
-    $profileError =
-        'Unable to load your patient profile. '
-        . 'Please try again later.';
+    error_log('[patient_dashboard] Unable to load patient profile.');
+    $profileError = 'Unable to load your patient profile. Please try again later.';
 }
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
+$timezone = new DateTimeZone('Asia/Colombo');
+$now = new DateTimeImmutable('now', $timezone);
+$statusLabels = [
+    'pending' => 'Pending',
+    'confirmed' => 'Confirmed',
+    'in_progress' => 'In Progress',
+    'completed' => 'Completed',
+    'cancelled' => 'Cancelled',
+    'no_show' => 'No Show',
 ];
 
-// Load shared sample appointment information.
-$appointments = require __DIR__
-    . '/../../app/data/patient-appointments.php';
+$upcoming = [];
+$previous = [];
+$upcomingAppointments = null;
+$completedAppointments = null;
+$appointmentError = $profileError !== '' ? 'Your patient profile is unavailable.' : '';
 
-// Filter upcoming appointments.
-$upcoming = array_values(array_filter(
-    $appointments,
-    static function (array $appointment): bool {
-        return in_array(
-            $appointment['status'],
-            ['Confirmed', 'Pending'],
-            true
-        );
+if ($patientProfile !== null) {
+    try {
+        $completed = 0;
+        foreach ($patientService->getAppointmentHistory() as $record) {
+            $status = $record['status'];
+            if ($status === 'completed') {
+                $completed++;
+            }
+
+            $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
+            $isUpcoming = $start > $now && in_array($status, ['pending', 'confirmed'], true);
+            if ($start > $now && !$isUpcoming && $status !== 'cancelled') {
+                continue;
+            }
+
+            $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
+            $appointment = [
+                'reference' => $record['appointment_code'],
+                'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
+                'service' => $record['service_name'] ?? 'Service unavailable',
+                'clinic' => $record['clinic_name'] ?? 'Clinic unavailable',
+                'date' => $start->format('d M Y'),
+                'time' => $start->format('g:i A') . ' – '
+                    . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'),
+                'start' => $start,
+                'status' => $status,
+            ];
+
+            if ($isUpcoming) {
+                $upcoming[] = $appointment;
+            } else {
+                $appointment['activity'] = $status === 'cancelled' && isset($record['cancelled_at'])
+                    ? new DateTimeImmutable($record['cancelled_at'])
+                    : min($start, $now);
+                $previous[] = $appointment;
+            }
+        }
+
+        usort($upcoming, static fn(array $a, array $b): int => $a['start'] <=> $b['start']);
+        usort($previous, static fn(array $a, array $b): int => $b['activity'] <=> $a['activity']);
+        $upcomingAppointments = count($upcoming);
+        $completedAppointments = $completed;
+    } catch (Exception $error) {
+        error_log('[patient_dashboard] Unable to load appointment history.');
+        $appointmentError = 'Unable to load your appointments. Please try again later.';
+        $upcoming = [];
+        $previous = [];
     }
-));
+}
 
-// Filter completed appointments.
-$previous = array_values(array_filter(
-    $appointments,
-    static function (array $appointment): bool {
-        return $appointment['status'] === 'Completed';
+$notifications = null;
+$unreadNotifications = null;
+$services = null;
+
+if ($patientService !== null) {
+    try {
+        $notifications = $patientService->getNotifications();
+        foreach ($notifications as &$notification) {
+            $notification['local_time'] = (new DateTimeImmutable($notification['created_at']))
+                ->setTimezone($timezone)->format('d M Y, g:i A');
+        }
+        unset($notification);
+    } catch (Exception $error) {
+        error_log('[patient_dashboard] Unable to load recent notifications.');
+        $notifications = null;
     }
-));
 
-// Calculate dashboard summary values.
-$upcomingAppointments = count($upcoming);
-$completedAppointments = count($previous);
+    try {
+        $unreadNotifications = $patientService->getUnreadNotificationCount();
+    } catch (RuntimeException $error) {
+        error_log('[patient_dashboard] Unable to load the unread notification count.');
+    }
 
-// Temporary notification count.
-$unreadNotifications = 3;
-
-// Temporary notifications.
-$notifications = [
-    [
-        'title' => 'Appointment Confirmed',
-        'description' => 'Your appointment has been confirmed.',
-        'icon' => 'calendar-check',
-    ],
-    [
-        'title' => 'Appointment Reminder',
-        'description' => 'You have an upcoming appointment.',
-        'icon' => 'bell',
-    ],
-    [
-        'title' => 'Welcome to Healthcare Clinic',
-        'description' => 'Welcome to your patient portal.',
-        'icon' => 'heart-pulse',
-    ],
-];
-
-// Temporary healthcare services.
-$services = [
-    [
-        'title' => 'General Consultation',
-        'description' => 'General healthcare and medical advice.',
-        'icon' => 'stethoscope',
-    ],
-    [
-        'title' => 'Cardiology',
-        'description' => 'Heart health and specialist consultation.',
-        'icon' => 'heart-pulse',
-    ],
-    [
-        'title' => 'Dermatology',
-        'description' => 'Skin health and treatment services.',
-        'icon' => 'shield-plus',
-    ],
-];
+    try {
+        $services = $patientService->getEligibleClinicServices();
+    } catch (RuntimeException $error) {
+        error_log('[patient_dashboard] Unable to load healthcare services.');
+    }
+}
 
 ob_start();
 ?>
 
-<div class="patient-dashboard">
+<div class="patient-dashboard patient-home">
 
     <!-- Patient profile error message -->
     <?php if ($profileError !== ''): ?>
@@ -175,32 +162,28 @@ ob_start();
 
     <?php endif; ?>
 
-    <p class="patient-demo-note">
-        Development preview: Appointment counts,
-        appointment records, notifications and healthcare
-        services below are sample data, not your actual
-        medical information.
-    </p>
-
     <!-- Dashboard summary cards -->
     <div class="dashboard-grid">
 
         <?= renderStatCard([
             'label' => 'Upcoming Appointments',
-            'value' => $upcomingAppointments,
+            'value' => $upcomingAppointments ?? 'Unavailable',
             'icon' => 'calendar',
+            'href' => '/patient/appointments.php',
         ]) ?>
 
         <?= renderStatCard([
             'label' => 'Completed Appointments',
-            'value' => $completedAppointments,
+            'value' => $completedAppointments ?? 'Unavailable',
             'icon' => 'calendar-check',
+            'href' => '/patient/appointments.php?status=completed',
         ]) ?>
 
         <?= renderStatCard([
             'label' => 'Unread Notifications',
-            'value' => $unreadNotifications,
+            'value' => $unreadNotifications ?? 'Unavailable',
             'icon' => 'bell',
+            'href' => '/patient/notifications.php?filter=unread',
         ]) ?>
 
     </div>
@@ -210,10 +193,10 @@ ob_start();
 
         <div>
 
-            <h2>Need a medical consultation?</h2>
+            <h2>Quick Actions</h2>
 
             <p>
-                Find a doctor and book your next appointment.
+                Choose a doctor to book an appointment, or open another area of your patient portal.
             </p>
 
         </div>
@@ -238,233 +221,92 @@ ob_start();
                 </span>
             </a>
 
+            <?php foreach ([
+                '/patient/appointments.php' => 'My Appointments',
+                '/patient/notifications.php' => 'Notifications',
+                '/patient/consultations.php' => 'Consultations',
+                '/patient/profile.php' => 'My Profile',
+            ] as $url => $label): ?>
+                <a href="<?= dashboardEscape($url) ?>" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                    <span class="ui-btn__text"><?= dashboardEscape($label) ?></span>
+                </a>
+            <?php endforeach; ?>
+
         </div>
+
+        <p class="type-support">Published consultation summaries are not available online yet.</p>
 
     </section>
 
-    <!-- Upcoming appointments -->
-    <?php ob_start(); ?>
+    <?php foreach ([
+        ['Upcoming Appointments', $upcoming, 'You have no upcoming appointments.'],
+        ['Recent Appointments', array_slice($previous, 0, 5), 'You have no previous appointments.'],
+    ] as [$heading, $rows, $emptyMessage]): ?>
+        <?php ob_start(); ?>
 
-    <div class="patient-section-header">
+        <div class="patient-section-header">
+            <h2><?= dashboardEscape($heading) ?></h2>
+            <a href="/patient/appointments.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                All Appointments
+            </a>
+        </div>
 
-        <h2>Upcoming Appointments</h2>
-
-    </div>
-
-    <div class="patient-table-wrapper">
-
-        <table class="patient-table">
-
-            <thead>
-
-                <tr>
-                    <th>Reference</th>
-                    <th>Doctor</th>
-                    <th>Specialisation</th>
-                    <th>Clinic</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Status</th>
-                </tr>
-
-            </thead>
-
-            <tbody>
-
-                <?php if (empty($upcoming)): ?>
-
+        <?php if ($rows === []): ?>
+            <div class="appointment-empty" <?= $appointmentError !== '' ? 'role="alert"' : '' ?>>
+                <p><?= dashboardEscape($appointmentError ?: $emptyMessage) ?></p>
+            </div>
+        <?php else: ?>
+        <div class="patient-table-wrapper" role="region" aria-label="<?= dashboardEscape($heading) ?>" tabindex="0">
+            <table class="patient-table">
+                <thead>
                     <tr>
-                        <td colspan="7">
-                            No upcoming appointments found.
-                        </td>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Doctor</th>
+                        <th scope="col">Healthcare Service</th>
+                        <th scope="col">Clinic</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Time</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Details</th>
                     </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($rows as $appointment): ?>
+                        <tr>
+                            <td><?= dashboardEscape($appointment['reference']) ?></td>
+                            <td><?= dashboardEscape($appointment['doctor']) ?></td>
+                            <td><?= dashboardEscape($appointment['service']) ?></td>
+                            <td><?= dashboardEscape($appointment['clinic']) ?></td>
+                            <td><?= dashboardEscape($appointment['date']) ?></td>
+                            <td><?= dashboardEscape($appointment['time']) ?></td>
+                            <td>
+                                <span class="appointment-status appointment-status--<?= dashboardEscape($appointment['status']) ?>">
+                                    <?= dashboardEscape($statusLabels[$appointment['status']] ?? 'Status unavailable') ?>
+                                </span>
+                            </td>
+                            <td>
+                                <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                                   aria-label="<?= dashboardEscape('View details for ' . $appointment['reference']) ?>"
+                                   class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                                    <span class="ui-btn__text">View Details</span>
+                                </a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
 
-                <?php endif; ?>
-
-                <?php foreach ($upcoming as $appointment): ?>
-
-                    <tr>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['reference']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['doctor']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['specialisation']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['clinic']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['date']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['time']
-                            ) ?>
-                        </td>
-
-                        <td>
-
-                            <span class="patient-status patient-status-<?= dashboardEscape(strtolower($appointment['status'])) ?>">
-
-                                <?= dashboardEscape(
-                                    $appointment['status']
-                                ) ?>
-
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-                <?php endforeach; ?>
-
-            </tbody>
-
-        </table>
-
-    </div>
-
-    <?php
-    echo renderCard([
-        'content' => ob_get_clean(),
-        'padding' => 'medium',
-        'rounded' => 'xl',
-        'shadow' => 'md',
-        'glow' => false,
-        'hover' => false,
-    ]);
-    ?>
-
-    <!-- Previous appointments -->
-    <?php ob_start(); ?>
-
-    <div class="patient-section-header">
-
-        <h2>Previous Appointments</h2>
-
-    </div>
-
-    <div class="patient-table-wrapper">
-
-        <table class="patient-table">
-
-            <thead>
-
-                <tr>
-                    <th>Reference</th>
-                    <th>Doctor</th>
-                    <th>Specialisation</th>
-                    <th>Clinic</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Status</th>
-                </tr>
-
-            </thead>
-
-            <tbody>
-
-                <?php if (empty($previous)): ?>
-
-                    <tr>
-                        <td colspan="7">
-                            No previous appointments found.
-                        </td>
-                    </tr>
-
-                <?php endif; ?>
-
-                <?php foreach ($previous as $appointment): ?>
-
-                    <tr>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['reference']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['doctor']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['specialisation']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['clinic']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['date']
-                            ) ?>
-                        </td>
-
-                        <td>
-                            <?= dashboardEscape(
-                                $appointment['time']
-                            ) ?>
-                        </td>
-
-                        <td>
-
-                            <span class="patient-status patient-status-completed">
-
-                                <?= dashboardEscape(
-                                    $appointment['status']
-                                ) ?>
-
-                            </span>
-
-                        </td>
-
-                    </tr>
-
-                <?php endforeach; ?>
-
-            </tbody>
-
-        </table>
-
-    </div>
-
-    <?php
-    echo renderCard([
-        'content' => ob_get_clean(),
-        'padding' => 'medium',
-        'rounded' => 'xl',
-        'shadow' => 'md',
-        'glow' => false,
-        'hover' => false,
-    ]);
-    ?>
+        <?= renderCard([
+            'content' => ob_get_clean(),
+            'padding' => 'medium',
+            'rounded' => 'xl',
+            'shadow' => 'md',
+            'glow' => false,
+            'hover' => false,
+        ]) ?>
+    <?php endforeach; ?>
 
     <div class="patient-bottom-grid">
 
@@ -475,36 +317,32 @@ ob_start();
 
             <h2>Recent Notifications</h2>
 
+            <a href="/patient/notifications.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                View Notifications
+            </a>
+
         </div>
 
-        <?php foreach ($notifications as $notification): ?>
+        <?php if ($notifications === null): ?>
+            <p>Unable to load recent notifications. Please try again later.</p>
+        <?php elseif ($notifications === []): ?>
+            <p>You have no notifications yet.</p>
+        <?php endif; ?>
 
+        <?php foreach ($notifications ?? [] as $notification): ?>
             <div class="patient-list-item">
-
                 <div class="patient-list-icon">
-
-                    <i data-lucide="<?= dashboardEscape($notification['icon']) ?>"></i>
-
+                    <i data-lucide="bell"></i>
                 </div>
-
                 <div>
-
-                    <h3>
-                        <?= dashboardEscape(
-                            $notification['title']
-                        ) ?>
-                    </h3>
-
+                    <h3><?= dashboardEscape($notification['title']) ?></h3>
+                    <p><?= dashboardEscape($notification['message']) ?></p>
                     <p>
-                        <?= dashboardEscape(
-                            $notification['description']
-                        ) ?>
+                        <?= dashboardEscape($notification['local_time']) ?> ·
+                        <?= $notification['is_read'] ? 'Read' : 'Unread' ?>
                     </p>
-
                 </div>
-
             </div>
-
         <?php endforeach; ?>
 
         <?php
@@ -527,34 +365,22 @@ ob_start();
 
         </div>
 
-        <?php foreach ($services as $service): ?>
+        <?php if ($services === null): ?>
+            <p>Unable to load healthcare services. Please try again later.</p>
+        <?php elseif ($services === []): ?>
+            <p>No eligible healthcare services are listed.</p>
+        <?php endif; ?>
 
+        <?php foreach ($services ?? [] as $service): ?>
             <div class="patient-list-item">
-
                 <div class="patient-list-icon">
-
-                    <i data-lucide="<?= dashboardEscape($service['icon']) ?>"></i>
-
+                    <i data-lucide="stethoscope"></i>
                 </div>
-
                 <div>
-
-                    <h3>
-                        <?= dashboardEscape(
-                            $service['title']
-                        ) ?>
-                    </h3>
-
-                    <p>
-                        <?= dashboardEscape(
-                            $service['description']
-                        ) ?>
-                    </p>
-
+                    <h3><?= dashboardEscape($service['service_name']) ?></h3>
+                    <p><?= dashboardEscape($service['clinic_name']) ?></p>
                 </div>
-
             </div>
-
         <?php endforeach; ?>
 
         <?php
@@ -631,7 +457,7 @@ $content = ob_get_clean();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'dashboard',
 

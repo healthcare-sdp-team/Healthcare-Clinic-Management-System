@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
@@ -10,8 +11,97 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 // Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Load temporary appointment information.
-$appointments = require __DIR__ . '/../../app/data/patient-appointments.php';
+$patientName = 'Patient';
+$appointments = [];
+$loadError = '';
+$timezone = new DateTimeZone('Asia/Colombo');
+$now = new DateTimeImmutable('now', $timezone);
+$statusLabels = [
+    'all' => 'All Statuses',
+    'pending' => 'Pending',
+    'confirmed' => 'Confirmed',
+    'in_progress' => 'In Progress',
+    'completed' => 'Completed',
+    'cancelled' => 'Cancelled',
+    'no_show' => 'No Show',
+];
+
+$appointmentsUrl = '/patient/appointments.php';
+$previewStates = [
+    'history' => 'Sample history',
+    'empty' => 'Empty history',
+    'error' => 'Load error',
+];
+$previewInput = $_GET['ui_preview'] ?? null;
+$previewState = PHP_SAPI === 'cli-server'
+    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
+    && is_string($previewInput)
+    && isset($previewStates[$previewInput])
+        ? $previewInput
+        : null;
+$previewQuery = $previewState !== null ? ['ui_preview' => $previewState] : [];
+$resetUrl = $appointmentsUrl . ($previewQuery !== [] ? '?' . http_build_query($previewQuery) : '');
+
+try {
+    if ($previewState === 'history') {
+        foreach ([
+            ['pending', '25 Jun 2030'],
+            ['confirmed', '18 Jun 2030'],
+            ['in_progress', '-1 day'],
+            ['completed', '-3 days'],
+            ['cancelled', '-7 days'],
+            ['no_show', '-14 days'],
+        ] as $index => [$sampleStatus, $offset]) {
+            $start = $now->modify($offset)->setTime(9, 0);
+            $appointments[] = [
+                'reference' => sprintf('PREVIEW-%02d', $index + 1),
+                'doctor' => 'Sample Doctor ' . ($index + 1),
+                'service' => 'Sample Consultation',
+                'clinic' => 'Sample Clinic',
+                'date' => $start->format('d M Y'),
+                'time' => '9:00 AM – 9:30 AM',
+                'start' => $start,
+                'status' => $sampleStatus,
+                'preview_proposal' => $sampleStatus === 'confirmed',
+            ];
+        }
+    } elseif ($previewState === 'error') {
+        $loadError = 'Unable to load your appointments. Please try again.';
+    } elseif ($previewState === null) {
+        $patientService = new PatientService($account);
+        $profile = $patientService->getProfile();
+
+        if ($profile === null) {
+            $loadError = 'Your account has no linked patient profile. Please contact the clinic.';
+        } else {
+            $patientName = trim($profile['full_name']) ?: $patientName;
+
+            foreach ($patientService->getAppointmentHistory() as $record) {
+                $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
+                $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
+                $appointments[] = [
+                    'id' => $record['id'],
+                    'reference' => $record['appointment_code'],
+                    'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
+                    'service' => $record['service_name'] ?? 'Service unavailable',
+                    'clinic' => $record['clinic_name'] ?? 'Clinic unavailable',
+                    'date' => $start->format('d M Y'),
+                    'time' => $start->format('g:i A') . ' – '
+                        . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'),
+                    'start' => $start,
+                    'status' => $record['status'],
+                ];
+            }
+        }
+    }
+} catch (Exception $error) {
+    error_log('[patient_appointments] Unable to load appointment history.');
+    http_response_code(503);
+    $appointments = [];
+    $loadError = 'We couldn’t load your appointments. Please try again.';
+}
 
 // Calculate appointment summary.
 $totalAppointments = count($appointments);
@@ -23,17 +113,17 @@ $cancelledAppointments = 0;
 foreach ($appointments as $appointment) {
 
     if (
-        $appointment['status'] === 'Confirmed' ||
-        $appointment['status'] === 'Pending'
+        in_array($appointment['status'], ['confirmed', 'pending'], true)
+        && $appointment['start'] > $now
     ) {
         $upcomingAppointments++;
     }
 
-    if ($appointment['status'] === 'Completed') {
+    if ($appointment['status'] === 'completed') {
         $completedAppointments++;
     }
 
-    if ($appointment['status'] === 'Cancelled') {
+    if ($appointment['status'] === 'cancelled') {
         $cancelledAppointments++;
     }
 }
@@ -43,20 +133,9 @@ $search = trim(
     (string) (filter_input(INPUT_GET, 'search') ?? '')
 );
 
-$status = (string) (
-    filter_input(INPUT_GET, 'status') ?? 'All'
-);
-
-$allowedStatuses = [
-    'All',
-    'Confirmed',
-    'Pending',
-    'Completed',
-    'Cancelled',
-];
-
-if (!in_array($status, $allowedStatuses, true)) {
-    $status = 'All';
+$status = strtolower((string) (filter_input(INPUT_GET, 'status') ?? 'all'));
+if (!isset($statusLabels[$status])) {
+    $status = 'all';
 }
 
 // Filter appointments.
@@ -67,17 +146,17 @@ foreach ($appointments as $appointment) {
     $searchText = implode(' ', [
         $appointment['reference'],
         $appointment['doctor'],
-        $appointment['specialisation'],
+        $appointment['service'],
         $appointment['clinic'],
         $appointment['date'],
     ]);
 
     $matchesSearch =
         $search === '' ||
-        stripos($searchText, $search) !== false;
+        mb_stripos($searchText, $search, 0, 'UTF-8') !== false;
 
     $matchesStatus =
-        $status === 'All' ||
+        $status === 'all' ||
         $appointment['status'] === $status;
 
     if ($matchesSearch && $matchesStatus) {
@@ -85,40 +164,39 @@ foreach ($appointments as $appointment) {
     }
 }
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar-days',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
+$doctorCodes = $previewState === null && $filteredAppointments !== []
+    ? $patientService->resolveAppointmentDoctorCodes(array_column($filteredAppointments, 'id'))
+    : [];
 
 ob_start();
 ?>
 
 <div class="patient-dashboard">
 
+    <?php if ($previewState !== null): ?>
+        <section class="appointment-detail-action-panel" aria-labelledby="appointment-preview-title">
+            <div>
+                <h2 id="appointment-preview-title">Development preview</h2>
+                <p>Sample appointment states for layout testing. Your live appointments are not shown here.</p>
+            </div>
+            <nav class="appointment-detail-action-buttons" aria-label="Appointment preview states">
+                <?php foreach ($previewStates as $state => $label): ?>
+                    <a href="<?= dashboardEscape($appointmentsUrl . '?ui_preview=' . rawurlencode($state)) ?>"
+                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
+                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>>
+                        <?= dashboardEscape($label) ?>
+                    </a>
+                <?php endforeach; ?>
+                <a href="<?= dashboardEscape($appointmentsUrl) ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                    Back to live appointments
+                </a>
+            </nav>
+        </section>
+    <?php endif; ?>
+
     <!-- Appointment summary cards -->
 
+    <?php if ($loadError === ''): ?>
     <div class="appointment-summary-grid">
 
         <?= renderStatCard([
@@ -146,6 +224,7 @@ ob_start();
         ]) ?>
 
     </div>
+    <?php endif; ?>
 
     <!-- Quick booking action -->
 
@@ -196,11 +275,35 @@ ob_start();
 
         </div>
 
+        <?php if ($loadError !== ''): ?>
+            <div class="appointment-empty" role="alert">
+                <i data-lucide="alert-circle"></i>
+                <h3>Appointments unavailable</h3>
+                <p><?= dashboardEscape($loadError) ?></p>
+                <a href="<?= dashboardEscape($appointmentsUrl . '?' . http_build_query($previewQuery + [
+                    'search' => $search,
+                    'status' => $status,
+                ])) ?>" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+                    <span class="ui-btn__text"><?= $previewState === 'error' ? 'Reload preview' : 'Try Again' ?></span>
+                </a>
+            </div>
+        <?php elseif ($totalAppointments === 0): ?>
+            <div class="appointment-empty">
+                <i data-lucide="calendar-x"></i>
+                <h3>No appointments yet</h3>
+                <p>Your appointments will appear here after you book.</p>
+            </div>
+        <?php else: ?>
+
         <!-- Search and filter form -->
 
         <form action="/patient/appointments.php"
               method="get"
               class="appointment-filter-form">
+
+            <?php if ($previewState !== null): ?>
+                <input type="hidden" name="ui_preview" value="<?= dashboardEscape($previewState) ?>">
+            <?php endif; ?>
 
             <div class="appointment-filter-field">
 
@@ -212,7 +315,7 @@ ob_start();
                     type="search"
                     id="appointment-search"
                     name="search"
-                    placeholder="Doctor, reference or clinic..."
+                    placeholder="Reference, doctor, service or clinic"
                     value="<?= dashboardEscape($search) ?>"
                 >
 
@@ -229,18 +332,14 @@ ob_start();
                     name="status"
                 >
 
-                    <?php foreach ($allowedStatuses as $option): ?>
+                    <?php foreach ($statusLabels as $option => $label): ?>
 
                         <option
                             value="<?= dashboardEscape($option) ?>"
                             <?= $status === $option ? 'selected' : '' ?>
                         >
 
-                            <?= dashboardEscape(
-                                $option === 'All'
-                                    ? 'All Statuses'
-                                    : $option
-                            ) ?>
+                            <?= dashboardEscape($label) ?>
 
                         </option>
 
@@ -258,7 +357,7 @@ ob_start();
                     'variant' => 'primary',
                 ]) ?>
 
-                <a href="/patient/appointments.php"
+                <a href="<?= dashboardEscape($resetUrl) ?>"
                    class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
 
                     <span class="ui-btn__text">
@@ -286,13 +385,13 @@ ob_start();
 
                 <i data-lucide="calendar-x"></i>
 
-                <h3>No appointments found</h3>
+                <h3>No matching appointments</h3>
 
                 <p>
                     Try changing your search or appointment status.
                 </p>
 
-                <a href="/patient/appointments.php"
+                <a href="<?= dashboardEscape($resetUrl) ?>"
                    class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
 
                     <span class="ui-btn__text">
@@ -331,7 +430,7 @@ ob_start();
 
                                     <p>
                                         <?= dashboardEscape(
-                                            $appointment['specialisation']
+                                            $appointment['service']
                                         ) ?>
                                     </p>
 
@@ -347,10 +446,10 @@ ob_start();
 
                             </div>
 
-                            <span class="appointment-status appointment-status--<?= dashboardEscape(strtolower($appointment['status'])) ?>">
+                            <span class="appointment-status appointment-status--<?= dashboardEscape($appointment['status']) ?>">
 
                                 <?= dashboardEscape(
-                                    $appointment['status']
+                                    $statusLabels[$appointment['status']] ?? 'Status unavailable'
                                 ) ?>
 
                             </span>
@@ -413,50 +512,50 @@ ob_start();
 
                             </div>
 
-                            <div class="appointment-detail">
-
-                                <i data-lucide="wallet"></i>
-
-                                <div>
-
-                                    <span>Consultation Fee</span>
-
-                                    <strong>
-                                        Rs. <?= number_format(
-                                            $appointment['fee'],
-                                            2
-                                        ) ?>
-                                    </strong>
-
-                                </div>
-
-                            </div>
-
                         </div>
 
-                        <!-- Appointment actions -->
+                        <?php if (!empty($appointment['preview_proposal'])): ?>
+                            <div class="appointment-proposal-notice">
+                                <i data-lucide="calendar-clock" aria-hidden="true"></i>
+                                <div>
+                                    <strong>Reschedule proposed</strong>
+                                    <p>Review the proposed time and expiry in Appointment Details.</p>
+                                </div>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="appointment-card-actions">
 
-                            <a href="/patient/doctor-profile.php?id=<?= (int) $appointment['doctor_id'] ?>"
-                               class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
-
-                                <span class="ui-btn__text">
+                            <?php $doctorCode = $doctorCodes[$appointment['id'] ?? ''] ?? null; ?>
+                            <?php if ($doctorCode !== null): ?>
+                                <a href="/patient/doctor-profile.php?code=<?= dashboardEscape(rawurlencode($doctorCode)) ?>"
+                                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
                                     View Doctor
-                                </span>
+                                </a>
+                            <?php else: ?>
+                                <p class="appointment-doctor-link-note">Doctor profile link unavailable for this appointment.</p>
+                                <?= renderButton([
+                                    'text' => 'View Doctor',
+                                    'variant' => 'outline',
+                                    'disabled' => true,
+                                ]) ?>
+                            <?php endif; ?>
 
-                            </a>
-
-                            <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
-                               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
-
-                                <i data-lucide="eye"></i>
-
-                                <span class="ui-btn__text">
-                                    View Details
-                                </span>
-
-                            </a>
+                            <?php if ($previewState === null): ?>
+                                <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                                   class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                    <i data-lucide="eye"></i>
+                                    <span class="ui-btn__text">View Details</span>
+                                </a>
+                            <?php elseif (!empty($appointment['preview_proposal'])): ?>
+                                <a href="/patient/appointment-details.php?ui_preview=pending"
+                                   class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                    <i data-lucide="eye"></i>
+                                    <span class="ui-btn__text">Preview Appointment Details</span>
+                                </a>
+                            <?php else: ?>
+                                <?= renderButton(['text' => 'View Details', 'variant' => 'primary', 'disabled' => true]) ?>
+                            <?php endif; ?>
 
                         </div>
 
@@ -467,15 +566,9 @@ ob_start();
             </div>
 
         <?php endif; ?>
+        <?php endif; ?>
 
     </section>
-
-    <p class="patient-demo-note">
-
-        Appointment information is displayed using sample data
-        for development purposes.
-
-    </p>
 
 </div>
 
@@ -515,7 +608,7 @@ $content = ob_get_clean();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'appointments',
 
@@ -525,12 +618,12 @@ $content = ob_get_clean();
         'View and manage your healthcare appointments.',
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'My Appointments'],
     ],
 
     'user' => [
-        'name' => 'Patient',
+        'name' => $patientName,
         'roleLabel' => 'Patient',
     ],
 

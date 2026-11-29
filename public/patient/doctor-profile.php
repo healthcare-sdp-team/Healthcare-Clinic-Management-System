@@ -93,8 +93,12 @@ $designation = '';
 $specialisations = '';
 $clinicNames = [];
 $assignments = [];
+$bookingUrl = '';
 
 if ($selectedDoctor !== null) {
+
+    $bookingUrl = '/patient/book-appointment.php?code='
+        . rawurlencode($selectedDoctor['doctor_code']);
 
     $doctorName = $selectedDoctor['full_name']
         ?? 'Doctor';
@@ -116,33 +120,6 @@ if ($selectedDoctor !== null) {
         )
     );
 }
-
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
 
 ob_start();
 ?>
@@ -277,17 +254,16 @@ ob_start();
 
             <div class="doctor-detail-header-actions">
 
-                <button
-                    type="button"
-                    disabled
-                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+                <a
+                    href="<?= dashboardEscape($bookingUrl) ?>"
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
                 >
 
                     <span class="ui-btn__text">
                         Book Appointment
                     </span>
 
-                </button>
+                </a>
 
             </div>
 
@@ -519,9 +495,8 @@ ob_start();
 
         <p class="doctor-session-description">
 
-            Consultation sessions and available booking
-            times will be displayed once appointment
-            booking integration is completed.
+            Select Book Appointment and choose a clinic service
+            to check available dates and time slots for this doctor.
 
         </p>
 
@@ -548,8 +523,7 @@ ob_start();
 
                 <p>
 
-                    Appointment booking with this doctor
-                    will be available soon.
+                    Choose a clinic service to start booking with this doctor.
 
                 </p>
 
@@ -557,30 +531,20 @@ ob_start();
 
             <div class="patient-action-buttons">
 
-                <button
-                    type="button"
-                    disabled
-                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+                <a
+                    href="<?= dashboardEscape($bookingUrl) ?>"
+                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
                 >
 
                     <span class="ui-btn__text">
                         Book Appointment
                     </span>
 
-                </button>
+                </a>
 
             </div>
 
         </section>
-
-        <p class="patient-demo-note">
-
-            Doctor information is loaded from the
-            clinic's doctor directory. Consultation
-            availability and appointment booking
-            integration are currently in progress.
-
-        </p>
 
     <?php endif; ?>
 
@@ -629,7 +593,7 @@ ob_start();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'doctors',
 
@@ -638,8 +602,8 @@ ob_start();
     'pageDescription' => $pageDescription,
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
-        ['label' => 'Find Doctors'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'Find Doctors', 'url' => '/patient/doctors.php'],
         ['label' => 'Doctor Profile'],
     ],
 

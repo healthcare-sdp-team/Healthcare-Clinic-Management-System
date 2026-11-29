@@ -129,33 +129,6 @@ $filteredDoctors = array_filter(
     }
 );
 
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
-
 ob_start();
 ?>
 
@@ -420,17 +393,19 @@ ob_start();
 
                         <!-- Appointment booking -->
 
-                        <button
-                            type="button"
-                            disabled
-                            class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--full"
-                        >
-
-                            <span class="ui-btn__text">
-                                Book Appointment
-                            </span>
-
-                        </button>
+                        <?php if ($doctorCode !== '' && strlen($doctorCode) <= 100): ?>
+                            <a
+                                href="/patient/book-appointment.php?code=<?= dashboardEscape(rawurlencode($doctorCode)) ?>"
+                                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover ui-btn--full"
+                            >
+                                <span class="ui-btn__text">Book Appointment</span>
+                            </a>
+                        <?php else: ?>
+                            <button type="button" disabled
+                                    class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--full">
+                                <span class="ui-btn__text">Book Appointment</span>
+                            </button>
+                        <?php endif; ?>
 
                     </div>
 
@@ -452,13 +427,6 @@ ob_start();
             <?php endforeach; ?>
 
         </div>
-
-        <p class="patient-demo-note">
-
-            Appointment booking integration is
-            currently in progress.
-
-        </p>
 
     <?php endif; ?>
 
@@ -503,7 +471,7 @@ ob_start();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'doctors',
 
@@ -513,7 +481,7 @@ ob_start();
         'Find the right doctor for your healthcare needs.',
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Find Doctors'],
     ],
 

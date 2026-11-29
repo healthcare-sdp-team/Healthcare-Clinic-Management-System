@@ -3,635 +3,618 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
-// Allow only authenticated patients.
 $account = requireAccount('patient');
 
-// Load temporary appointment information.
-$appointments = require __DIR__ . '/../../app/data/patient-appointments.php';
+$input = $_GET['reference'] ?? null;
+$reference = is_string($input) ? trim($input) : '';
+$method = $_SERVER['REQUEST_METHOD'] ?? '';
+$detailsUrl = '/patient/appointment-details.php?reference=' . rawurlencode($reference);
+$cancellationToken = null;
+$cancellationFeedback = null;
+$rescheduleToken = null;
+$rescheduleFeedback = null;
+$appointment = null;
+$patientName = 'Patient';
+$pageTitle = 'Appointment Details';
+$pageDescription = 'View your appointment information and consultation details.';
 
-// Get the appointment reference from the URL.
-$reference = is_string($_GET['reference'] ?? null)
-    ? trim($_GET['reference'])
-    : '';
+$previewStates = [
+    'none' => 'No proposal',
+    'pending' => 'Pending proposal',
+    'expired' => 'Expired proposal',
+    'unavailable' => 'Unavailable proposal',
+    'accepted' => 'Accepted',
+    'declined' => 'Declined',
+    'error' => 'Response error',
+];
+$previewInput = $_GET['ui_preview'] ?? null;
+$previewState = PHP_SAPI === 'cli-server'
+    && $method === 'GET'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
+    && is_string($previewInput)
+    && isset($previewStates[$previewInput])
+        ? $previewInput
+        : null;
 
-$selectedAppointment = null;
+if ($method === 'POST') {
+    $action = $_POST['action'] ?? null;
+    $isReschedule = in_array($action, ['accept_reschedule', 'decline_reschedule'], true);
+    if (array_key_exists('ui_preview', $_GET) || (!$isReschedule && $action !== 'cancel_appointment')
+        || !PatientService::isAppointmentReference($reference)) {
+        http_response_code(400);
+        exit('Invalid appointment action.');
+    }
 
-// Find the selected appointment.
-if (preg_match('/^APT-[0-9]+$/', $reference)) {
+    AuthService::verifyCsrf();
+    if ($isReschedule) {
+        $form = $_SESSION['patient_reschedule_forms'][$reference] ?? null;
+        $submittedToken = $_POST['reschedule_token'] ?? null;
+        $outcome = 'unavailable';
+        if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+            && hash_equals($form['token'], $submittedToken)) {
+            unset($_SESSION['patient_reschedule_forms'][$reference]);
+            try {
+                $outcome = (new PatientService($account))->respondToAppointmentReschedule(
+                    $reference,
+                    $form['proposal'],
+                    $action === 'accept_reschedule'
+                );
+            } catch (Exception $error) {
+                error_log('[patient_appointment_details] Unable to verify reschedule response.');
+                $outcome = 'unconfirmed';
+            }
+        }
 
-    foreach ($appointments as $appointment) {
+        $_SESSION['patient_reschedule_feedback'] = [
+            'account' => $account['id'],
+            'reference' => $reference,
+            'outcome' => $outcome,
+        ];
+        header('Location: ' . $detailsUrl, true, 303);
+        exit;
+    }
 
-        if ($appointment['reference'] === $reference) {
-
-            $selectedAppointment = $appointment;
-
-            break;
+    $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
+    $submittedToken = $_POST['cancellation_token'] ?? null;
+    $outcome = 'changed';
+    if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+        && hash_equals($form['token'], $submittedToken)) {
+        unset($_SESSION['patient_cancellation_forms'][$reference]);
+        try {
+            $reason = $_POST['reason'] ?? null;
+            $outcome = (new PatientService($account))->cancelAppointment(
+                $reference,
+                $form['version'],
+                is_string($reason) ? $reason : ''
+            );
+        } catch (Exception $error) {
+            error_log('[patient_appointment_details] Unable to verify cancellation.');
+            $outcome = 'unconfirmed';
         }
     }
+
+    $_SESSION['patient_cancellation_feedback'] = [
+        'account' => $account['id'],
+        'reference' => $reference,
+        'outcome' => $outcome,
+    ];
+    header('Location: ' . $detailsUrl, true, 303);
+    exit;
 }
 
-// Set default page information.
-$pageTitle = 'Appointment Details';
-
-$pageDescription =
-    'View your appointment information and consultation details.';
-
-// Handle invalid appointment references.
-if ($selectedAppointment === null) {
-
-    http_response_code(404);
-
-    $pageTitle = 'Appointment Not Found';
-
-    $pageDescription =
-        'The requested appointment is unavailable.';
+if ($method !== 'GET') {
+    header('Allow: GET, POST');
+    http_response_code(405);
+    exit('Method not allowed.');
 }
 
-// Check whether cancellation preview is available.
-$canCancel = false;
+if ($previewState !== null) {
+    $pageTitle = 'Appointment Details UI Preview';
+    $pageDescription = 'Development preview with sample scheduling data. Responses cannot be submitted.';
+} elseif ($input === null || (is_string($input) && $reference === '')) {
+    http_response_code(400);
+    $pageTitle = 'Appointment reference required';
+    $pageDescription = 'Open an appointment from My Appointments to view its details.';
+} elseif (!PatientService::isAppointmentReference($reference)) {
+    http_response_code(400);
+    $pageTitle = 'Invalid appointment reference';
+    $pageDescription = 'Select an appointment from My Appointments and try again.';
+} else {
+    $feedback = $_SESSION['patient_reschedule_feedback'] ?? null;
+    if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
+        $rescheduleFeedback = $feedback['outcome'];
+        unset($_SESSION['patient_reschedule_feedback']);
+    }
+    $feedback = $_SESSION['patient_cancellation_feedback'] ?? null;
+    if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
+        $cancellationFeedback = $feedback['outcome'];
+        unset($_SESSION['patient_cancellation_feedback']);
+    }
 
-if ($selectedAppointment !== null) {
+    try {
+        $appointment = (new PatientService($account))->getAppointmentDetails($reference);
 
-    $timezone = new DateTimeZone('Asia/Colombo');
+        if ($appointment === null) {
+            http_response_code(404);
+            $pageTitle = 'Appointment not found';
+            $pageDescription = 'The requested appointment is unavailable.';
+        } else {
+            $timezone = new DateTimeZone('Asia/Colombo');
+            $start = (new DateTimeImmutable($appointment['appointment_start']))->setTimezone($timezone);
+            $end = (new DateTimeImmutable($appointment['appointment_end']))->setTimezone($timezone);
+            $bookedAt = (new DateTimeImmutable($appointment['created_at']))->setTimezone($timezone);
 
-    $appointmentDateTime = DateTimeImmutable::createFromFormat(
-        '!d M Y h:i A',
-        $selectedAppointment['date'] . ' ' .
-        $selectedAppointment['time'],
-        $timezone
-    );
+            $patientName = $appointment['patient_name'];
+            $status = $appointment['status'];
+            $statusLabel = match ($status) {
+                'pending' => 'Pending',
+                'confirmed' => 'Confirmed',
+                'in_progress' => 'In Progress',
+                'completed' => 'Completed',
+                'cancelled' => 'Cancelled',
+                'no_show' => 'No Show',
+                default => 'Status unavailable',
+            };
+            $visitReason = trim($appointment['booking_reason'] ?? '');
 
-    $currentDateTime = new DateTimeImmutable(
-        'now',
-        $timezone
-    );
+            $proposal = $appointment['reschedule'] ?? null;
+            if ($proposal !== null && PatientService::canRespondToReschedule($appointment, $proposal)) {
+                $form = $_SESSION['patient_reschedule_forms'][$reference] ?? null;
+                if (($form['account'] ?? null) !== $account['id'] || $form['proposal'] !== $proposal) {
+                    $form = [
+                        'account' => $account['id'],
+                        'proposal' => $proposal,
+                        'token' => bin2hex(random_bytes(32)),
+                    ];
+                    $_SESSION['patient_reschedule_forms'][$reference] = $form;
+                    $_SESSION['patient_reschedule_forms'] = array_slice(
+                        $_SESSION['patient_reschedule_forms'], -20, null, true
+                    );
+                }
+                $rescheduleToken = $form['token'];
+            }
 
-    $canCancel =
-        in_array(
-            $selectedAppointment['status'],
-            ['Confirmed', 'Pending'],
-            true
-        ) &&
-        $appointmentDateTime !== false &&
-        $appointmentDateTime > $currentDateTime;
+            if (PatientService::canRequestAppointmentCancellation($appointment)) {
+                $form = $_SESSION['patient_cancellation_forms'][$reference] ?? null;
+                if (($form['account'] ?? null) !== $account['id']
+                    || $form['version'] !== $appointment['version']) {
+                    $form = [
+                        'account' => $account['id'],
+                        'version' => $appointment['version'],
+                        'token' => bin2hex(random_bytes(32)),
+                    ];
+                    $_SESSION['patient_cancellation_forms'][$reference] = $form;
+                    $_SESSION['patient_cancellation_forms'] = array_slice(
+                        $_SESSION['patient_cancellation_forms'], -20, null, true
+                    );
+                }
+                $cancellationToken = $form['token'];
+            } else {
+                unset($_SESSION['patient_cancellation_forms'][$reference]);
+            }
+
+            $informationCards = [
+                'Doctor Information' => [
+                    ['stethoscope', 'Doctor Name', $appointment['doctor_name'] ?? 'Unavailable'],
+                    ['map-pin', 'Clinic', $appointment['clinic_name'] ?? 'Unavailable'],
+                    ['heart-pulse', 'Healthcare Service', $appointment['service_name'] ?? 'Unavailable'],
+                ],
+                'Appointment Information' => [
+                    ['user-round', 'Patient Name', $patientName],
+                    ['calendar-days', 'Appointment Date', $start->format('d M Y')],
+                    ['clock', 'Start Time', $start->format('g:i A')],
+                    ['clock', 'End Time', $end->format(
+                        $start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'
+                    )],
+                    ['calendar-plus', 'Booked On', $bookedAt->format('d M Y, g:i A')],
+                ],
+            ];
+        }
+    } catch (Exception $error) {
+        error_log('[patient_appointment_details] Unable to load appointment details.');
+        http_response_code(503);
+        $appointment = null;
+        $pageTitle = 'Appointment details unavailable';
+        $pageDescription = 'Unable to load your appointment details. Please try again.';
+    }
 }
-
-// Patient sidebar navigation.
-$navigation = [
-    [
-        'label' => 'Patient Portal',
-        'children' => [
-            [
-                'id' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-dashboard',
-                'url' => '/patient/index.php',
-            ],
-            [
-                'id' => 'doctors',
-                'label' => 'Find Doctors',
-                'icon' => 'stethoscope',
-                'url' => '/patient/doctors.php',
-            ],
-            [
-                'id' => 'appointments',
-                'label' => 'My Appointments',
-                'icon' => 'calendar-days',
-                'url' => '/patient/appointments.php',
-            ],
-        ],
-    ],
-];
 
 ob_start();
 ?>
 
 <div class="patient-dashboard">
 
-    <!-- Back navigation -->
-
     <div class="doctor-detail-navigation">
-
-        <a href="/patient/appointments.php"
-           class="doctor-back-link">
-
+        <a href="/patient/appointments.php" class="doctor-back-link">
             <i data-lucide="arrow-left"></i>
-
             Back to My Appointments
-
         </a>
-
     </div>
 
-    <?php if ($selectedAppointment === null): ?>
+    <?php if ($previewState !== null): ?>
 
-        <!-- Appointment not found -->
+        <section class="appointment-detail-action-panel" aria-labelledby="reschedule-preview-title">
+            <div>
+                <h2 id="reschedule-preview-title">Development preview</h2>
+                <p>Sample appointments and outcomes for layout testing. Nothing is saved to an appointment.</p>
+            </div>
 
-        <div class="appointment-empty">
+            <nav class="appointment-detail-action-buttons" aria-label="Preview states">
+                <?php foreach ($previewStates as $state => $label): ?>
+                    <a href="?ui_preview=<?= dashboardEscape(rawurlencode($state)) ?>"
+                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
+                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>>
+                        <?= dashboardEscape($label) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+        </section>
 
+        <section class="appointment-detail-action-panel" aria-labelledby="reschedule-title">
+            <div>
+                <h2 id="reschedule-title">Doctor-proposed reschedule</h2>
+                <?php if ($previewState === 'pending'): ?>
+                    <p>Your doctor has proposed a new appointment time. Review both times before responding.</p>
+                <?php endif; ?>
+            </div>
+
+            <?php if (in_array($previewState, ['pending', 'expired', 'error'], true)): ?>
+                <div class="appointment-detail-grid">
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Current appointment</h3>
+                            <p>18 Jun 2030 · 9:00 AM–9:30 AM</p>
+                        </div>
+                    </div>
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Proposed appointment</h3>
+                            <p>19 Jun 2030 · 11:00 AM–11:30 AM</p>
+                        </div>
+                    </div>
+                </div>
+                <p><strong><?= $previewState === 'expired' ? 'Proposal expired' : 'Proposal expires' ?></strong>
+                    17 Jun 2030 at 3:00 PM (Asia/Colombo)</p>
+            <?php endif; ?>
+
+            <?php if ($previewState === 'pending' || $previewState === 'error'): ?>
+                <?php if ($previewState === 'error'): ?>
+                    <div class="reschedule-feedback reschedule-feedback--error" role="alert">
+                        <strong>Response could not be saved</strong>
+                        <p>Review the proposal and try again if it is still available.</p>
+                    </div>
+                <?php endif; ?>
+
+                <div class="appointment-detail-action-buttons">
+                    <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                            data-reschedule-dialog="reschedule-decline">
+                        <span class="ui-btn__text">Decline Reschedule</span>
+                    </button>
+                    <button type="button" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover"
+                            data-reschedule-dialog="reschedule-accept">
+                        <span class="ui-btn__text">Accept Reschedule</span>
+                    </button>
+                </div>
+
+                <?php foreach ([
+                    'decline' => ['Decline the proposed time?', 'Your current appointment time would be kept.', 'Confirm Decline'],
+                    'accept' => ['Accept the proposed time?', 'Your appointment would move to 19 Jun 2030 at 11:00 AM (Asia/Colombo).', 'Confirm Acceptance'],
+                ] as $decision => [$title, $description, $buttonLabel]): ?>
+                    <dialog class="reschedule-dialog" id="reschedule-<?= dashboardEscape($decision) ?>"
+                            aria-labelledby="reschedule-<?= dashboardEscape($decision) ?>-title">
+                        <form method="dialog">
+                            <h2 id="reschedule-<?= dashboardEscape($decision) ?>-title"><?= dashboardEscape($title) ?></h2>
+                            <p><?= dashboardEscape($description) ?></p>
+                            <p>Development preview. Submitting a response is unavailable.</p>
+                            <div class="appointment-detail-action-buttons">
+                                <button type="submit" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md" autofocus>
+                                    <span class="ui-btn__text">Back</span>
+                                </button>
+                                <?= renderButton([
+                                    'text' => $buttonLabel,
+                                    'variant' => $decision === 'accept' ? 'primary' : 'outline',
+                                    'disabled' => true,
+                                ]) ?>
+                            </div>
+                        </form>
+                    </dialog>
+                <?php endforeach; ?>
+
+            <?php elseif ($previewState === 'accepted' || $previewState === 'declined'): ?>
+                <div class="reschedule-feedback reschedule-feedback--success" role="status">
+                    <strong><?= $previewState === 'accepted' ? 'Reschedule accepted' : 'Reschedule declined' ?></strong>
+                    <p><?= $previewState === 'accepted'
+                        ? 'Your new appointment is 19 Jun 2030 at 11:00 AM (Asia/Colombo).'
+                        : 'Your appointment remains on 18 Jun 2030 at 9:00 AM (Asia/Colombo).' ?></p>
+                </div>
+
+            <?php else: ?>
+                <p><?= match ($previewState) {
+                    'expired' => 'This proposal has expired. Your current appointment time remains unchanged.',
+                    'unavailable' => 'This proposal is no longer available for a response. Check your appointment details for the current time.',
+                    default => 'There is no reschedule proposal for this appointment.',
+                } ?></p>
+            <?php endif; ?>
+        </section>
+
+        <section class="appointment-detail-action-panel" aria-labelledby="preview-doctor-title">
+            <div>
+                <h2 id="preview-doctor-title">Doctor Information</h2>
+                <p><?= $previewState === 'unavailable'
+                    ? 'The doctor profile is unavailable for this sample appointment.'
+                    : 'Doctor profile links are disabled in this development preview.' ?></p>
+            </div>
+            <div class="appointment-detail-action-buttons">
+                <?= renderButton(['text' => 'View Doctor Profile', 'variant' => 'outline', 'disabled' => true]) ?>
+            </div>
+        </section>
+
+    <?php elseif ($appointment === null): ?>
+
+        <div class="appointment-empty" role="alert">
             <i data-lucide="calendar-x"></i>
-
-            <h3>Appointment not found</h3>
-
-            <p>
-                The requested appointment reference does not exist.
-            </p>
+            <h3><?= dashboardEscape($pageTitle) ?></h3>
+            <p><?= dashboardEscape($pageDescription) ?></p>
 
             <a href="/patient/appointments.php"
                class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
-
-                <span class="ui-btn__text">
-                    My Appointments
-                </span>
-
+                <span class="ui-btn__text">My Appointments</span>
             </a>
-
         </div>
 
     <?php else: ?>
 
-        <!-- Appointment header -->
-
         <section class="appointment-detail-hero">
-
             <div class="appointment-detail-identity">
-
                 <div class="appointment-doctor-icon">
-
                     <i data-lucide="calendar-check"></i>
-
                 </div>
-
                 <div>
-
-                    <p class="appointment-detail-label">
-                        Appointment Reference
-                    </p>
-
-                    <h2>
-                        <?= dashboardEscape(
-                            $selectedAppointment['reference']
-                        ) ?>
-                    </h2>
-
-                    <p class="appointment-detail-label">
-                        Healthcare consultation
-                    </p>
-
+                    <p class="appointment-detail-label">Appointment Reference</p>
+                    <h2><?= dashboardEscape($appointment['appointment_code']) ?></h2>
                 </div>
-
             </div>
 
-            <span class="appointment-status appointment-status--<?= dashboardEscape(strtolower($selectedAppointment['status'])) ?>">
-
-                <?= dashboardEscape(
-                    $selectedAppointment['status']
-                ) ?>
-
+            <span class="appointment-status appointment-status--<?= dashboardEscape($status) ?>">
+                <?= dashboardEscape($statusLabel) ?>
             </span>
-
         </section>
 
         <div class="appointment-detail-grid">
+            <?php foreach ($informationCards as $heading => $fields): ?>
+                <?php ob_start(); ?>
 
-            <!-- Doctor information -->
-
-            <?php ob_start(); ?>
-
-            <div class="patient-section-header">
-
-                <h2>Doctor Information</h2>
-
-            </div>
-
-            <div class="appointment-detail-info-list">
-
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="stethoscope"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Doctor Name</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['doctor']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
+                <div class="patient-section-header">
+                    <h2><?= dashboardEscape($heading) ?></h2>
                 </div>
 
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="heart-pulse"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Specialisation</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['specialisation']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
+                <div class="appointment-detail-info-list">
+                    <?php foreach ($fields as [$icon, $label, $value]): ?>
+                        <div class="appointment-detail-info-item">
+                            <div class="patient-list-icon">
+                                <i data-lucide="<?= dashboardEscape($icon) ?>"></i>
+                            </div>
+                            <div>
+                                <span><?= dashboardEscape($label) ?></span>
+                                <strong><?= dashboardEscape($value) ?></strong>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
 
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="map-pin"></i>
-
+                <?php if ($heading === 'Doctor Information'): ?>
+                    <div class="appointment-detail-card-footer">
+                        <?php if (isset($appointment['doctor_code'])): ?>
+                            <a href="/patient/doctor-profile.php?code=<?= dashboardEscape(rawurlencode($appointment['doctor_code'])) ?>"
+                               class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                View Doctor Profile
+                            </a>
+                        <?php else: ?>
+                            <?= renderButton([
+                                'text' => 'View Doctor Profile',
+                                'variant' => 'outline',
+                                'disabled' => true,
+                            ]) ?>
+                            <p class="reschedule-profile-note">The doctor profile link is unavailable for this appointment.</p>
+                        <?php endif; ?>
                     </div>
+                <?php endif; ?>
 
-                    <div>
-
-                        <span>Clinic</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['clinic']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            <div class="appointment-detail-card-footer">
-
-                <a href="/patient/doctor-profile.php?id=<?= (int) $selectedAppointment['doctor_id'] ?>"
-                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md ui-btn--hover">
-
-                    <i data-lucide="user-round"></i>
-
-                    <span class="ui-btn__text">
-                        View Doctor Profile
-                    </span>
-
-                </a>
-
-            </div>
-
-            <?php
-
-            echo renderCard([
-                'content' => ob_get_clean(),
-                'padding' => 'medium',
-                'rounded' => 'xl',
-                'shadow' => 'md',
-                'glow' => false,
-                'hover' => false,
-            ]);
-
-            ?>
-
-            <!-- Appointment information -->
-
-            <?php ob_start(); ?>
-
-            <div class="patient-section-header">
-
-                <h2>Appointment Information</h2>
-
-            </div>
-
-            <div class="appointment-detail-info-list">
-
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="calendar-days"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Appointment Date</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['date']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
-                </div>
-
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="clock"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Appointment Time</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['time']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
-                </div>
-
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="wallet"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Consultation Fee</span>
-
-                        <strong>
-                            Rs. <?= number_format(
-                                $selectedAppointment['fee'],
-                                2
-                            ) ?>
-                        </strong>
-
-                    </div>
-
-                </div>
-
-                <div class="appointment-detail-info-item">
-
-                    <div class="patient-list-icon">
-
-                        <i data-lucide="clipboard-check"></i>
-
-                    </div>
-
-                    <div>
-
-                        <span>Appointment Status</span>
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['status']
-                            ) ?>
-                        </strong>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            <?php
-
-            echo renderCard([
-                'content' => ob_get_clean(),
-                'padding' => 'medium',
-                'rounded' => 'xl',
-                'shadow' => 'md',
-                'glow' => false,
-                'hover' => false,
-            ]);
-
-            ?>
-
+                <?= renderCard([
+                    'content' => ob_get_clean(),
+                    'padding' => 'medium',
+                    'rounded' => 'xl',
+                    'shadow' => 'md',
+                    'glow' => false,
+                    'hover' => false,
+                ]) ?>
+            <?php endforeach; ?>
         </div>
-
-        <!-- Reason for visit -->
 
         <?php ob_start(); ?>
 
         <div class="patient-section-header">
-
             <h2>Reason for Visit</h2>
-
         </div>
 
         <div class="appointment-reason-box">
-
             <div class="patient-list-icon">
-
                 <i data-lucide="clipboard-list"></i>
-
             </div>
-
-            <p>
-
-                <?= dashboardEscape(
-                    $selectedAppointment['reason']
-                    ?? 'Not provided.'
-                ) ?>
-
-            </p>
-
+            <p><?= dashboardEscape($visitReason === '' ? 'Not provided.' : $visitReason) ?></p>
         </div>
 
-        <?php
-
-        echo renderCard([
+        <?= renderCard([
             'content' => ob_get_clean(),
             'padding' => 'medium',
             'rounded' => 'xl',
             'shadow' => 'md',
             'glow' => false,
             'hover' => false,
-        ]);
+        ]) ?>
 
-        ?>
+        <?php if ($rescheduleFeedback !== null): ?>
+            <?php
+            $responded = in_array($rescheduleFeedback, ['accepted', 'rejected'], true);
+            $responseMessage = match ($rescheduleFeedback) {
+                'accepted' => 'Reschedule accepted. Check the appointment information above for your current time.',
+                'rejected' => 'Reschedule declined. Check the appointment information above for your current time.',
+                'expired' => 'This reschedule proposal has expired.',
+                'changed' => 'The appointment or proposal changed. Review the current details before responding.',
+                'unavailable' => 'This proposal is unavailable or has already been processed.',
+                default => 'We could not confirm your response. Check the current appointment and proposal before trying again.',
+            };
+            ?>
+            <div class="reschedule-feedback <?= $responded ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
+                 role="<?= $responded ? 'status' : 'alert' ?>">
+                <p><?= dashboardEscape($responseMessage) ?></p>
+            </div>
+        <?php endif; ?>
 
-        <!-- Appointment actions -->
+        <?php if ($proposal !== null): ?>
+            <?php
+            $proposedTime = (new DateTimeImmutable('@' . $proposal['proposed_start']))->setTimezone($timezone);
+            $proposalExpiry = (new DateTimeImmutable('@' . $proposal['expires_at']))->setTimezone($timezone);
+            ?>
+            <section class="appointment-detail-action-panel" aria-labelledby="live-reschedule-title">
+                <div>
+                    <h2 id="live-reschedule-title">Doctor-proposed reschedule</h2>
+                    <p><?= $rescheduleToken !== null ? 'Pending response (Asia/Colombo)' : 'This proposal is unavailable for a response.' ?></p>
+                </div>
+                <div class="appointment-detail-grid">
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Current appointment</h3>
+                            <p><?= dashboardEscape($start->format('d M Y, g:i A') . ' – '
+                                . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A')) ?></p>
+                        </div>
+                    </div>
+                    <div class="appointment-reason-box reschedule-slot">
+                        <div>
+                            <h3>Proposed appointment start</h3>
+                            <p><?= dashboardEscape($proposedTime->format('d M Y, g:i A')) ?></p>
+                        </div>
+                    </div>
+                </div>
+                <?php if ($proposal['reason'] !== ''): ?>
+                    <p><strong>Reason for reschedule</strong> <?= dashboardEscape($proposal['reason']) ?></p>
+                <?php endif; ?>
+                <p><strong>Proposal expiry</strong> <?= dashboardEscape($proposalExpiry->format('d M Y, g:i A')) ?> (Asia/Colombo)</p>
+                <?php if ($rescheduleToken !== null): ?>
+                    <div class="appointment-detail-action-buttons">
+                        <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                data-reschedule-dialog="live-reschedule-decline">Decline Reschedule</button>
+                        <button type="button" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md"
+                                data-reschedule-dialog="live-reschedule-accept">Accept Reschedule</button>
+                    </div>
+                    <?php foreach ([
+                        'decline' => ['Decline the proposed time?', 'Declining keeps your current appointment time.', 'Confirm Decline', 'outline'],
+                        'accept' => ['Accept the proposed time?', 'Your appointment would move to ' . $proposedTime->format('d M Y, g:i A') . ' (Asia/Colombo).', 'Confirm Acceptance', 'primary'],
+                    ] as $decision => [$title, $description, $buttonLabel, $variant]): ?>
+                        <dialog class="reschedule-dialog" id="live-reschedule-<?= dashboardEscape($decision) ?>"
+                                aria-labelledby="live-reschedule-<?= dashboardEscape($decision) ?>-title">
+                            <h2 id="live-reschedule-<?= dashboardEscape($decision) ?>-title"><?= dashboardEscape($title) ?></h2>
+                            <p><?= dashboardEscape($description) ?></p>
+                            <form method="post" action="<?= dashboardEscape($detailsUrl) ?>" data-reschedule-response>
+                                <input type="hidden" name="action" value="<?= dashboardEscape($decision . '_reschedule') ?>">
+                                <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                                <input type="hidden" name="reschedule_token" value="<?= dashboardEscape($rescheduleToken) ?>">
+                                <div class="appointment-detail-action-buttons">
+                                    <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                            data-reschedule-back autofocus>Back</button>
+                                    <button type="submit" class="ui-btn ui-btn--<?= dashboardEscape($variant) ?> ui-btn--medium ui-btn--rounded-md">
+                                        <?= dashboardEscape($buttonLabel) ?>
+                                    </button>
+                                </div>
+                            </form>
+                        </dialog>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
+
+        <?php if ($cancellationFeedback !== null): ?>
+            <?php
+            $cancelled = $cancellationFeedback === 'cancelled';
+            $feedbackMessage = match ($cancellationFeedback) {
+                'cancelled' => 'Your appointment was cancelled.',
+                'invalid_reason' => 'Enter a cancellation reason between 1 and 500 characters.',
+                'changed' => 'This cancellation request is no longer current. Review the appointment before trying again.',
+                'unavailable' => 'This appointment is no longer available for cancellation.',
+                default => 'We could not confirm the cancellation. Check the current appointment status before trying again.',
+            };
+            ?>
+            <div class="reschedule-feedback <?= $cancelled ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
+                 role="<?= $cancelled ? 'status' : 'alert' ?>">
+                <p><?= dashboardEscape($feedbackMessage) ?></p>
+            </div>
+        <?php endif; ?>
 
         <section class="appointment-detail-action-panel">
-
             <div>
-
                 <h2>Appointment Actions</h2>
-
-                <p>
-                    Review your available appointment options.
-                </p>
-
+                <p><?= $cancellationToken !== null
+                    ? 'You can request cancellation before your appointment starts.'
+                    : 'Online cancellation is unavailable for this appointment.' ?></p>
             </div>
 
             <div class="appointment-detail-action-buttons">
-
                 <a href="/patient/appointments.php"
                    class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
-
                     <i data-lucide="arrow-left"></i>
-
-                    <span class="ui-btn__text">
-                        My Appointments
-                    </span>
-
+                    <span class="ui-btn__text">My Appointments</span>
                 </a>
 
-                <?php if ($canCancel): ?>
-
-                    <button
-                        type="button"
-                        id="open-cancel-preview"
-                        class="appointment-cancel-button"
-                    >
-
-                        <i data-lucide="calendar-x"></i>
-
+                <?php if ($cancellationToken !== null): ?>
+                    <button type="button" class="appointment-cancel-button" id="open-cancellation">
                         Cancel Appointment
-
                     </button>
-
+                <?php else: ?>
+                    <?= renderButton([
+                        'text' => 'Cancel Appointment',
+                        'variant' => 'danger',
+                        'disabled' => true,
+                    ]) ?>
                 <?php endif; ?>
-
             </div>
-
-            <?php if (!$canCancel): ?>
-
-                <p class="appointment-action-note">
-
-                    Cancellation is unavailable for completed,
-                    cancelled or past appointments.
-
-                </p>
-
-            <?php endif; ?>
-
         </section>
 
-        <!-- Cancellation preview dialog -->
-
-        <?php if ($canCancel): ?>
-
-            <dialog
-                id="cancel-preview-dialog"
-                class="appointment-cancel-dialog"
-                aria-labelledby="cancel-preview-title"
-            >
-
+        <?php if ($cancellationToken !== null): ?>
+            <dialog class="appointment-cancel-dialog" id="cancellation-dialog"
+                    aria-labelledby="cancellation-title" aria-describedby="cancellation-warning">
                 <div class="appointment-cancel-dialog-content">
-
-                    <div class="appointment-cancel-dialog-icon">
-
-                        <i data-lucide="calendar-x"></i>
-
-                    </div>
-
-                    <h2 id="cancel-preview-title">
-                        Cancel Appointment?
-                    </h2>
-
-                    <p>
-
-                        You have selected appointment
-
-                        <strong>
-                            <?= dashboardEscape(
-                                $selectedAppointment['reference']
-                            ) ?>
-                        </strong>
-
-                        for cancellation.
-
-                    </p>
-
-                    <div class="appointment-cancel-preview-note">
-
-                        This is a development preview.
-                        No appointment will be cancelled,
-                        and no data will be changed.
-
-                    </div>
-
-                    <div class="appointment-cancel-dialog-actions">
-
-                        <button
-                            type="button"
-                            id="close-cancel-preview"
-                            class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
-                        >
-
-                            <span class="ui-btn__text">
-                                Keep Appointment
-                            </span>
-
-                        </button>
-
-                        <button
-                            type="button"
-                            id="confirm-cancel-preview"
-                            class="appointment-cancel-button"
-                        >
-
-                            Confirm Preview
-
-                        </button>
-
-                    </div>
-
+                    <h2 id="cancellation-title">Cancel Appointment?</h2>
+                    <p id="cancellation-warning">Cancelling releases your appointment time. This action cannot be undone here.</p>
+                    <form method="post" action="<?= dashboardEscape($detailsUrl) ?>" id="cancellation-form">
+                        <input type="hidden" name="action" value="cancel_appointment">
+                        <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                        <input type="hidden" name="cancellation_token" value="<?= dashboardEscape($cancellationToken) ?>">
+                        <div class="booking-field">
+                            <label for="cancellation-reason">Reason for cancellation (1–500 characters)</label>
+                            <textarea id="cancellation-reason" name="reason" rows="3" required></textarea>
+                        </div>
+                        <div class="appointment-cancel-dialog-actions">
+                            <button type="button" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                                    id="keep-appointment" autofocus>Keep Appointment</button>
+                            <button type="submit" class="ui-btn ui-btn--danger ui-btn--medium ui-btn--rounded-md"
+                                    id="confirm-cancellation">Confirm Cancellation</button>
+                        </div>
+                    </form>
                 </div>
-
             </dialog>
-
-            <div
-                id="cancel-preview-message"
-                class="appointment-cancel-preview-message"
-                role="status"
-                hidden
-            >
-
-                <i data-lucide="info"></i>
-
-                <p>
-                    Cancellation preview completed.
-                    Your appointment status has not changed.
-                </p>
-
-            </div>
-
         <?php endif; ?>
-
-        <p class="patient-demo-note">
-
-            Appointment details are displayed using sample data
-            for development purposes.
-
-        </p>
 
     <?php endif; ?>
 
 </div>
 
-<?php
-
-$content = ob_get_clean();
-
-?>
+<?php $content = ob_get_clean(); ?>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -667,7 +650,7 @@ $content = ob_get_clean();
 
     'role' => 'patient',
 
-    'navigation' => $navigation,
+    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
 
     'activePage' => 'appointments',
 
@@ -676,13 +659,13 @@ $content = ob_get_clean();
     'pageDescription' => $pageDescription,
 
     'breadcrumbs' => [
-        ['label' => 'Patient Portal'],
-        ['label' => 'My Appointments'],
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'My Appointments', 'url' => '/patient/appointments.php'],
         ['label' => 'Appointment Details'],
     ],
 
     'user' => [
-        'name' => 'Patient',
+        'name' => $patientName,
         'roleLabel' => 'Patient',
     ],
 
@@ -695,70 +678,75 @@ $content = ob_get_clean();
 ]) ?>
 
 <script>
-
 document.addEventListener('DOMContentLoaded', () => {
-
     window.lucide?.createIcons();
 
-    const dialog = document.getElementById(
-        'cancel-preview-dialog'
-    );
-
-    const openButton = document.getElementById(
-        'open-cancel-preview'
-    );
-
-    const closeButton = document.getElementById(
-        'close-cancel-preview'
-    );
-
-    const confirmButton = document.getElementById(
-        'confirm-cancel-preview'
-    );
-
-    const previewMessage = document.getElementById(
-        'cancel-preview-message'
-    );
-
-    if (
-        !dialog ||
-        !openButton ||
-        !closeButton ||
-        !confirmButton ||
-        !previewMessage
-    ) {
-        return;
-    }
-
-    openButton.addEventListener('click', () => {
-
-        previewMessage.hidden = true;
-
-        dialog.showModal();
-
-    });
-
-    closeButton.addEventListener('click', () => {
-
-        dialog.close();
-
-    });
-
-    confirmButton.addEventListener('click', () => {
-
-        dialog.close();
-
-        previewMessage.hidden = false;
-
-        previewMessage.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest'
+    document.querySelectorAll('[data-reschedule-dialog]').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.getElementById(button.dataset.rescheduleDialog)?.showModal();
         });
-
     });
 
-});
+    document.querySelectorAll('[data-reschedule-response]').forEach((form) => {
+        const dialog = form.closest('dialog');
+        const back = form.querySelector('[data-reschedule-back]');
+        const confirm = form.querySelector('[type="submit"]');
+        const label = confirm.textContent;
+        back.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('cancel', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+            }
+        });
+        form.addEventListener('submit', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+                return;
+            }
+            confirm.disabled = true;
+            back.disabled = true;
+            confirm.textContent = 'Saving response…';
+            form.setAttribute('aria-busy', 'true');
+        });
+        window.addEventListener('pageshow', () => {
+            confirm.disabled = false;
+            back.disabled = false;
+            confirm.textContent = label;
+            form.removeAttribute('aria-busy');
+        });
+    });
 
+    const cancellationDialog = document.getElementById('cancellation-dialog');
+    if (cancellationDialog) {
+        const form = document.getElementById('cancellation-form');
+        const keep = document.getElementById('keep-appointment');
+        const confirm = document.getElementById('confirm-cancellation');
+        const resetSubmission = () => {
+            confirm.disabled = false;
+            keep.disabled = false;
+            confirm.textContent = 'Confirm Cancellation';
+            form.removeAttribute('aria-busy');
+        };
+        document.getElementById('open-cancellation').addEventListener('click', () => cancellationDialog.showModal());
+        keep.addEventListener('click', () => cancellationDialog.close());
+        cancellationDialog.addEventListener('cancel', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+            }
+        });
+        form.addEventListener('submit', (event) => {
+            if (confirm.disabled) {
+                event.preventDefault();
+                return;
+            }
+            confirm.disabled = true;
+            keep.disabled = true;
+            confirm.textContent = 'Cancelling…';
+            form.setAttribute('aria-busy', 'true');
+        });
+        window.addEventListener('pageshow', resetSubmission);
+    }
+});
 </script>
 
 </body>
