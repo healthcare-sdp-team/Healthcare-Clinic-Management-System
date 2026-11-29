@@ -196,12 +196,17 @@ ob_start();
                                 </div>
                             </div>
                             <div class="appointment-card-actions">
-                                <p class="appointment-doctor-link-note">
-                                    <?= $consultation['published_at'] === null
-                                        ? 'No published summary is available for this sample.'
-                                        : 'The consultation details page is not available yet.' ?>
-                                </p>
-                                <?= renderButton(['text' => 'View Consultation Details', 'variant' => 'primary', 'disabled' => true]) ?>
+                                <?php if ($consultation['published_at'] !== null): ?>
+                                    <a href="/patient/consultation-details.php?<?= dashboardEscape(http_build_query([
+                                        'ui_preview' => $consultation['reference'] === 'SAMPLE-CON-001' ? 'no-prescriptions' : 'prescriptions',
+                                        'reference' => $consultation['reference'],
+                                    ])) ?>" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                                        Preview Consultation Details
+                                    </a>
+                                <?php else: ?>
+                                    <p class="appointment-doctor-link-note">No published summary is available for this sample.</p>
+                                    <?= renderButton(['text' => 'View Consultation Details', 'variant' => 'primary', 'disabled' => true]) ?>
+                                <?php endif; ?>
                             </div>
                         </article>
                     <?php endforeach; ?>
