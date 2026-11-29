@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
 $account = requireAccount('patient');
@@ -37,7 +37,8 @@ if ($previewState === null) {
     $email = $account['email'] ?? null;
     $accountStatus = $account['status'] === 'active' ? 'Active' : null;
     try {
-        $profile = (new PatientService($account))->getProfile(includePersonalDetails: true);
+        $patientService = new PatientService($account);
+        $profile = $patientService->getProfile(includePersonalDetails: true);
     } catch (RuntimeException $error) {
         error_log('[patient_profile] Unable to load patient profile.');
         $loadError = true;
@@ -200,9 +201,7 @@ ob_start();
     <script defer src="/assets/js/layout.js"></script>
 </head>
 <body>
-<?= renderDashboardLayout([
-    'role' => 'patient',
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
     'activePage' => 'profile',
     'pageTitle' => 'My Profile',
     'pageDescription' => 'Review your patient and account information.',
@@ -210,11 +209,8 @@ ob_start();
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'My Profile'],
     ],
-    'user' => ['name' => $patientName, 'roleLabel' => 'Patient', 'initials' => $initials],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'showSidebarUser' => true,
     'content' => $content,
-]) ?>
+], $previewState === null ? $patientName : null, $patientService ?? null) ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
 </script>

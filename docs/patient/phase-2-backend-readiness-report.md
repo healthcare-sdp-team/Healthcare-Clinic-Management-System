@@ -148,3 +148,19 @@ Live history counts apply to completed consultations with published summaries. T
 | Headless layout checks with mocked data at five widths | 50/50 passed |
 
 The audit queried catalog metadata only. No consultation fixtures or medical records were read or written. Verify real published-summary selection, optional fields and prescription rendering, a newer unpublished version remaining hidden, and cross-account denial using separately authorized synthetic patients and consultations. Include an approved owned consultation with no published version and a second linked account for the access checks.
+
+## Milestone 06A Patient layout standardization
+
+**Implementation and manual browser verification complete.** All ten Patient pages use the centralized Patient shell with the existing dashboard layout. The shell displays the authenticated patient's name and initials, the Patient role, an inbox link with the exact unread count when available, and a profile dropdown with My Profile and CSRF-protected POST logout. The six sidebar destinations, active navigation, breadcrumbs and mobile drawer are preserved. Patient-specific styling and markup remove the duplicate sidebar identity and logout.
+
+| Validation | Result |
+| --- | --- |
+| Mocked service tests | 22/22 passed |
+| Mocked HTTP regression tests | 124/124 passed |
+| Headless responsive browser checks with mocked data at 1440, 1024, 768, 390 and 320 px | 50/50 passed |
+| User-confirmed manual browser tests, TC-01 through TC-44 | 44/44 passed |
+| Total reported checks | 240/240 passed |
+| Failed checks | 0 |
+| Pending Milestone 06A manual tests | 0 |
+
+TC-42 passed in the signed-in browser. The preview header retained the actual authenticated identity while the page displayed labelled fictional preview content. The manual browser tests verified the layout and its interactions. Previously deferred live backend integration and database security tests remain pending. Migration reconciliation also remains pending. The resolver remains tracked with its original contents, and this milestone did not perform database writes or migration operations.

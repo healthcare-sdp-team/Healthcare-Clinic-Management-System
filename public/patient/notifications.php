@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
@@ -316,9 +316,7 @@ ob_start();
     <script defer src="/assets/js/layout.js"></script>
 </head>
 <body>
-<?= renderDashboardLayout([
-    'role' => 'patient',
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
     'activePage' => 'notifications',
     'pageTitle' => 'Notifications',
     'pageDescription' => 'Review appointment and clinic updates.',
@@ -326,11 +324,8 @@ ob_start();
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Notifications'],
     ],
-    'user' => ['name' => $patientName, 'roleLabel' => 'Patient'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'showSidebarUser' => true,
     'content' => $content,
-]) ?>
+], isset($patientService) ? $patientName : null, $patientService ?? null) ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
 </script>

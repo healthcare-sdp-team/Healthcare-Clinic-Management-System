@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
@@ -975,11 +975,7 @@ ob_start();
 
 <body>
 
-<?= renderDashboardLayout([
-
-    'role' => 'patient',
-
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
 
     'activePage' => 'doctors',
 
@@ -993,23 +989,9 @@ ob_start();
         ['label' => 'Book Appointment'],
     ],
 
-    'user' => [
-        'name' => $patientName,
-        'roleLabel' => 'Patient',
-    ],
-
-    'logoutAction' => [
-        'url' => '/auth/logout.php',
-        'csrf' => AuthService::csrf(),
-    ],
-
-    'showSidebarUser' => true,
-
-    'notifications' => true,
-
     'content' => $content,
 
-]) ?>
+], $patientName, $patientService ?? null) ?>
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {

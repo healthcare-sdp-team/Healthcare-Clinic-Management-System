@@ -1797,3 +1797,40 @@
     }
 
 }
+.patient-shell .dashboard-sidebar-utility {
+    display: none;
+}
+
+.patient-shell .dashboard-notification-link {
+    position: relative;
+    text-decoration: none;
+}
+
+.patient-shell .dashboard-notification-link small {
+    position: absolute;
+    inset: -5px -6px auto auto;
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    padding: 0 4px;
+    background: var(--primary);
+    color: white;
+    font-size: .65rem;
+    font-weight: 700;
+}
+
+@media (max-width: 480px) {
+    .patient-shell .dashboard-profile-trigger {
+        max-width: 42vw;
+        gap: 6px;
+    }
+
+    .patient-shell .dashboard-profile-text {
+        display: grid;
+    }
+
+    .patient-shell .dashboard-profile-trigger > svg[data-lucide="chevron-down"] {
+        display: block;
+        flex: 0 0 14px;
+        width: 14px;
+    }
+}

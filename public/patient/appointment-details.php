@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
@@ -138,7 +138,8 @@ if ($previewState !== null) {
     }
 
     try {
-        $appointment = (new PatientService($account))->getAppointmentDetails($reference);
+        $patientService = new PatientService($account);
+        $appointment = $patientService->getAppointmentDetails($reference);
 
         if ($appointment === null) {
             http_response_code(404);
@@ -646,11 +647,7 @@ ob_start();
 
 <body>
 
-<?= renderDashboardLayout([
-
-    'role' => 'patient',
-
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
 
     'activePage' => 'appointments',
 
@@ -664,18 +661,9 @@ ob_start();
         ['label' => 'Appointment Details'],
     ],
 
-    'user' => [
-        'name' => $patientName,
-        'roleLabel' => 'Patient',
-    ],
-
-    'showSidebarUser' => true,
-
-    'notifications' => true,
-
     'content' => $content,
 
-]) ?>
+], $appointment !== null ? $patientName : null, $patientService ?? null) ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {

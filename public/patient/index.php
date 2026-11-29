@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
@@ -451,11 +451,7 @@ $content = ob_get_clean();
 
 <body>
 
-<?= renderDashboardLayout([
-
-    'role' => 'patient',
-
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
 
     'activePage' => 'dashboard',
 
@@ -470,18 +466,10 @@ $content = ob_get_clean();
         ['label' => 'Dashboard'],
     ],
 
-    'user' => [
-        'name' => $patientName,
-        'roleLabel' => 'Patient',
-    ],
-
-    'showSidebarUser' => true,
-
-    'notifications' => true,
-
+    'unreadNotifications' => $unreadNotifications,
     'content' => $content,
 
-]) ?>
+], $patientName, $patientService ?? null) ?>
 
 <script>
 
