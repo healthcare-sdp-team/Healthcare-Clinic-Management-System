@@ -273,6 +273,37 @@ final class SupabaseClient
         return is_array($user) ? $user : null;
     }
 
+    public function sendPasswordRecoveryEmail(string $email, string $redirectTo): void
+    {
+        $this->request(
+            'POST',
+            '/auth/v1/recover?redirect_to=' . rawurlencode($redirectTo),
+            ['email' => $email]
+        );
+    }
+
+    public function verifyRecoveryTokenHash(#[SensitiveParameter] string $tokenHash): array
+    {
+        $result = $this->request('POST', '/auth/v1/verify', [
+            'token_hash' => $tokenHash,
+            'type' => 'recovery',
+        ]);
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid recovery verification response.', 502);
+        }
+        return $result;
+    }
+
+    public function updateUserPassword(#[SensitiveParameter] string $accessToken, #[SensitiveParameter] string $newPassword): void
+    {
+        $this->request('PUT', '/auth/v1/user', ['password' => $newPassword], $accessToken);
+    }
+
+    public function signOutSession(#[SensitiveParameter] string $accessToken): void
+    {
+        $this->request('POST', '/auth/v1/logout?scope=global', null, $accessToken);
+    }
+
     /**
      * Send a request to an application-selected Supabase API path.
      * Pass the signed-in user's access token for operations covered by user-level RLS.

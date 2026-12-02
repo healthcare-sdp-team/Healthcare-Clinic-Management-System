@@ -20,8 +20,14 @@ if (isset($_SESSION['auth'])) {
 
 $error = '';
 $notice = '';
+$passwordResetSuccess = false;
 $showResendVerification = false;
 $resendCooldownSeconds = 0;
+if ($method === 'GET' && !empty($_SESSION['password_reset_success'])) {
+    $passwordResetSuccess = true;
+    $notice = 'Your password has been updated successfully. You can now sign in using your new password.';
+    unset($_SESSION['password_reset_success']);
+}
 if ($method === 'GET' && is_string($_SESSION['registration_flash'] ?? null)) {
     $notice = trim($_SESSION['registration_flash']);
     unset($_SESSION['registration_flash']);

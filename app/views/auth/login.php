@@ -304,4 +304,16 @@ ob_start();
 
 $authContent = ob_get_clean();
 
+if (!empty($passwordResetSuccess)) {
+    $authContent .= '<link rel="stylesheet" href="/assets/css/patient-feedback.css">'
+        . '<script defer src="/assets/js/patient-feedback.js"></script>'
+        . '<script>document.addEventListener("DOMContentLoaded", () => {'
+        . 'window.PatientFeedback?.showModal({'
+        . 'type: "success",'
+        . 'title: "Password Reset Successful",'
+        . 'message: "Your password has been updated successfully. You can now sign in using your new password.",'
+        . 'confirmText: "Back to Login"'
+        . '});});</script>';
+}
+
 require __DIR__ . '/split-layout.php';
