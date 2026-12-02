@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
@@ -101,6 +102,27 @@ if ($previewState === null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     if (($feedback['account'] ?? null) === $account['id']) {
         $readFeedback = $feedback['outcome'];
         unset($_SESSION['patient_notification_feedback']);
+        if (is_int($readFeedback)) {
+            PatientFlash::push(
+                $account['id'],
+                $readFeedback > 0 ? 'success' : 'info',
+                $readFeedback > 0 ? 'Notifications Updated' : 'All Caught Up',
+                $readFeedback > 0
+                    ? $readFeedback . ' notification' . ($readFeedback === 1 ? '' : 's') . ' marked as read.'
+                    : 'All notifications were already marked as read.'
+            );
+        } elseif ($readFeedback === 'read') {
+            PatientFlash::push($account['id'], 'success', 'Notification Read', 'Notification marked as read.');
+        } elseif ($readFeedback === 'already_read') {
+            PatientFlash::push($account['id'], 'info', 'Already Read', 'This notification was already marked as read.');
+        } elseif (is_string($readFeedback)) {
+            PatientFlash::push(
+                $account['id'],
+                str_contains($readFeedback, 'unconfirmed') || str_contains($readFeedback, 'failed') ? 'warning' : 'error',
+                'Notification Update',
+                'Could not confirm the notification status update. Refresh and verify before retrying.'
+            );
+        }
     }
 }
 
@@ -295,7 +317,12 @@ ob_start();
                     <?php endforeach; ?>
                 </nav>
                 <?php if ($bulkToken !== null): ?>
-                    <form method="post" action="<?= dashboardEscape($filterUrl) ?>">
+                    <form method="post" action="<?= dashboardEscape($filterUrl) ?>"
+                          data-patient-confirm="Mark all unread notifications as read?"
+                          data-patient-confirm-title="Mark All Notifications as Read"
+                          data-patient-confirm-type="info"
+                          data-patient-confirm-button="Mark All as Read"
+                          data-patient-loading="Updating...">
                         <input type="hidden" name="action" value="mark_all_read">
                         <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
                         <input type="hidden" name="bulk_token" value="<?= dashboardEscape($bulkToken) ?>">
@@ -381,7 +408,7 @@ ob_start();
                                         <?php if (!$isRead && $previewState === null
                                             && is_string($notification['id'] ?? null)
                                             && PatientService::isNotificationId($notification['id'])): ?>
-                                            <form method="post" action="<?= dashboardEscape($filterUrl) ?>">
+                                            <form method="post" action="<?= dashboardEscape($filterUrl) ?>" data-patient-loading="Updating...">
                                                 <input type="hidden" name="action" value="mark_read">
                                                 <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
                                                 <input type="hidden" name="notification_id" value="<?= dashboardEscape($notification['id']) ?>">

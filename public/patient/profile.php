@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
 $account = requireAccount('patient');
@@ -96,6 +97,22 @@ if (!$isPost && $previewState === null && $editEnabled) {
         'replayed' => 'This form was already submitted or has expired. Open Edit Profile again.',
         default => null,
     };
+    if ($editMessage !== null) {
+        $flashType = match ($feedback) {
+            'updated' => 'success',
+            'unchanged' => 'info',
+            'stale', 'uncertain', 'replayed' => 'warning',
+            default => 'error',
+        };
+        $flashTitle = match ($feedback) {
+            'updated' => 'Profile Saved',
+            'unchanged' => 'No Changes Detected',
+            'stale' => 'Profile Changed',
+            'uncertain' => 'Verification Needed',
+            default => 'Profile Update Failed',
+        };
+        PatientFlash::push($account['id'], $flashType, $flashTitle, $editMessage);
+    }
 }
 
 

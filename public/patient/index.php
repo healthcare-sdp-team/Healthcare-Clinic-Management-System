@@ -394,27 +394,6 @@ ob_start();
 
     </div>
 
-    <!-- Secure logout -->
-    <div class="patient-logout">
-
-        <form action="/auth/logout.php" method="post">
-
-            <input
-                type="hidden"
-                name="csrf"
-                value="<?= dashboardEscape(AuthService::csrf()) ?>"
-            >
-
-            <?= renderButton([
-                'text' => 'Log out',
-                'type' => 'submit',
-                'variant' => 'outline',
-            ]) ?>
-
-        </form>
-
-    </div>
-
 </div>
 
 <?php

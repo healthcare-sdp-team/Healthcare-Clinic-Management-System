@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
@@ -130,11 +131,37 @@ if ($previewState !== null) {
     if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
         $rescheduleFeedback = $feedback['outcome'];
         unset($_SESSION['patient_reschedule_feedback']);
+        PatientFlash::push(
+            $account['id'],
+            in_array($rescheduleFeedback, ['accepted', 'rejected'], true) ? 'success' : ($rescheduleFeedback === 'unconfirmed' ? 'warning' : 'error'),
+            match ($rescheduleFeedback) {
+                'accepted' => 'Reschedule Accepted',
+                'rejected' => 'Reschedule Rejected',
+                'unconfirmed' => 'Verification Needed',
+                default => 'Reschedule Update Failed',
+            },
+            match ($rescheduleFeedback) {
+                'accepted' => 'The proposed appointment time was accepted.',
+                'rejected' => 'The reschedule proposal was rejected.',
+                'unconfirmed' => 'Could not confirm the reschedule response. Refresh and verify before retrying.',
+                default => 'Unable to complete the reschedule response.',
+            }
+        );
     }
     $feedback = $_SESSION['patient_cancellation_feedback'] ?? null;
     if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
         $cancellationFeedback = $feedback['outcome'];
         unset($_SESSION['patient_cancellation_feedback']);
+        PatientFlash::push(
+            $account['id'],
+            $cancellationFeedback === 'cancelled' ? 'success' : ($cancellationFeedback === 'unconfirmed' ? 'warning' : 'error'),
+            $cancellationFeedback === 'cancelled' ? 'Appointment Cancelled' : ($cancellationFeedback === 'unconfirmed' ? 'Verification Needed' : 'Cancellation Failed'),
+            match ($cancellationFeedback) {
+                'cancelled' => 'Your appointment (' . $reference . ') has been cancelled.',
+                'unconfirmed' => 'Could not confirm the cancellation. Refresh and verify before retrying.',
+                default => 'Unable to cancel this appointment.',
+            }
+        );
     }
 
     try {

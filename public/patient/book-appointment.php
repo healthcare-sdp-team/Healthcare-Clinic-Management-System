@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
@@ -239,6 +240,13 @@ try {
                 ];
 
                 unset($_SESSION['patient_booking_preview']);
+
+                PatientFlash::push(
+                    $account['id'],
+                    'success',
+                    'Appointment Booked',
+                    'Your appointment' . ($appointmentId !== '' ? ' (' . $appointmentId . ')' : '') . ' has been confirmed.'
+                );
 
                 header('Location: ' . $bookingUrl, true, 303);
                 exit;
