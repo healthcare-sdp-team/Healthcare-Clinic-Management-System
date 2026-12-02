@@ -1834,3 +1834,28 @@
         width: 14px;
     }
 }
+
+.patient-profile-edit-form {
+    display: grid;
+    gap: 1rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.patient-profile-edit-field {
+    display: grid;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.patient-profile-edit-control {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-color, #a7b2bf);
+    border-radius: 0.5rem;
+    color: var(--text-primary);
+    background: var(--surface, #fff);
+    font: inherit;
+}

@@ -18,6 +18,12 @@ final class PatientService
 
     private string $accountId;
 
+    private ?array $cachedProfile = null;
+
+    private bool $cachedProfileLoaded = false;
+
+    private bool $cachedProfileIncludesPersonal = false;
+
     public function __construct(array $account)
     {
         $session = $_SESSION['auth'] ?? [];
@@ -46,6 +52,9 @@ final class PatientService
     // Get the authenticated patient's profile.
     public function getProfile(bool $includePersonalDetails = false): ?array
     {
+        if ($this->cachedProfileLoaded && (!$includePersonalDetails || $this->cachedProfileIncludesPersonal)) {
+            return $this->cachedProfile;
+        }
         $columns = ['id', 'account_id', 'patient_code', 'full_name', 'contact_number'];
         if ($includePersonalDetails) {
             $columns = array_merge($columns, ['date_of_birth', 'gender', 'address']);
@@ -76,7 +85,112 @@ final class PatientService
             );
         }
 
-        return $profiles[0] ?? null;
+        $this->cachedProfile = $profiles[0] ?? null;
+        $this->cachedProfileLoaded = true;
+        $this->cachedProfileIncludesPersonal = $includePersonalDetails;
+
+        return $this->cachedProfile;
+    }
+
+    public const PROFILE_EDIT_FIELDS = ['date_of_birth', 'gender', 'contact_number', 'address'];
+    public const PROFILE_GENDERS = ['Male', 'Female', 'Other'];
+
+    public static function profileEditingEnabled(): bool
+    {
+        return getenv('CLINIC_PATIENT_PROFILE_EDIT_ENABLED') === '1';
+    }
+
+    /** Missing fields are left out of the patch. Null and blank clear nullable fields. */
+    public static function validateProfilePatch(array $patch): array
+    {
+        $values = [];
+        $errors = [];
+        $today = new DateTimeImmutable('today', new DateTimeZone('Asia/Colombo'));
+        foreach ($patch as $field => $value) {
+            if (!in_array($field, self::PROFILE_EDIT_FIELDS, true)) {
+                $errors['_form'] = 'The request contains an unsupported field.';
+                continue;
+            }
+            if ($value !== null && (!is_string($value) || !mb_check_encoding($value, 'UTF-8')
+                || str_contains($value, "\0"))) {
+                $errors[$field] = 'Enter a valid text value.';
+                continue;
+            }
+            $value = $value === null ? null : trim($value);
+            if ($value === '' || $value === null) {
+                $values[$field] = null;
+                continue;
+            }
+            $error = match ($field) {
+                'date_of_birth' => self::birthDateError($value, $today),
+                'gender' => in_array($value, self::PROFILE_GENDERS, true) ? null : 'Choose Male, Female or Other.',
+                'contact_number' => preg_match('/\A\+?[0-9]{9,15}\z/', $value) ? null : 'Enter 9 to 15 digits, with an optional leading +.',
+                'address' => mb_strlen($value, 'UTF-8') <= 500 ? null : 'Enter at most 500 characters.',
+            };
+            if ($error !== null) {
+                $errors[$field] = $error;
+            } else {
+                $values[$field] = $value;
+            }
+        }
+        return ['values' => $values, 'errors' => $errors];
+    }
+
+    private static function birthDateError(string $value, DateTimeImmutable $today): ?string
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $today->getTimezone());
+        if ($date === false || $date->format('Y-m-d') !== $value || $date->format('Y') === '0000') {
+            return 'Enter a valid date in YYYY-MM-DD format.';
+        }
+        return $date > $today ? 'Date of birth cannot be in the future.' : null;
+    }
+
+    public static function getProfileEditSnapshot(array $profile): array
+    {
+        $snapshot = array_intersect_key($profile, array_flip(self::PROFILE_EDIT_FIELDS));
+        if (count($snapshot) !== count(self::PROFILE_EDIT_FIELDS)) {
+            throw new RuntimeException('Incomplete profile edit snapshot.');
+        }
+        foreach ($snapshot as $value) {
+            if ($value !== null && !is_string($value)) {
+                throw new RuntimeException('Invalid profile edit snapshot.');
+            }
+        }
+        return $snapshot;
+    }
+
+    public function updateProfile(array $patch, array $expected): array
+    {
+        if (!self::profileEditingEnabled()) {
+            return ['status' => 'unauthorized'];
+        }
+        $validated = self::validateProfilePatch($patch);
+        if ($validated['errors'] !== []) {
+            return ['status' => 'validation', 'errors' => $validated['errors']];
+        }
+        $this->cachedProfile = null;
+        $this->cachedProfileLoaded = false;
+        $this->cachedProfileIncludesPersonal = false;
+        try {
+            $response = $this->client->request('POST', '/rest/v1/rpc/update_patient_profile', [
+                'p_patch' => (object) $validated['values'],
+                'p_expected' => (object) self::getProfileEditSnapshot($expected),
+            ], $this->accessToken);
+        } catch (SupabaseException $error) {
+            return ['status' => match (true) {
+                $error->apiCode === '42501' || in_array($error->getCode(), [401, 403], true) => 'unauthorized',
+                $error->apiCode === '22023' => 'validation',
+                in_array($error->apiCode, ['PGRST202', '42883'], true) => 'backend_unavailable',
+                default => 'uncertain',
+            }];
+        }
+
+        if (!is_array($response) || array_keys($response) !== ['status']
+            || !is_string($response['status'])
+            || !in_array($response['status'], ['updated', 'unchanged', 'profile_unavailable', 'stale'], true)) {
+            return ['status' => 'malformed'];
+        }
+        return ['status' => $response['status']];
     }
 
     // Get the authenticated patient's appointments.
@@ -213,6 +327,60 @@ final class PatientService
         }
 
         return $reference;
+    }
+
+    /**
+     * Resolve owned appointment UUIDs to safe appointment reference codes in a single batched query.
+     *
+     * @param array<int, mixed> $appointmentIds
+     * @return array<string, string> Map of lowercase appointment UUID => appointment_code
+     */
+    public function resolveAppointmentReferencesByIds(array $appointmentIds): array
+    {
+        $validIds = [];
+        foreach ($appointmentIds as $id) {
+            if (!is_string($id)) {
+                continue;
+            }
+            $normalized = strtolower(trim($id));
+            if (preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $normalized) === 1) {
+                $validIds[$normalized] = $normalized;
+            }
+            if (count($validIds) >= 50) {
+                break;
+            }
+        }
+
+        if ($validIds === []) {
+            return [];
+        }
+
+        $profile = $this->getProfile();
+        if ($profile === null) {
+            return [];
+        }
+
+        $rows = $this->requestAppointmentRows('appointments', [
+            'select' => 'id,patient_id,appointment_code',
+            'id' => 'in.(' . implode(',', array_values($validIds)) . ')',
+            'patient_id' => 'eq.' . $profile['id'],
+            'limit' => count($validIds),
+        ]);
+
+        $references = [];
+        foreach ($rows as $row) {
+            $id = is_string($row['id'] ?? null) ? strtolower($row['id']) : null;
+            $reference = $row['appointment_code'] ?? null;
+            if ($id !== null
+                && isset($validIds[$id])
+                && ($row['patient_id'] ?? null) === $profile['id']
+                && is_string($reference)
+                && self::isAppointmentReference($reference)) {
+                $references[$id] = $reference;
+            }
+        }
+
+        return $references;
     }
 
     public function getAppointmentDetails(string $reference): ?array
@@ -433,6 +601,8 @@ final class PatientService
                 'type',
                 'title',
                 'message',
+                'reference_type',
+                'reference_id',
                 'is_read',
                 'created_at',
             ]),
@@ -622,6 +792,25 @@ final class PatientService
                 : 'unconfirmed';
         } catch (SupabaseException $error) {
             return $error->apiCode === '42501' ? 'unavailable' : 'unconfirmed';
+        }
+    }
+
+    public function markAllNotificationsAsRead(): int|string
+    {
+        try {
+            $count = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/mark_patient_notifications_read',
+                new stdClass(),
+                $this->accessToken
+            );
+            return is_int($count) && $count >= 0 ? $count : 'unconfirmed';
+        } catch (SupabaseException $error) {
+            // These errors reject execution. Transport failures could follow a commit.
+            return in_array($error->apiCode, ['42501', '42883', 'PGRST202'], true)
+                || in_array($error->getCode(), [401, 403], true)
+                ? 'unavailable'
+                : 'unconfirmed';
         }
     }
 
