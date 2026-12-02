@@ -1,0 +1,626 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/supabase-client.php';
+
+class RegistrationException extends RuntimeException {}
+
+final class RegistrationValidationException extends RegistrationException
+{
+    /** @param array<string, string> $errors */
+    public function __construct(
+        string $message = 'Validation failed',
+        int $code = 422,
+        ?Throwable $previous = null,
+        private readonly array $errors = []
+    ) {
+        parent::__construct($message, $code, $previous);
+    }
+
+    /** @return array<string, string> */
+    public function getErrors(): array
+    {
+        return $this->errors;
+    }
+}
+
+final class RegistrationSupabaseException extends RegistrationException {}
+
+final class RegistrationService
+{
+    private const REGISTRATION_FIELDS = [
+        'full_name',
+        'date_of_birth',
+        'gender',
+        'phone',
+        'email',
+        'address',
+    ];
+
+    private const GENDERS = ['Male', 'Female', 'Other'];
+    private const UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
+    private const ALLOWED_VERIFY_TYPES = ['signup', 'email'];
+
+    private ?object $client;
+    private ?string $configuredCallbackUrl;
+    /** @var list<string>|null */
+    private ?array $allowedCallbackOrigins;
+
+    /** @param list<string>|null $allowedCallbackOrigins */
+    public function __construct(?object $client = null, ?string $configuredCallbackUrl = null, ?array $allowedCallbackOrigins = null)
+    {
+        if ($client !== null && !method_exists($client, 'request')) {
+            throw new InvalidArgumentException('Client must provide a request() method.');
+        }
+        $this->client = $client;
+        $this->configuredCallbackUrl = $configuredCallbackUrl;
+        $this->allowedCallbackOrigins = $allowedCallbackOrigins;
+    }
+
+    private function getClient(): object
+    {
+        return $this->client ??= SupabaseClient::fromEnvironment();
+    }
+
+    public function generateIntentId(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
+
+    public function validateProfileFields(array $input, bool $requireEmail = false): array
+    {
+        $values = [];
+        $errors = [];
+
+        foreach (self::REGISTRATION_FIELDS as $field) {
+            $values[$field] = is_string($input[$field] ?? null) ? trim($input[$field]) : '';
+        }
+
+        if ($values['full_name'] === '' || mb_strlen($values['full_name']) > 100) {
+            $errors['full_name'] = 'Enter a valid full name.';
+        }
+
+        $dob = DateTimeImmutable::createFromFormat('!Y-m-d', $values['date_of_birth']);
+        if (!$dob || $dob->format('Y-m-d') !== $values['date_of_birth'] || $dob > new DateTimeImmutable('today') || $dob->format('Y') === '0000') {
+            $errors['date_of_birth'] = 'Enter a valid date of birth.';
+        }
+
+        if (!in_array($values['gender'], self::GENDERS, true)) {
+            $errors['gender'] = 'Select your gender.';
+        }
+
+        if (!preg_match('/^\+?[0-9]{9,15}$/', $values['phone'])) {
+            $errors['phone'] = 'Enter a valid phone number.';
+        }
+
+        if ($requireEmail && (strlen($values['email']) > 254 || !filter_var($values['email'], FILTER_VALIDATE_EMAIL))) {
+            $errors['email'] = 'Enter a valid email address.';
+        }
+
+        if (mb_strlen($values['address']) > 500) {
+            $errors['address'] = 'Address must not exceed 500 characters.';
+        }
+
+        if ($errors !== []) {
+            throw new RegistrationValidationException('Validation failed', 422, null, $errors);
+        }
+
+        return [
+            'full_name' => $values['full_name'],
+            'date_of_birth' => $values['date_of_birth'],
+            'gender' => $values['gender'],
+            'contact_number' => $values['phone'],
+            'email' => $values['email'],
+            'address' => $values['address'],
+        ];
+    }
+
+    public function validate(array $input): array
+    {
+        $errors = [];
+        try {
+            $profile = $this->validateProfileFields($input, true);
+        } catch (RegistrationValidationException $e) {
+            $errors = $e->getErrors();
+            $profile = [];
+        }
+
+        $password = is_string($input['password'] ?? null) ? $input['password'] : '';
+        $confirmPassword = is_string($input['confirm_password'] ?? null) ? $input['confirm_password'] : '';
+
+        if (!mb_check_encoding($password, 'UTF-8') || mb_strlen($password, 'UTF-8') < 12 || strlen($password) > 72) {
+            $errors['password'] = 'Use at least 12 characters and no more than 72 UTF-8 bytes.';
+        }
+
+        if ($password !== $confirmPassword) {
+            $errors['confirm_password'] = 'Passwords do not match.';
+        }
+
+        if ($errors !== []) {
+            throw new RegistrationValidationException('Validation failed', 422, null, $errors);
+        }
+
+        return $profile + ['password' => $password];
+    }
+
+    /**
+     * Approved V2 Registration Flow:
+     * 1. Persist 'initiated' intent BEFORE Auth creation.
+     * 2. Create Auth user via POST /auth/v1/admin/users with creation-time app_metadata.
+     * 3. Bind exact returned Auth UID to intent.
+     * 4. Send confirmation email via POST /auth/v1/resend.
+     */
+    public function signUp(array $validated): array
+    {
+        $callbackUrl = $this->getCallbackUrl();
+        $client = $this->getClient();
+        $normalizedEmail = strtolower(trim((string) $validated['email']));
+        $intentId = $this->generateIntentId();
+
+        try {
+            if (method_exists($client, 'expireStaleRegistrationIntents')) {
+                $client->expireStaleRegistrationIntents($normalizedEmail);
+            }
+            if (method_exists($client, 'createRegistrationIntent')) {
+                $client->createRegistrationIntent($intentId, $normalizedEmail);
+            }
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            if ($status === 409) {
+                throw new RegistrationSupabaseException('Duplicate or active registration', 409, $error);
+            }
+            throw new RegistrationSupabaseException('Unable to initiate registration', ($status >= 400 && $status < 600) ? $status : 503, $error);
+        }
+
+        try {
+            if (method_exists($client, 'createPatientAuthUserWithIntent')) {
+                $user = $client->createPatientAuthUserWithIntent(
+                    $normalizedEmail,
+                    $validated['password'],
+                    $validated['full_name'] ?? '',
+                    $intentId
+                );
+            } else {
+                // Mock-client fallback when injected test double only implements request()
+                $resp = $client->request('POST', '/auth/v1/admin/users', [
+                    'email' => $normalizedEmail,
+                    'password' => $validated['password'],
+                    'email_confirm' => false,
+                    'user_metadata' => ['full_name' => $validated['full_name'] ?? ''],
+                    'app_metadata' => [
+                        'registration_channel' => 'patient_self_signup',
+                        'registration_intent_id' => $intentId,
+                    ],
+                ]);
+                $user = is_array($resp) && isset($resp['user']) ? $resp['user'] : $resp;
+            }
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            throw new RegistrationSupabaseException('Registration request failed', ($status >= 400 && $status < 600) ? $status : 502, $error);
+        }
+
+        $userId = is_array($user) ? ($user['id'] ?? null) : null;
+        if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)) {
+            throw new RegistrationSupabaseException('Invalid Auth user creation response', 502);
+        }
+
+        // Verify creation-time metadata matches our intent when returned
+        if (isset($user['app_metadata']) && is_array($user['app_metadata'])) {
+            if (($user['app_metadata']['registration_channel'] ?? null) !== 'patient_self_signup'
+                || ($user['app_metadata']['registration_intent_id'] ?? null) !== $intentId) {
+                throw new RegistrationSupabaseException('Auth identity metadata mismatch', 502);
+            }
+        }
+
+        if (method_exists($client, 'bindRegistrationIntent')) {
+            try {
+                $client->bindRegistrationIntent($intentId, $userId);
+            } catch (SupabaseException) {
+                // Safe: Auth user already carries creation-time registration_intent_id;
+                // provision_patient_account() will atomically bind 'initiated' -> 'bound' -> 'consumed'.
+            }
+        }
+
+        $emailSent = true;
+        try {
+            if (method_exists($client, 'sendSignupVerificationEmail')) {
+                $client->sendSignupVerificationEmail($normalizedEmail, $callbackUrl);
+            } else {
+                $client->request('POST', '/auth/v1/resend', [
+                    'type' => 'signup',
+                    'email' => $normalizedEmail,
+                    'options' => ['email_redirect_to' => $callbackUrl],
+                ]);
+            }
+        } catch (SupabaseException) {
+            // Do not fail registration or create duplicate Auth user if email delivery transiently fails.
+            $emailSent = false;
+        }
+
+        return [
+            'intent_id' => $intentId,
+            'user_id' => strtolower($userId),
+            'email' => $normalizedEmail,
+            'requires_verification' => true,
+            'email_sent' => $emailSent,
+        ];
+    }
+
+    /**
+     * Safely resends a signup verification email only for an existing, unconfirmed
+     * Patient self-signup account with an active, unexpired registration intent.
+     * Never creates duplicate Auth users or profiles, and never leaks account status.
+     */
+    public function resendVerificationEmail(string $email): bool
+    {
+        $normalizedEmail = strtolower(trim($email));
+        if ($normalizedEmail === '' || strlen($normalizedEmail) > 254 || !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $client = $this->getClient();
+        $callbackUrl = $this->getCallbackUrl();
+
+        try {
+            if (method_exists($client, 'getActiveRegistrationIntentByEmail')) {
+                $intent = $client->getActiveRegistrationIntentByEmail($normalizedEmail);
+                if (!is_array($intent)) {
+                    return false;
+                }
+                $status = $intent['status'] ?? '';
+                if (!in_array($status, ['initiated', 'bound'], true)) {
+                    return false;
+                }
+                if (is_string($intent['expires_at'] ?? null) && strtotime($intent['expires_at']) <= time()) {
+                    return false;
+                }
+                $authUserId = $intent['auth_user_id'] ?? null;
+                if (is_string($authUserId) && preg_match(self::UUID_PATTERN, $authUserId) && method_exists($client, 'getAuthUserById')) {
+                    $user = $client->getAuthUserById($authUserId);
+                    if (!is_array($user)) {
+                        return false;
+                    }
+                    $confirmedAt = $user['email_confirmed_at'] ?? null;
+                    $channel = is_array($user['app_metadata'] ?? null) ? ($user['app_metadata']['registration_channel'] ?? null) : null;
+                    if ((is_string($confirmedAt) && $confirmedAt !== '') || $channel !== 'patient_self_signup') {
+                        return false;
+                    }
+                }
+            }
+
+            if (method_exists($client, 'sendSignupVerificationEmail')) {
+                $client->sendSignupVerificationEmail($normalizedEmail, $callbackUrl);
+            } else {
+                $client->request('POST', '/auth/v1/resend', [
+                    'type' => 'signup',
+                    'email' => $normalizedEmail,
+                    'options' => ['email_redirect_to' => $callbackUrl],
+                ]);
+            }
+            return true;
+        } catch (SupabaseException) {
+            return false;
+        }
+    }
+
+    /**
+     * Verifies a single-use token_hash via POST /auth/v1/verify, validates the Auth identity
+     * and creation-time registration binding, and immediately revokes the temporary token
+     * so the user must perform normal login afterward.
+     */
+    public function verifyTokenHash(#[SensitiveParameter] string $tokenHash, string $type): array
+    {
+        $tokenHash = trim($tokenHash);
+        $type = trim($type);
+
+        if (!in_array($type, self::ALLOWED_VERIFY_TYPES, true)) {
+            throw new RegistrationSupabaseException('Unsupported verification type', 400);
+        }
+        if ($tokenHash === '' || !preg_match('/\A[A-Za-z0-9._-]{16,512}\z/', $tokenHash)) {
+            throw new RegistrationSupabaseException('Invalid verification token format', 400);
+        }
+
+        $client = $this->getClient();
+        try {
+            $response = method_exists($client, 'verifySignupTokenHash')
+                ? $client->verifySignupTokenHash($tokenHash, $type)
+                : $client->request('POST', '/auth/v1/verify', ['token_hash' => $tokenHash, 'type' => $type]);
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            throw new RegistrationSupabaseException('Verification failed', ($status >= 400 && $status < 600) ? $status : 502, $error);
+        }
+
+        $accessToken = $response['access_token'] ?? null;
+        if (!is_string($accessToken) || $accessToken === '') {
+            throw new RegistrationSupabaseException('Invalid verification session response', 502);
+        }
+
+        try {
+            $userResponse = $client->request('GET', '/auth/v1/user', null, $accessToken);
+        } catch (SupabaseException $error) {
+            $this->revokeTemporaryToken($client, $accessToken);
+            $status = $error->getCode();
+            throw new RegistrationSupabaseException('Unable to verify user identity', ($status >= 400 && $status < 600) ? $status : 502, $error);
+        }
+
+        // Discard/revoke temporary token immediately; email verification never grants a Patient session.
+        $this->revokeTemporaryToken($client, $accessToken);
+
+        $userId = $userResponse['id'] ?? null;
+        $email = $userResponse['email'] ?? null;
+        $emailConfirmedAt = $userResponse['email_confirmed_at'] ?? null;
+        $appMeta = $userResponse['app_metadata'] ?? null;
+        $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
+        $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
+
+        if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)
+            || !is_string($email) || $email === ''
+            || !is_string($emailConfirmedAt) || $emailConfirmedAt === ''
+            || $channel !== 'patient_self_signup'
+            || !is_string($intentId) || !preg_match(self::UUID_PATTERN, $intentId)) {
+            throw new RegistrationSupabaseException('Verified identity lacks trusted registration binding', 403);
+        }
+
+        return [
+            'user_id' => strtolower($userId),
+            'email' => strtolower($email),
+            'intent_id' => strtolower($intentId),
+            'email_confirmed_at' => $emailConfirmedAt,
+        ];
+    }
+
+    private function revokeTemporaryToken(object $client, #[SensitiveParameter] string $accessToken): void
+    {
+        try {
+            $client->request('POST', '/auth/v1/logout', null, $accessToken);
+        } catch (Throwable) {
+            // Best-effort revocation; token is never persisted in $_SESSION.
+        }
+    }
+
+    public function provisionAccount(array $profileData): array
+    {
+        $userId = is_string($profileData['user_id'] ?? null) ? trim($profileData['user_id']) : '';
+        $fullName = is_string($profileData['full_name'] ?? null) ? trim($profileData['full_name']) : '';
+        $dob = is_string($profileData['date_of_birth'] ?? null) ? trim($profileData['date_of_birth']) : '';
+        $gender = is_string($profileData['gender'] ?? null) ? trim($profileData['gender']) : '';
+        $contact = is_string($profileData['contact_number'] ?? null) ? trim($profileData['contact_number']) : '';
+        $address = is_string($profileData['address'] ?? null) ? trim($profileData['address']) : '';
+
+        if (!preg_match(self::UUID_PATTERN, $userId)
+            || $fullName === ''
+            || $dob === ''
+            || !in_array($gender, self::GENDERS, true)
+            || !preg_match('/^\+?[0-9]{9,15}$/', $contact)) {
+            throw new RegistrationValidationException('Provisioning profile data is incomplete or invalid.', 422);
+        }
+
+        $payload = [
+            'p_account_id' => strtolower($userId),
+            'p_full_name' => $fullName,
+            'p_date_of_birth' => $dob,
+            'p_gender' => $gender,
+            'p_contact_number' => $contact,
+            'p_address' => $address,
+        ];
+
+        try {
+            $client = $this->getClient();
+            $response = method_exists($client, 'provisionPatientAccount')
+                ? $client->provisionPatientAccount($payload)
+                : $client->request('POST', '/rest/v1/rpc/provision_patient_account', $payload);
+        } catch (SupabaseException $error) {
+            if (in_array($error->getCode(), [401, 403], true) || $error->apiCode === '42501') {
+                throw new RegistrationSupabaseException('Provisioning not authorized', 403, $error);
+            }
+            if ($error->apiCode === '22023') {
+                throw new RegistrationValidationException('Provisioning validation failed', 422, $error);
+            }
+            if (in_array($error->apiCode, ['PGRST202', '42883'], true) || in_array($error->getCode(), [503, 504], true)) {
+                throw new RegistrationSupabaseException('Provisioning function unavailable', 503, $error);
+            }
+            throw new RegistrationSupabaseException('Provisioning failed', 500, $error);
+        }
+
+        if (!is_array($response) || ($response['status'] ?? null) !== 'provisioned') {
+            throw new RegistrationSupabaseException('Provisioning returned unexpected result', 500);
+        }
+
+        return [
+            'status' => 'provisioned',
+            'account_id' => $response['account_id'] ?? strtolower($userId),
+            'patient_code' => $response['patient_code'] ?? null,
+        ];
+    }
+
+    /**
+     * Verifies whether an authenticated Supabase user is eligible for Patient self-registration recovery.
+     * Enforces email_confirmed_at, creation-time app_metadata, and exact intent binding.
+     */
+    public function checkRecoveryEligibility(#[SensitiveParameter] string $accessToken): array
+    {
+        if ($accessToken === '') {
+            throw new RegistrationSupabaseException('Authentication token is required', 401);
+        }
+
+        $client = $this->getClient();
+        try {
+            $userResponse = $client->request('GET', '/auth/v1/user', null, $accessToken);
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            throw new RegistrationSupabaseException('Unable to verify identity', ($status >= 400 && $status < 600) ? $status : 401, $error);
+        }
+
+        $userId = $userResponse['id'] ?? null;
+        $email = $userResponse['email'] ?? null;
+        $emailConfirmedAt = $userResponse['email_confirmed_at'] ?? null;
+        $appMeta = $userResponse['app_metadata'] ?? null;
+        $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
+        $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
+
+        if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId) || !is_string($email) || $email === '') {
+            throw new RegistrationSupabaseException('Invalid authentication identity', 401);
+        }
+        if (!is_string($emailConfirmedAt) || $emailConfirmedAt === '') {
+            throw new RegistrationSupabaseException('Email address is not verified', 403);
+        }
+        if ($channel !== 'patient_self_signup' || !is_string($intentId) || !preg_match(self::UUID_PATTERN, $intentId)) {
+            throw new RegistrationSupabaseException('Account lacks trusted registration binding', 403);
+        }
+
+        $normalizedUid = strtolower($userId);
+        $normalizedEmail = strtolower(trim($email));
+
+        if (method_exists($client, 'getRegistrationIntentById')) {
+            $intent = $client->getRegistrationIntentById($intentId);
+            if ($intent === null) {
+                throw new RegistrationSupabaseException('Registration intent not found', 403);
+            }
+            $intentStatus = $intent['status'] ?? '';
+            if ($intentStatus === 'revoked' || $intentStatus === 'expired') {
+                throw new RegistrationSupabaseException('Registration intent is no longer valid', 403);
+            }
+            if (is_string($intent['expires_at'] ?? null) && strtotime($intent['expires_at']) <= time()) {
+                throw new RegistrationSupabaseException('Registration intent has expired', 403);
+            }
+            if ($intentStatus === 'initiated') {
+                if (($intent['auth_user_id'] ?? null) !== null || ($intent['email_normalized'] ?? '') !== $normalizedEmail) {
+                    throw new RegistrationSupabaseException('Registration intent mismatch', 403);
+                }
+            } elseif (strtolower((string) ($intent['auth_user_id'] ?? '')) !== $normalizedUid) {
+                throw new RegistrationSupabaseException('Registration intent UID mismatch', 403);
+            }
+        }
+
+        try {
+            $accounts = $client->request(
+                'GET',
+                '/rest/v1/user_accounts?select=id,role,status&id=eq.' . $normalizedUid,
+                null,
+                $accessToken
+            );
+        } catch (SupabaseException $error) {
+            throw new RegistrationSupabaseException('Unable to check account status', 503, $error);
+        }
+
+        if (is_array($accounts) && isset($accounts[0]) && is_array($accounts[0])) {
+            $existing = $accounts[0];
+            if (($existing['role'] ?? '') !== 'patient' || ($existing['status'] ?? '') !== 'active') {
+                throw new RegistrationSupabaseException('Account is not eligible for patient recovery', 403);
+            }
+        }
+
+        return [
+            'user_id' => $normalizedUid,
+            'email' => $normalizedEmail,
+            'intent_id' => strtolower($intentId),
+        ];
+    }
+
+    public function authenticateForRecovery(string $email, #[SensitiveParameter] string $password): array
+    {
+        try {
+            $tokens = $this->getClient()->request('POST', '/auth/v1/token?grant_type=password', [
+                'email' => $email,
+                'password' => $password,
+            ]);
+        } catch (SupabaseException $error) {
+            throw new RegistrationSupabaseException('Authentication failed', 401, $error);
+        }
+
+        $accessToken = $tokens['access_token'] ?? null;
+        $refreshToken = $tokens['refresh_token'] ?? null;
+        $expiresIn = $tokens['expires_in'] ?? null;
+        if (!is_string($accessToken) || $accessToken === '' || !is_string($refreshToken) || $refreshToken === '' || !is_int($expiresIn) || $expiresIn < 1) {
+            throw new RegistrationSupabaseException('Invalid authentication response', 502);
+        }
+
+        $identity = $this->checkRecoveryEligibility($accessToken);
+
+        return [
+            'user_id' => $identity['user_id'],
+            'email' => $identity['email'],
+            'intent_id' => $identity['intent_id'],
+            'access_token' => $accessToken,
+            'refresh_token' => $refreshToken,
+            'expires_in' => $expiresIn,
+        ];
+    }
+
+    public function createSession(array $accountData, string $accessToken, string $refreshToken, int $expiresIn): void
+    {
+        $accountId = is_string($accountData['account_id'] ?? null) ? $accountData['account_id'] : '';
+        if ($accessToken === '' || $refreshToken === '' || $expiresIn < 1 || !preg_match(self::UUID_PATTERN, $accountId)) {
+            throw new RuntimeException('Cannot create session with invalid authentication tokens.');
+        }
+
+        if (!session_regenerate_id(true)) {
+            throw new RuntimeException('Unable to rotate the session.');
+        }
+
+        $_SESSION = ['auth' => [
+            'access' => $accessToken,
+            'refresh' => $refreshToken,
+            'expires' => time() + $expiresIn,
+            'id' => strtolower($accountId),
+            'last' => time(),
+            'restricted' => false,
+        ]];
+    }
+
+    public function getCallbackUrl(): string
+    {
+        $config = require __DIR__ . '/../config/supabase.php';
+        $rawUrl = $this->configuredCallbackUrl !== null
+            ? $this->configuredCallbackUrl
+            : (string) ($config['CLINIC_PATIENT_AUTH_CALLBACK_URL'] ?? '');
+
+        $allowedOrigins = $this->allowedCallbackOrigins;
+        if ($allowedOrigins === null) {
+            $rawAllowed = (string) ($config['CLINIC_PATIENT_AUTH_CALLBACK_ALLOWED_ORIGINS'] ?? '');
+            $allowedOrigins = array_values(array_filter(array_map('trim', explode(',', $rawAllowed)), static fn (string $v): bool => $v !== ''));
+        }
+
+        return self::validateTrustedCallbackUrl($rawUrl, $allowedOrigins);
+    }
+
+    /** @param list<string> $allowedOrigins */
+    public static function validateTrustedCallbackUrl(string $rawUrl, array $allowedOrigins = []): string
+    {
+        $url = trim($rawUrl);
+        if ($url === '' || preg_match('/[\x00-\x20\x7f?#]/', $url) === 1) {
+            throw new RegistrationSupabaseException('Trusted registration callback URL is missing or invalid.', 503);
+        }
+
+        $parts = parse_url($url);
+        if (!is_array($parts) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            throw new RegistrationSupabaseException('Trusted registration callback URL is malformed.', 503);
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $port = $parts['port'] ?? null;
+        $path = (string) ($parts['path'] ?? '');
+
+        if (!in_array($scheme, ['http', 'https'], true) || $host === '' || $path !== '/auth/callback.php') {
+            throw new RegistrationSupabaseException('Trusted registration callback URL has an invalid scheme, host, or path.', 503);
+        }
+
+        $isLoopback = in_array($host, ['127.0.0.1', 'localhost', '[::1]'], true);
+        if ($scheme === 'http' && (!$isLoopback || !is_int($port) || $port < 1 || $port > 65535)) {
+            throw new RegistrationSupabaseException('Non-loopback or portless HTTP callback URL is not permitted.', 503);
+        }
+
+        $origin = $scheme . '://' . $host . (is_int($port) ? ':' . $port : '');
+        $normalizedAllowed = array_map(static fn (string $o): string => strtolower(rtrim(trim($o), '/')), $allowedOrigins);
+        if (!in_array($origin, $normalizedAllowed, true)) {
+            throw new RegistrationSupabaseException('Callback URL origin is not in the trusted allowlist.', 503);
+        }
+
+        return $origin . '/auth/callback.php';
+    }
+}

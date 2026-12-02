@@ -21,6 +21,41 @@ if (passwordToggle && loginForm) {
     window.addEventListener('pageshow', () => setButtonLoading(submit, false));
 }
 
+const resendForm = document.getElementById('resend-verification-form');
+if (resendForm) {
+    const resendBtn = document.getElementById('resend-verification-btn');
+    const cooldownText = document.getElementById('resend-cooldown-text');
+    let remaining = Number(resendForm.dataset.cooldown || '0');
+
+    const updateCountdown = () => {
+        if (!resendBtn || !cooldownText) return;
+        if (remaining > 0) {
+            resendBtn.disabled = true;
+            cooldownText.textContent = `You can request another email in ${remaining}s.`;
+        } else {
+            resendBtn.disabled = false;
+            cooldownText.textContent = '';
+        }
+    };
+
+    if (remaining > 0) {
+        updateCountdown();
+        const timer = window.setInterval(() => {
+            remaining -= 1;
+            updateCountdown();
+            if (remaining <= 0) {
+                window.clearInterval(timer);
+            }
+        }, 1000);
+    }
+
+    resendForm.addEventListener('submit', () => {
+        if (resendBtn) {
+            setButtonLoading(resendBtn);
+        }
+    });
+}
+
 const passwordSetup = document.getElementById('password-setup');
 if (passwordSetup) {
     document.getElementById('password-setup-error')?.focus();

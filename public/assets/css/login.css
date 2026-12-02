@@ -391,6 +391,32 @@
     overflow-wrap: anywhere;
 }
 
+.clinic-login__notice {
+    margin: 0 0 .25rem;
+    padding: .85rem 1rem;
+    border: 1px solid #bbf7d0;
+    border-radius: var(--radius-md);
+    background: #f0fdf4;
+    color: #166534;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+}
+
+.clinic-login__resend {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+}
+
+.clinic-login__resend-status {
+    margin: 0;
+    text-align: center;
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
 /* ---------- Trust line + footer --------------------------------------- */
 
 .clinic-login__security {

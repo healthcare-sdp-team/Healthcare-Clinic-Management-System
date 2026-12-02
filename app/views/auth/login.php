@@ -2,7 +2,10 @@
 
 // Default values for the login form.
 $error = $error ?? '';
+$notice = $notice ?? '';
 $email = $email ?? '';
+$showResendVerification = $showResendVerification ?? false;
+$resendCooldownSeconds = $resendCooldownSeconds ?? 0;
 
 $pageTitle = 'Sign In';
 
@@ -41,6 +44,18 @@ ob_start();
           class="auth-form clinic-login__form"
           id="login-form"
           novalidate>
+
+        <?php if ($notice !== ''): ?>
+
+            <p class="clinic-login__notice"
+               role="status"
+               aria-live="polite">
+
+                <?= authEscape($notice) ?>
+
+            </p>
+
+        <?php endif; ?>
 
         <?php if ($error !== ''): ?>
 
@@ -203,6 +218,48 @@ ob_start();
         ]) ?>
 
     </form>
+
+    <?php if ($showResendVerification): ?>
+
+        <form action="/auth/login.php"
+              method="post"
+              class="clinic-login__resend"
+              id="resend-verification-form"
+              data-cooldown="<?= (int) $resendCooldownSeconds ?>">
+
+            <input type="hidden"
+                   name="csrf"
+                   value="<?= authEscape(AuthService::csrf()) ?>">
+
+            <input type="hidden"
+                   name="action"
+                   value="resend_verification">
+
+            <input type="hidden"
+                   name="email"
+                   value="<?= authEscape($email) ?>">
+
+            <?= renderButton([
+                'text' => 'Resend Verification Email',
+                'id' => 'resend-verification-btn',
+                'type' => 'submit',
+                'variant' => 'outline',
+                'size' => 'medium',
+                'fullWidth' => true,
+                'disabled' => $resendCooldownSeconds > 0,
+            ]) ?>
+
+            <p id="resend-cooldown-text"
+               class="clinic-login__resend-status"
+               aria-live="polite">
+                <?php if ($resendCooldownSeconds > 0): ?>
+                    You can request another email in <?= (int) $resendCooldownSeconds ?>s.
+                <?php endif; ?>
+            </p>
+
+        </form>
+
+    <?php endif; ?>
 
     <!-- Patient Registration Link -->
 

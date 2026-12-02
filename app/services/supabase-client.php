@@ -25,14 +25,25 @@ final class PasswordCompletionPreflightException extends SupabaseException
 
 final class SupabaseClient
 {
+    private ?\CurlHandle $curlHandle = null;
+
     private function __construct(
         private string $url,
         #[SensitiveParameter] private string $apiKey,
         private bool $legacyKey,
         private int $connectTimeout,
         private int $timeout,
-        #[SensitiveParameter] private string $passwordChangeSecret = ''
+        #[SensitiveParameter] private string $passwordChangeSecret = '',
+        #[SensitiveParameter] private string $patientProvisioningSecret = ''
     ) {
+    }
+
+    public function __destruct()
+    {
+        if ($this->curlHandle !== null) {
+            curl_close($this->curlHandle);
+            $this->curlHandle = null;
+        }
     }
 
     public static function fromEnvironment(): self
@@ -67,7 +78,15 @@ final class SupabaseClient
             throw new SupabaseException('Enable the PHP cURL extension.');
         }
 
-        return new self($url, $apiKey, $legacyKey, $connectTimeout, $timeout, $config['CLINIC_PASSWORD_CHANGE_SECRET']);
+        return new self(
+            $url,
+            $apiKey,
+            $legacyKey,
+            $connectTimeout,
+            $timeout,
+            $config['CLINIC_PASSWORD_CHANGE_SECRET'],
+            $config['CLINIC_PATIENT_PROVISIONING_SECRET']
+        );
     }
 
     public function assertPasswordCompletionConfigured(): void
@@ -125,6 +144,136 @@ final class SupabaseClient
     }
 
     /**
+     * Dedicated server-side provisioning transport for verified Patient self-registration.
+     */
+    private function provisioningAdminClient(): self
+    {
+        $key = $this->patientProvisioningSecret;
+        $isSecretKey = $key !== '' && preg_match('/\Asb_secret_[A-Za-z0-9_-]+\z/', $key) === 1;
+        $isLegacyServiceRole = !$isSecretKey && $key !== '' && self::jwtRole($key) === 'service_role';
+        if (!$isSecretKey && !$isLegacyServiceRole) {
+            throw new SupabaseException('Patient provisioning secret is missing or malformed.', 503);
+        }
+        return new self($this->url, $key, $isLegacyServiceRole, $this->connectTimeout, $this->timeout);
+    }
+
+    public function provisionPatientAccount(array $payload): array
+    {
+        $result = $this->provisioningAdminClient()->request('POST', '/rest/v1/rpc/provision_patient_account', $payload);
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid provisioning RPC response.', 502);
+        }
+        return $result;
+    }
+
+    public function expireStaleRegistrationIntents(string $normalizedEmail): void
+    {
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z');
+        $path = '/rest/v1/patient_registration_intents?email_normalized=eq.' . rawurlencode($normalizedEmail)
+            . '&status=in.(initiated,bound)&expires_at=lte.' . rawurlencode($nowIso);
+        $this->provisioningAdminClient()->request('PATCH', $path, ['status' => 'expired']);
+    }
+
+    public function createRegistrationIntent(string $intentId, string $normalizedEmail, int $ttlSeconds = 86400): void
+    {
+        if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)) {
+            throw new SupabaseException('Invalid intent identifier.', 400);
+        }
+        $expiresIso = gmdate('Y-m-d\TH:i:s\Z', time() + $ttlSeconds);
+        $this->provisioningAdminClient()->request('POST', '/rest/v1/patient_registration_intents', [
+            'id' => strtolower($intentId),
+            'email_normalized' => $normalizedEmail,
+            'status' => 'initiated',
+            'expires_at' => $expiresIso,
+        ], null, 'return=minimal');
+    }
+
+    public function createPatientAuthUserWithIntent(
+        string $email,
+        #[SensitiveParameter] string $password,
+        string $fullName,
+        string $intentId
+    ): array {
+        $result = $this->provisioningAdminClient()->request('POST', '/auth/v1/admin/users', [
+            'email' => $email,
+            'password' => $password,
+            'email_confirm' => false,
+            'user_metadata' => ['full_name' => $fullName],
+            'app_metadata' => [
+                'registration_channel' => 'patient_self_signup',
+                'registration_intent_id' => strtolower($intentId),
+            ],
+        ]);
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid Auth user creation response.', 502);
+        }
+        return $result;
+    }
+
+    public function bindRegistrationIntent(string $intentId, string $authUserId): void
+    {
+        if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)
+            || !preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $authUserId)) {
+            throw new SupabaseException('Invalid identifier for intent binding.', 400);
+        }
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . strtolower($intentId) . '&status=eq.initiated';
+        $this->provisioningAdminClient()->request('PATCH', $path, [
+            'auth_user_id' => strtolower($authUserId),
+            'status' => 'bound',
+            'bound_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ]);
+    }
+
+    public function sendSignupVerificationEmail(string $email, string $redirectTo): void
+    {
+        $this->request('POST', '/auth/v1/resend', [
+            'type' => 'signup',
+            'email' => $email,
+            'options' => ['email_redirect_to' => $redirectTo],
+        ]);
+    }
+
+    public function verifySignupTokenHash(#[SensitiveParameter] string $tokenHash, string $type): array
+    {
+        $result = $this->request('POST', '/auth/v1/verify', [
+            'token_hash' => $tokenHash,
+            'type' => $type,
+        ]);
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid verification response.', 502);
+        }
+        return $result;
+    }
+
+    public function getRegistrationIntentById(string $intentId): ?array
+    {
+        if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)) {
+            return null;
+        }
+        $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&id=eq.'
+            . strtolower($intentId) . '&limit=1';
+        $rows = $this->provisioningAdminClient()->request('GET', $path);
+        return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
+    }
+
+    public function getActiveRegistrationIntentByEmail(string $normalizedEmail): ?array
+    {
+        $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&email_normalized=eq.'
+            . rawurlencode($normalizedEmail) . '&status=in.(initiated,bound)&order=created_at.desc&limit=1';
+        $rows = $this->provisioningAdminClient()->request('GET', $path);
+        return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
+    }
+
+    public function getAuthUserById(string $authUserId): ?array
+    {
+        if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $authUserId)) {
+            return null;
+        }
+        $user = $this->provisioningAdminClient()->request('GET', '/auth/v1/admin/users/' . strtolower($authUserId));
+        return is_array($user) ? $user : null;
+    }
+
+    /**
      * Send a request to an application-selected Supabase API path.
      * Pass the signed-in user's access token for operations covered by user-level RLS.
      *
@@ -173,10 +322,15 @@ final class SupabaseClient
         }
 
         $options = [
+            CURLOPT_URL => $this->url . $path,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_NOBODY => $method === 'HEAD',
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_TCP_KEEPALIVE => 1,
             CURLOPT_CONNECTTIMEOUT => $this->connectTimeout,
             CURLOPT_TIMEOUT => $this->timeout,
         ];
@@ -219,31 +373,42 @@ final class SupabaseClient
         }
         $options[CURLOPT_HTTPHEADER] = $headers;
 
-        $handle = curl_init($this->url . $path);
-        if ($handle === false) {
-            throw new SupabaseException('Unable to initialize the Supabase HTTP request.');
+        if ($this->curlHandle === null) {
+            $handle = curl_init();
+            if ($handle === false) {
+                throw new SupabaseException('Unable to initialize the Supabase HTTP request.');
+            }
+            $this->curlHandle = $handle;
+        } else {
+            curl_reset($this->curlHandle);
         }
-        try {
-            if (!curl_setopt_array($handle, $options)) {
-                throw new SupabaseException('Unable to configure the Supabase HTTP request.');
-            }
-            $response = curl_exec($handle);
-            if ($response === false) {
-                $code = curl_errno($handle);
-                throw new SupabaseException("Supabase connection failed (cURL error {$code}).");
-            }
-            $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        } finally {
+
+        $handle = $this->curlHandle;
+        if (!curl_setopt_array($handle, $options)) {
             curl_close($handle);
+            $this->curlHandle = null;
+            throw new SupabaseException('Unable to configure the Supabase HTTP request.');
         }
+        $response = curl_exec($handle);
+        if ($response === false) {
+            $code = curl_errno($handle);
+            curl_close($handle);
+            $this->curlHandle = null;
+            throw new SupabaseException("Supabase connection failed (cURL error {$code}).");
+        }
+        $status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
 
         if ($status < 200 || $status >= 300) {
             $error = json_decode($downloadLimit === null ? $response : $download, true);
             $code = $error['code'] ?? null;
+            $errorCode = $error['error_code'] ?? null;
+            $apiCode = is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code)
+                ? $code
+                : (is_string($errorCode) && preg_match('/\A[a-z0-9_]{3,40}\z/', $errorCode) ? $errorCode : null);
             throw new SupabaseException(
                 "Supabase returned HTTP {$status}.",
                 $status,
-                apiCode: is_string($code) && preg_match('/\A[A-Z0-9]{5,8}\z/', $code) ? $code : null,
+                apiCode: $apiCode,
                 apiMessage: is_string($error['message'] ?? null) ? $error['message'] : null
             );
         }

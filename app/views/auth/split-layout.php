@@ -39,6 +39,8 @@ $authContent = $authContent ?? '';
 
     <meta name="color-scheme" content="light">
 
+    <link rel="icon" href="data:,">
+
     <title>
         <?= authEscape($pageTitle) ?> | Healthcare Clinic Management System
     </title>
