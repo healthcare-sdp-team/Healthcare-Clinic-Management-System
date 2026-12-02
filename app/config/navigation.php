@@ -9,7 +9,7 @@ return [
         ['id' => 'dashboard', 'label' => 'System Activity', 'url' => '/admin/index.php', 'icon' => 'layout-dashboard'],
         ['id' => 'profile', 'label' => 'Profile', 'url' => '/admin/profile.php', 'icon' => 'user-round'],
         ['id' => 'users', 'label' => 'Manage Users', 'url' => '/admin/users.php', 'icon' => 'users'],
-        ['id' => 'insights', 'label' => 'Operational Insights', 'url' => '/admin/insights.php', 'icon' => 'clipboard-list'],
+        ['id' => 'insights', 'label' => 'Operational Insights', 'url' => '/admin/reports.php', 'icon' => 'clipboard-list'],
     ],
 
     // Doctor navigation
