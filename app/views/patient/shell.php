@@ -41,6 +41,7 @@ function renderPatientLayout(
 
     return '<link rel="stylesheet" href="/assets/css/patient-feedback.css">' . "\n"
         . '<div class="patient-nav-progress" id="patient-nav-progress" aria-hidden="true"></div>' . "\n"
+        . '<span class="patient-sr-only" id="patient-nav-live" role="status" aria-live="polite"></span>' . "\n"
         . renderDashboardLayout([
             'role' => 'patient',
             'className' => 'patient-shell',
@@ -71,8 +72,51 @@ function renderPatientLayout(
     }
 
     const navBar = document.getElementById('patient-nav-progress');
+    const navLive = document.getElementById('patient-nav-live');
     let navTimer = 0;
     let activeNavController = null;
+    let activeNavUrl = '';
+    let navSeq = 0;
+    const announceNav = (msg) => {
+        if (navLive) navLive.textContent = msg;
+    };
+    const hasUnsavedFormChanges = (container) => {
+        if (!container) return false;
+        const forms = container.querySelectorAll('form:not([action="/auth/logout.php"])');
+        for (const form of forms) {
+            if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') continue;
+            for (const el of form.elements) {
+                if (el instanceof HTMLInputElement) {
+                    if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.disabled) continue;
+                    if (el.type === 'checkbox' || el.type === 'radio') {
+                        if (el.checked !== el.defaultChecked) return true;
+                    } else if (el.value !== el.defaultValue) {
+                        return true;
+                    }
+                } else if (el instanceof HTMLTextAreaElement && !el.disabled) {
+                    if (el.value !== el.defaultValue) return true;
+                } else if (el instanceof HTMLSelectElement && !el.disabled) {
+                    for (const opt of el.options) {
+                        if (opt.selected !== opt.defaultSelected) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    };
+    const getDestinationSkeleton = (pathname) => {
+        const header = '<div class="patient-skel-header"><div class="patient-skel-bar patient-skel-title"></div><div class="patient-skel-bar patient-skel-subtitle"></div></div>';
+        if (pathname === '/patient/index.php') {
+            return `<div class="patient-pjax-skeleton" aria-hidden="true">${header}<div class="patient-skel-grid-4"><div class="patient-skel-card"></div><div class="patient-skel-card"></div><div class="patient-skel-card"></div><div class="patient-skel-card"></div></div><div class="patient-skel-grid-2"><div class="patient-skel-card patient-skel-card--tall"></div><div class="patient-skel-card patient-skel-card--tall"></div></div></div>`;
+        }
+        if (pathname === '/patient/doctors.php') {
+            return `<div class="patient-pjax-skeleton" aria-hidden="true">${header}<div class="patient-skel-bar patient-skel-row"></div><div class="patient-skel-grid-3"><div class="patient-skel-card patient-skel-card--tall"></div><div class="patient-skel-card patient-skel-card--tall"></div><div class="patient-skel-card patient-skel-card--tall"></div></div></div>`;
+        }
+        if (pathname === '/patient/appointments.php' || pathname === '/patient/consultations.php' || pathname === '/patient/notifications.php') {
+            return `<div class="patient-pjax-skeleton" aria-hidden="true">${header}<div class="patient-skel-list"><div class="patient-skel-card patient-skel-row"></div><div class="patient-skel-card patient-skel-row"></div><div class="patient-skel-card patient-skel-row"></div><div class="patient-skel-card patient-skel-row"></div></div></div>`;
+        }
+        return `<div class="patient-pjax-skeleton" aria-hidden="true">${header}<div class="patient-skel-grid-2"><div class="patient-skel-card patient-skel-card--tall"></div><div class="patient-skel-card patient-skel-card--tall"></div></div></div>`;
+    };
     const startProgress = () => {
         if (!navBar) return;
         window.clearTimeout(navTimer);
@@ -148,28 +192,71 @@ function renderPatientLayout(
             window.location.href = targetHref;
             return;
         }
+        if (activeNavController && activeNavUrl === targetUrl.href) {
+            return;
+        }
+        const currentMain = shell?.querySelector('.dashboard-main');
+        if (pushHistory && hasUnsavedFormChanges(currentMain)) {
+            if (!window.confirm('You have unsaved changes on this page. Leave without saving?')) {
+                return;
+            }
+        }
         if (activeNavController) {
             activeNavController.abort();
         }
-        activeNavController = typeof AbortController === 'function' ? new AbortController() : null;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        activeNavController = controller;
+        activeNavUrl = targetUrl.href;
+        const mySeq = ++navSeq;
+        const previousFragment = document.createDocumentFragment();
+        if (currentMain) {
+            while (currentMain.firstChild) {
+                previousFragment.appendChild(currentMain.firstChild);
+            }
+        }
+        const previousTitle = document.title;
+        const previousPathname = window.location.pathname;
         startProgress();
         setSidebarActive(targetUrl.pathname);
+        if (currentMain) {
+            currentMain.setAttribute('aria-busy', 'true');
+            currentMain.innerHTML = getDestinationSkeleton(targetUrl.pathname);
+        }
+        announceNav('Loading page...');
         try {
             const response = await fetch(targetUrl.href, {
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'patient-shell' },
-                signal: activeNavController ? activeNavController.signal : undefined,
+                signal: controller ? controller.signal : undefined,
             });
+            if (mySeq !== navSeq) {
+                return;
+            }
             const resolvedUrl = new URL(response.url || targetUrl.href, window.location.origin);
-            if (!response.ok || !resolvedUrl.pathname.startsWith('/patient/')) {
+            if (!resolvedUrl.pathname.startsWith('/patient/')) {
+                window.location.href = resolvedUrl.href;
+                return;
+            }
+            if (!response.ok) {
+                if (response.status >= 500 && currentMain && previousFragment.hasChildNodes()) {
+                    currentMain.replaceChildren(previousFragment);
+                    currentMain.removeAttribute('aria-busy');
+                    document.title = previousTitle;
+                    setSidebarActive(previousPathname);
+                    clearProgress();
+                    announceNav('Failed to load page. Restored previous view.');
+                    return;
+                }
                 window.location.href = resolvedUrl.href;
                 return;
             }
             const html = await response.text();
+            if (mySeq !== navSeq) {
+                return;
+            }
             const parsed = new DOMParser().parseFromString(html, 'text/html');
             const nextShell = parsed.querySelector('.patient-shell');
             const nextMain = nextShell?.querySelector('.dashboard-main');
-            const currentMain = shell?.querySelector('.dashboard-main');
             if (!nextShell || !nextMain || !currentMain) {
                 window.location.href = resolvedUrl.href;
                 return;
@@ -183,6 +270,7 @@ function renderPatientLayout(
             });
             document.title = parsed.title || document.title;
             currentMain.innerHTML = nextMain.innerHTML;
+            currentMain.removeAttribute('aria-busy');
             const currentTopbar = shell?.querySelector('.dashboard-topbar');
             const nextTopbar = nextShell.querySelector('.dashboard-topbar');
             if (currentTopbar && nextTopbar) {
@@ -218,13 +306,30 @@ function renderPatientLayout(
             if (heading instanceof HTMLElement) {
                 heading.setAttribute('tabindex', '-1');
                 heading.focus({ preventScroll: true });
+                announceNav((heading.textContent || 'Page').trim() + ' loaded.');
+            } else {
+                announceNav('Page loaded.');
             }
             finishProgress();
         } catch (err) {
-            if (err && err.name === 'AbortError') {
+            if ((err && err.name === 'AbortError') || mySeq !== navSeq) {
+                return;
+            }
+            if (currentMain && previousFragment.hasChildNodes()) {
+                currentMain.replaceChildren(previousFragment);
+                currentMain.removeAttribute('aria-busy');
+                document.title = previousTitle;
+                setSidebarActive(previousPathname);
+                clearProgress();
+                announceNav('Navigation failed. Restored previous view.');
                 return;
             }
             window.location.href = targetUrl.href;
+        } finally {
+            if (activeNavController === controller) {
+                activeNavController = null;
+                activeNavUrl = '';
+            }
         }
     };
     window.addEventListener('pageshow', clearProgress);

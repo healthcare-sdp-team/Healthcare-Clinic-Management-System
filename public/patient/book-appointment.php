@@ -142,6 +142,11 @@ if ($isPost) {
     }
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
+
 try {
     if (!$bookingSucceeded) {
         $patientService = new PatientService($account);

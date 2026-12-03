@@ -11,6 +11,11 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 // Allow only authenticated patients.
 $account = requireAccount('patient');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
+
 $patientName = 'Patient';
 $appointments = [];
 $loadError = '';

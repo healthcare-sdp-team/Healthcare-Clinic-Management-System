@@ -174,6 +174,20 @@ try {
     m14Assert(str_contains($bookPhp, 'booking-slots-data'), 'M16-UI-01: Instant date-to-slot JSON map present in book-appointment.php');
     m14Assert(str_contains($docsPhp, 'data-doctor-name') && str_contains($apptsPhp, 'data-search'), 'M16-UI-02: Instant client-side filter attributes present in doctors.php and appointments.php');
     m14Assert(str_contains($shellPhp, 'navigatePjax'), 'M16-UI-03: Patient-scoped PJAX navigation present in shell.php');
+    m14Assert(
+        str_contains($shellPhp, 'activeNavUrl === targetUrl.href')
+        && str_contains($shellPhp, 'mySeq !== navSeq')
+        && str_contains($shellPhp, 'patient-pjax-skeleton')
+        && str_contains($shellPhp, 'hasUnsavedFormChanges')
+        && str_contains($shellPhp, 'previousFragment'),
+        'M16-UI-04: PJAX includes same-URL coalescing, latest-navigation-wins, skeleton, unsaved form guard, and error recovery'
+    );
+
+    // 7. Verify book-appointment.php and appointments.php release session lock on pure GETs safely
+    m14Assert(
+        str_contains($apptsPhp, 'session_write_close()') && str_contains($bookPhp, 'session_write_close()'),
+        'M16-PERF-07: appointments.php and book-appointment.php release session lock on safe GETs'
+    );
 } finally {
     if (is_resource($proc)) {
         proc_terminate($proc);
