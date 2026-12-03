@@ -1,0 +1,28 @@
+/* Manage Users: layout helpers only; shared components keep their own styles. */
+.au-page { display: grid; gap: 20px; min-width: 0; }
+.au-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.au-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.au-field { display: grid; gap: 4px; min-width: 0; border: 0; padding: 0; margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.au-field input[type="text"], .au-field input[type="email"], .au-field input[type="tel"], .au-field input[type="password"],
+.au-field input[type="search"], .au-field input[type="date"], .au-field select, .au-field textarea {
+    width: 100%; min-height: 40px; padding: 8px 10px; font: inherit; color: var(--text-primary); background: var(--background);
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.au-field input:focus, .au-field select:focus, .au-field textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.au-field [aria-invalid="true"] { border-color: var(--danger); }
+.au-check { display: flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-primary); font-size: var(--font-size-sm); }
+.au-error { color: var(--text-error); font-size: var(--font-size-sm); }
+.au-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.au-link-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.au-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.au-notice { margin: 0; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); color: var(--text-primary); }
+.au-notice--success { border-color: var(--success, var(--primary)); }
+.au-notice--error { border-color: var(--danger); color: var(--text-error); }
+.au-panel, .au-form { display: grid; gap: 14px; padding: 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.au-form { max-width: 720px; }
+.au-panel h2, .au-form h2 { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+.au-callout { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--danger); border-radius: var(--radius-sm); }
+.au-callout[hidden], fieldset[hidden] { display: none; }
+.au-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 24px; margin: 0; }
+.au-dl dt { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.au-dl dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
