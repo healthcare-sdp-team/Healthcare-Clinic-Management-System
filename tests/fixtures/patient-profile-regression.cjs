@@ -197,6 +197,9 @@ async function api(request, response) {
             return json(response, { status: changed ? 'updated' : 'unchanged' });
         }
         default:
+            if (url.pathname.startsWith('/rest/v1/rpc/get_patient_') && url.pathname.endsWith('_bundle')) {
+                return json(response, { code: 'PGRST202', message: 'Mock fixture does not supply this bundle RPC.' }, 404);
+            }
             return json(response, { message: 'Mock fixture does not supply this route.' }, 404);
     }
 }

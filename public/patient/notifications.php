@@ -133,11 +133,13 @@ $categories = [
     'consultation_amended' => ['Consultation update', 'clipboard-list', false],
 ];
 
+$notificationsBundle = null;
+
 try {
     if ($previewState === null) {
         $patientService = new PatientService($account);
-        $patientService->prefetch(['notifications', 'profile'], ['notifications_limit' => $notificationLimit]);
-        $notifications = $patientService->getNotifications($notificationLimit);
+        $notificationsBundle = $patientService->loadNotificationsBundle($notificationLimit);
+        $notifications = $notificationsBundle['notifications'];
     } elseif ($previewState === 'error') {
         $loadError = true;
     } elseif ($previewState !== 'empty') {
@@ -186,7 +188,7 @@ if (isset($patientService)) {
 if ($previewState === null) {
     try {
         $patientService ??= new PatientService($account);
-        $globalUnread = $patientService->getUnreadNotificationCount();
+        $globalUnread = $notificationsBundle['unread_count'] ?? $patientService->getUnreadNotificationCount();
     } catch (Exception $error) {
         error_log('[patient_notifications] Unable to load global unread count.');
     }
@@ -203,18 +205,22 @@ if ($previewState === null) {
 
 $appointmentReferences = [];
 if ($previewState === null && !$loadError && isset($patientService) && $notifications !== []) {
-    $appointmentIds = [];
-    foreach ($notifications as $notification) {
-        if (($notification['reference_type'] ?? null) === 'appointment' && is_string($notification['reference_id'] ?? null)) {
-            $appointmentIds[] = $notification['reference_id'];
+    if (is_array($notificationsBundle['appointment_references'] ?? null)) {
+        $appointmentReferences = $notificationsBundle['appointment_references'];
+    } else {
+        $appointmentIds = [];
+        foreach ($notifications as $notification) {
+            if (($notification['reference_type'] ?? null) === 'appointment' && is_string($notification['reference_id'] ?? null)) {
+                $appointmentIds[] = $notification['reference_id'];
+            }
         }
-    }
-    if ($appointmentIds !== []) {
-        try {
-            $appointmentReferences = $patientService->resolveAppointmentReferencesByIds($appointmentIds);
-        } catch (Exception $error) {
-            error_log('[patient_notifications] Unable to resolve appointment references.');
-            $appointmentReferences = [];
+        if ($appointmentIds !== []) {
+            try {
+                $appointmentReferences = $patientService->resolveAppointmentReferencesByIds($appointmentIds);
+            } catch (Exception $error) {
+                error_log('[patient_notifications] Unable to resolve appointment references.');
+                $appointmentReferences = [];
+            }
         }
     }
 }

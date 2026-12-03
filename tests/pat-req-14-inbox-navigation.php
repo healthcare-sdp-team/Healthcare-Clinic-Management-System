@@ -122,6 +122,12 @@ if (str_starts_with($uri, '/rest/v1/appointments')) {
     ]);
     exit;
 }
+if ($uri === '/rest/v1/rpc/get_patient_notifications_bundle') {
+    http_response_code(404);
+    header('Content-Type: application/json');
+    echo json_encode(['code' => 'PGRST202', 'message' => 'Could not find the function public.get_patient_notifications_bundle']);
+    exit;
+}
 http_response_code(404);
 echo json_encode(['error' => 'Not found']);
 PHP;

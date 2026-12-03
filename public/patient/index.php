@@ -22,10 +22,12 @@ $patientProfile = null;
 $patientService = null;
 $profileError = '';
 
+$dashboardBundle = null;
+
 try {
     $patientService = new PatientService($account);
-    $patientService->prefetch(['profile', 'notifications', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => 5]);
-    $patientProfile = $patientService->getProfile();
+    $dashboardBundle = $patientService->loadDashboardBundle(5);
+    $patientProfile = $dashboardBundle['profile'];
 
     if ($patientProfile === null) {
         $profileError = 'No patient profile is linked to your account. Please contact the clinic.';
@@ -57,7 +59,8 @@ $appointmentError = $profileError !== '' ? 'Your patient profile is unavailable.
 if ($patientProfile !== null) {
     try {
         $completed = 0;
-        foreach ($patientService->getAppointmentHistory() as $record) {
+        $bundleAppointments = $dashboardBundle['appointments'] ?? $patientService->getAppointmentHistory();
+        foreach ($bundleAppointments as $record) {
             $status = $record['status'];
             if ($status === 'completed') {
                 $completed++;
@@ -110,7 +113,7 @@ $services = null;
 
 if ($patientService !== null) {
     try {
-        $notifications = $patientService->getNotifications();
+        $notifications = $dashboardBundle['notifications'] ?? $patientService->getNotifications();
         foreach ($notifications as &$notification) {
             $notification['local_time'] = (new DateTimeImmutable($notification['created_at']))
                 ->setTimezone($timezone)->format('d M Y, g:i A');
@@ -122,13 +125,13 @@ if ($patientService !== null) {
     }
 
     try {
-        $unreadNotifications = $patientService->getUnreadNotificationCount();
+        $unreadNotifications = $dashboardBundle['unread_count'] ?? $patientService->getUnreadNotificationCount();
     } catch (RuntimeException $error) {
         error_log('[patient_dashboard] Unable to load the unread notification count.');
     }
 
     try {
-        $services = $patientService->getEligibleClinicServices();
+        $services = $dashboardBundle['services'] ?? $patientService->getEligibleClinicServices();
     } catch (RuntimeException $error) {
         error_log('[patient_dashboard] Unable to load healthcare services.');
     }

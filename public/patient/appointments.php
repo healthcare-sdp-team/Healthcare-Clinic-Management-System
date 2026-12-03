@@ -76,15 +76,15 @@ try {
         $loadError = 'Unable to load your appointments. Please try again.';
     } elseif ($previewState === null) {
         $patientService = new PatientService($account);
-        $patientService->prefetch(['profile', 'unread_count', 'appointment_labels', 'appointments']);
-        $profile = $patientService->getProfile();
+        $appointmentsBundle = $patientService->loadAppointmentsBundle(100);
+        $profile = $appointmentsBundle['profile'];
 
         if ($profile === null) {
             $loadError = 'Your account has no linked patient profile. Please contact the clinic.';
         } else {
             $patientName = trim($profile['full_name']) ?: $patientName;
 
-            foreach ($patientService->getAppointmentHistory() as $record) {
+            foreach ($appointmentsBundle['appointments'] as $record) {
                 $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
                 $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
                 $appointments[] = [
@@ -171,7 +171,7 @@ foreach ($appointments as $appointment) {
 }
 
 $doctorCodes = $previewState === null && $appointments !== []
-    ? $patientService->resolveAppointmentDoctorCodes(array_column($appointments, 'id'))
+    ? ($appointmentsBundle['doctor_codes'] ?? $patientService->resolveAppointmentDoctorCodes(array_column($appointments, 'id')))
     : [];
 
 ob_start();

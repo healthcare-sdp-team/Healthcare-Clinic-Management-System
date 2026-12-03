@@ -166,8 +166,8 @@ if ($previewState !== null) {
 
     try {
         $patientService = new PatientService($account);
-        $patientService->prefetch(['profile', 'unread_count']);
-        $appointment = $patientService->getAppointmentDetails($reference);
+        $detailBundle = $patientService->loadAppointmentDetailBundle($reference);
+        $appointment = $detailBundle['appointment'];
 
         if ($appointment === null) {
             http_response_code(404);

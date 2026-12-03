@@ -100,8 +100,8 @@ if ($previewState !== null) {
     } else {
         try {
             $patientService = new PatientService($account);
-            $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
-            $published = $patientService->getPublishedConsultation($id);
+            $consultationBundle = $patientService->loadConsultationDetailBundle($id);
+            $published = $consultationBundle['published'];
             if ($published === null) {
                 http_response_code(404);
             } else {

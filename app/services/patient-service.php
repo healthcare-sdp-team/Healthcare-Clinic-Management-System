@@ -1031,7 +1031,15 @@ final class PatientService
         if ($summary === null) {
             return null;
         }
-        if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $matchedRow['consultation_code']
+        return [
+            'consultation' => $matchedRow,
+            'summary' => $this->parsePublishedConsultationSummary($summary, $matchedRow['consultation_code']),
+        ];
+    }
+
+    private function parsePublishedConsultationSummary(mixed $summary, string $expectedCode): array
+    {
+        if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $expectedCode
             || !is_int($summary['version'] ?? null) || $summary['version'] < 1
             || !is_array($summary['prescriptions'] ?? null) || !array_is_list($summary['prescriptions'])) {
             throw new SupabaseException('Invalid published consultation response.');
@@ -1062,14 +1070,327 @@ final class PatientService
         }
 
         return [
-            'consultation' => $matchedRow,
-            'summary' => [
-                'version' => $summary['version'],
-                'published_at' => self::consultationTimestamp($summary['published_at'] ?? null),
-                'patient_summary' => self::consultationText($summary, 'patient_summary'),
-                'medical_advice' => self::consultationText($summary, 'medical_advice'),
-                'follow_up_date' => $followUpDate,
-                'prescriptions' => $prescriptions,
+            'version' => $summary['version'],
+            'published_at' => self::consultationTimestamp($summary['published_at'] ?? null),
+            'patient_summary' => self::consultationText($summary, 'patient_summary'),
+            'medical_advice' => self::consultationText($summary, 'medical_advice'),
+            'follow_up_date' => $followUpDate,
+            'prescriptions' => $prescriptions,
+        ];
+    }
+
+    private function callReadBundleRpc(string $rpcName, array $params): ?array
+    {
+        try {
+            $result = $this->client->request('POST', '/rest/v1/rpc/' . $rpcName, $params, $this->accessToken);
+        } catch (SupabaseException $error) {
+            if (in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                return null;
+            }
+            throw $error;
+        }
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid bundle response.');
+        }
+        return $result;
+    }
+
+    private function applyBundleHeaderState(array $bundle): ?array
+    {
+        if (!array_key_exists('profile', $bundle) || !array_key_exists('unread_count', $bundle)) {
+            throw new SupabaseException('Invalid bundle header response.');
+        }
+        $profile = $bundle['profile'];
+        if ($profile !== null) {
+            if (!is_array($profile) || ($profile['account_id'] ?? null) !== $this->accountId || !is_string($profile['id'] ?? null)) {
+                throw new SupabaseException('Invalid bundle profile response.');
+            }
+        }
+        $unread = $bundle['unread_count'];
+        if (!is_int($unread) || $unread < 0) {
+            throw new SupabaseException('Invalid bundle unread count response.');
+        }
+        $this->cachedProfile = $profile;
+        $this->cachedProfileLoaded = true;
+        $this->cachedProfileIncludesPersonal = false;
+        $this->cachedUnreadCount = $unread;
+        return $profile;
+    }
+
+    public function loadDashboardBundle(int $notificationsLimit = 5): array
+    {
+        $limit = max(1, min($notificationsLimit, 50));
+        $bundle = $this->callReadBundleRpc('get_patient_dashboard_bundle', ['notifications_limit' => $limit]);
+        if ($bundle === null) {
+            $this->prefetch(['profile', 'notifications', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => $limit]);
+            $profile = $this->getProfile();
+            return [
+                'profile' => $profile,
+                'unread_count' => $this->getUnreadNotificationCount(),
+                'notifications' => $this->getNotifications($limit),
+                'services' => $this->getEligibleClinicServices(),
+                'appointments' => $profile !== null ? $this->getAppointmentHistory() : [],
+            ];
+        }
+
+        $profile = $this->applyBundleHeaderState($bundle);
+        $notifications = $bundle['notifications'] ?? null;
+        $services = $bundle['services'] ?? null;
+        $appointments = $bundle['appointments'] ?? null;
+        if (!is_array($notifications) || !array_is_list($notifications)
+            || !is_array($services) || !array_is_list($services)
+            || !is_array($appointments) || !array_is_list($appointments)) {
+            throw new SupabaseException('Invalid dashboard bundle payload.');
+        }
+
+        $allAppointments = [];
+        $pageRows = $appointments;
+        $hasMore = !empty($bundle['has_more_appointments']);
+        while (true) {
+            $lastCode = null;
+            foreach ($pageRows as $row) {
+                $code = is_array($row) ? ($row['appointment_code'] ?? null) : null;
+                if (!is_array($row) || !is_string($code) || $code === '' || isset($allAppointments[$code])
+                    || ($profile !== null && ($row['patient_id'] ?? null) !== $profile['id'])) {
+                    throw new SupabaseException('Invalid dashboard appointment ownership.');
+                }
+                $allAppointments[$code] = $row;
+                $lastCode = $code;
+            }
+            if (!$hasMore || $lastCode === null) {
+                break;
+            }
+            $nextPage = $this->callReadBundleRpc('get_patient_dashboard_bundle', [
+                'notifications_limit' => $limit,
+                'appointments_limit' => 100,
+                'after_appointment_code' => $lastCode,
+            ]);
+            if ($nextPage === null) {
+                throw new SupabaseException('Dashboard bundle pagination RPC unavailable.');
+            }
+            $pageRows = $nextPage['appointments'] ?? null;
+            if (!is_array($pageRows) || !array_is_list($pageRows) || $pageRows === []) {
+                break;
+            }
+            $hasMore = !empty($nextPage['has_more_appointments']);
+        }
+
+        $this->cachedNotificationsByLimit[$limit] = $notifications;
+        $this->cachedEligibleServices = $services;
+        return [
+            'profile' => $profile,
+            'unread_count' => $this->cachedUnreadCount ?? 0,
+            'notifications' => $notifications,
+            'services' => $services,
+            'appointments' => array_values($allAppointments),
+        ];
+    }
+
+    public function loadAppointmentsBundle(int $appointmentsLimit = 100): array
+    {
+        $limit = max(1, min($appointmentsLimit, 100));
+        $bundle = $this->callReadBundleRpc('get_patient_appointments_bundle', ['appointments_limit' => $limit]);
+        if ($bundle === null) {
+            $this->prefetch(['profile', 'unread_count', 'appointment_labels', 'appointments']);
+            $profile = $this->getProfile();
+            $appointments = $profile !== null ? $this->getAppointmentHistory() : [];
+            $doctorCodes = $appointments !== [] ? $this->resolveAppointmentDoctorCodes(array_column($appointments, 'id')) : [];
+            return [
+                'profile' => $profile,
+                'unread_count' => $this->getUnreadNotificationCount(),
+                'appointments' => $appointments,
+                'doctor_codes' => $doctorCodes,
+            ];
+        }
+
+        $profile = $this->applyBundleHeaderState($bundle);
+        $appointments = $bundle['appointments'] ?? null;
+        if (!is_array($appointments) || !array_is_list($appointments)) {
+            throw new SupabaseException('Invalid appointments bundle payload.');
+        }
+
+        $allAppointments = [];
+        $doctorCodes = [];
+        $pageRows = $appointments;
+        $hasMore = !empty($bundle['has_more_appointments']);
+        while (true) {
+            $lastCode = null;
+            foreach ($pageRows as $row) {
+                $apptCode = is_array($row) ? ($row['appointment_code'] ?? null) : null;
+                if (!is_array($row) || !is_string($row['id'] ?? null) || !is_string($apptCode) || $apptCode === '' || isset($allAppointments[$apptCode])
+                    || ($profile !== null && ($row['patient_id'] ?? null) !== $profile['id'])) {
+                    throw new SupabaseException('Invalid appointments bundle row.');
+                }
+                $allAppointments[$apptCode] = $row;
+                $lastCode = $apptCode;
+                $code = $row['doctor_code'] ?? null;
+                if (is_string($code) && $code !== '' && $code === trim($code) && strlen($code) <= 100 && !preg_match('/[[:cntrl:]]/', $code)) {
+                    $doctorCodes[$row['id']] = $code;
+                }
+            }
+            if (!$hasMore || $lastCode === null) {
+                break;
+            }
+            $nextPage = $this->callReadBundleRpc('get_patient_appointments_bundle', [
+                'appointments_limit' => $limit,
+                'after_appointment_code' => $lastCode,
+            ]);
+            if ($nextPage === null) {
+                throw new SupabaseException('Appointments bundle pagination RPC unavailable.');
+            }
+            $pageRows = $nextPage['appointments'] ?? null;
+            if (!is_array($pageRows) || !array_is_list($pageRows) || $pageRows === []) {
+                break;
+            }
+            $hasMore = !empty($nextPage['has_more_appointments']);
+        }
+
+        $sorted = array_values($allAppointments);
+        usort($sorted, static fn(array $a, array $b): int =>
+            new DateTimeImmutable($b['appointment_start']) <=> new DateTimeImmutable($a['appointment_start'])
+            ?: strcmp($a['id'], $b['id'])
+        );
+
+        return [
+            'profile' => $profile,
+            'unread_count' => $this->cachedUnreadCount ?? 0,
+            'appointments' => $sorted,
+            'doctor_codes' => $doctorCodes,
+        ];
+    }
+
+    public function loadAppointmentDetailBundle(string $reference): array
+    {
+        if (!self::isAppointmentReference($reference)) {
+            throw new InvalidArgumentException('Invalid appointment reference.');
+        }
+        $bundle = $this->callReadBundleRpc('get_patient_appointment_detail_bundle', ['appointment_reference' => $reference]);
+        if ($bundle === null) {
+            $this->prefetch(['profile', 'unread_count']);
+            return [
+                'profile' => $this->getProfile(),
+                'unread_count' => $this->getUnreadNotificationCount(),
+                'appointment' => $this->getAppointmentDetails($reference),
+            ];
+        }
+
+        $profile = $this->applyBundleHeaderState($bundle);
+        if (!array_key_exists('appointment', $bundle)) {
+            throw new SupabaseException('Invalid appointment detail bundle payload.');
+        }
+        $appt = $bundle['appointment'];
+        if ($appt === null || $profile === null) {
+            return [
+                'profile' => $profile,
+                'unread_count' => $this->cachedUnreadCount ?? 0,
+                'appointment' => null,
+            ];
+        }
+        if (!is_array($appt) || ($appt['patient_id'] ?? null) !== $profile['id'] || ($appt['appointment_code'] ?? null) !== $reference) {
+            throw new SupabaseException('Invalid appointment detail ownership.');
+        }
+        $appt['patient_name'] = $profile['full_name'];
+        $appt['reschedule'] = self::getPendingReschedule($appt, $appt);
+        return [
+            'profile' => $profile,
+            'unread_count' => $this->cachedUnreadCount ?? 0,
+            'appointment' => $appt,
+        ];
+    }
+
+    public function loadNotificationsBundle(int $notificationsLimit = 25): array
+    {
+        $limit = max(1, min($notificationsLimit, 50));
+        $bundle = $this->callReadBundleRpc('get_patient_notifications_bundle', ['notifications_limit' => $limit]);
+        if ($bundle === null) {
+            $this->prefetch(['notifications', 'profile'], ['notifications_limit' => $limit]);
+            $notifications = $this->getNotifications($limit);
+            $profile = $this->getProfile();
+            $unread = $this->getUnreadNotificationCount();
+            $appointmentIds = [];
+            foreach ($notifications as $notification) {
+                if (($notification['reference_type'] ?? null) === 'appointment' && is_string($notification['reference_id'] ?? null)) {
+                    $appointmentIds[] = $notification['reference_id'];
+                }
+            }
+            $refs = $appointmentIds !== [] ? $this->resolveAppointmentReferencesByIds($appointmentIds) : [];
+            return [
+                'profile' => $profile,
+                'unread_count' => $unread,
+                'notifications' => $notifications,
+                'appointment_references' => $refs,
+            ];
+        }
+
+        $profile = $this->applyBundleHeaderState($bundle);
+        $notifications = $bundle['notifications'] ?? null;
+        $rawRefs = $bundle['appointment_references'] ?? null;
+        if (!is_array($notifications) || !array_is_list($notifications) || !is_array($rawRefs)) {
+            throw new SupabaseException('Invalid notifications bundle payload.');
+        }
+        $refs = [];
+        foreach ($rawRefs as $id => $code) {
+            if (is_string($id) && preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id)
+                && is_string($code) && self::isAppointmentReference($code)) {
+                $refs[strtolower($id)] = $code;
+            }
+        }
+        $this->cachedNotificationsByLimit[$limit] = $notifications;
+        return [
+            'profile' => $profile,
+            'unread_count' => $this->cachedUnreadCount ?? 0,
+            'notifications' => $notifications,
+            'appointment_references' => $refs,
+        ];
+    }
+
+    public function loadConsultationDetailBundle(string $id): array
+    {
+        if (!self::isConsultationId($id)) {
+            throw new InvalidArgumentException('Invalid consultation identifier.');
+        }
+        $id = strtolower($id);
+        $bundle = $this->callReadBundleRpc('get_patient_consultation_detail_bundle', ['consultation_id' => $id]);
+        if ($bundle === null) {
+            $this->prefetch(['profile', 'unread_count', 'consultation_history']);
+            return [
+                'profile' => $this->getProfile(),
+                'unread_count' => $this->getUnreadNotificationCount(),
+                'published' => $this->getPublishedConsultation($id),
+            ];
+        }
+
+        $profile = $this->applyBundleHeaderState($bundle);
+        if (!array_key_exists('consultation', $bundle) || !array_key_exists('summary', $bundle)) {
+            throw new SupabaseException('Invalid consultation detail bundle payload.');
+        }
+        $rawConsultation = $bundle['consultation'];
+        $rawSummary = $bundle['summary'];
+        if ($rawConsultation === null || $rawSummary === null) {
+            return [
+                'profile' => $profile,
+                'unread_count' => $this->cachedUnreadCount ?? 0,
+                'published' => null,
+            ];
+        }
+        if (!is_array($rawConsultation)
+            || ($rawConsultation['consultation_id'] ?? null) !== $id
+            || !is_string($rawConsultation['consultation_code'] ?? null)
+            || trim($rawConsultation['consultation_code']) === '') {
+            throw new SupabaseException('Invalid consultation bundle metadata.');
+        }
+        $consultation = [
+            'consultation_id' => $id,
+            'consultation_code' => $rawConsultation['consultation_code'],
+            'completed_at' => self::consultationTimestamp($rawConsultation['completed_at'] ?? null),
+            'published_at' => self::consultationTimestamp($rawConsultation['published_at'] ?? null),
+        ];
+        return [
+            'profile' => $profile,
+            'unread_count' => $this->cachedUnreadCount ?? 0,
+            'published' => [
+                'consultation' => $consultation,
+                'summary' => $this->parsePublishedConsultationSummary($rawSummary, $consultation['consultation_code']),
             ],
         ];
     }
