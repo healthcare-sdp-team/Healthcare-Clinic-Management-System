@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/views/auth/shell.php';
+require_once __DIR__ . '/../../app/services/auth-service.php';
+require_once __DIR__ . '/../../app/services/supabase-client.php';
+require_once __DIR__ . '/../../app/services/registration-service.php';
+require_once __DIR__ . '/../../app/services/registration-limiter.php';
 
 AuthService::start();
 
-$method = $_SERVER['REQUEST_METHOD'];
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if (!in_array($method, ['GET', 'POST'], true)) {
     header('Allow: GET, POST', true, 405);
@@ -24,6 +28,7 @@ if (isset($_SESSION['auth'])) {
 
 $error = '';
 $success = '';
+$step = 'form';
 
 $values = [
     'full_name' => '',
@@ -31,10 +36,15 @@ $values = [
     'gender' => '',
     'phone' => '',
     'email' => '',
-    'address' => ''
+    'address' => '',
 ];
 
 if ($method === 'POST') {
+    $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if ($contentLength > 16384) {
+        http_response_code(413);
+        exit('Request payload too large.');
+    }
 
     AuthService::verifyCsrf();
 
@@ -44,71 +54,65 @@ if ($method === 'POST') {
             : '';
     }
 
-    $password = is_string($_POST['password'] ?? null)
-        ? $_POST['password']
-        : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+    $confirmPassword = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
 
-    $confirmPassword = is_string($_POST['confirm_password'] ?? null)
-        ? $_POST['confirm_password']
-        : '';
+    $input = array_merge($values, [
+        'password' => $password,
+        'confirm_password' => $confirmPassword,
+    ]);
 
-    $dob = DateTimeImmutable::createFromFormat(
-        '!Y-m-d',
-        $values['date_of_birth']
-    );
+    $registration = $registrationService ?? new RegistrationService();
+    $validated = null;
 
-    if (
-        $values['full_name'] === '' ||
-        mb_strlen($values['full_name']) > 100
-    ) {
-        $error = 'Enter a valid full name.';
-
-    } elseif (
-        !$dob ||
-        $dob->format('Y-m-d') !== $values['date_of_birth'] ||
-        $dob > new DateTimeImmutable('today') ||
-        $dob->format('Y') === '0000'
-    ) {
-        $error = 'Enter a valid date of birth.';
-
-    } elseif (!in_array(
-        $values['gender'],
-        ['Male', 'Female', 'Other'],
-        true
-    )) {
-        $error = 'Select your gender.';
-
-    } elseif (!preg_match(
-        '/^\+?[0-9]{9,15}$/',
-        $values['phone']
-    )) {
-        $error = 'Enter a valid phone number.';
-
-    } elseif (
-        strlen($values['email']) > 254 ||
-        !filter_var($values['email'], FILTER_VALIDATE_EMAIL)
-    ) {
-        $error = 'Enter a valid email address.';
-
-    } elseif (mb_strlen($values['address']) > 500) {
-        $error = 'Address must not exceed 500 characters.';
-
-    } elseif (
-        !mb_check_encoding($password, 'UTF-8') ||
-        mb_strlen($password, 'UTF-8') < 12 ||
-        strlen($password) > 72
-    ) {
-        $error = 'Use at least 12 characters and no more than 72 UTF-8 bytes.';
-
-    } elseif ($password !== $confirmPassword) {
-        $error = 'Passwords do not match.';
-
-    } else {
-        $success = 'Validation successful. Account creation is not yet available.';
+    try {
+        $validated = $registration->validate($input);
+    } catch (RegistrationValidationException $exception) {
+        $errors = $exception->getErrors();
+        $error = $errors !== [] ? reset($errors) : 'Validation failed. Please check your input.';
+        http_response_code(422);
     }
 
-    if ($error !== '') {
-        http_response_code(422);
+    if ($error === '' && $validated !== null) {
+        try {
+            $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '0.0.0.0';
+            RegistrationLimiter::checkAndRecord($clientIp, strtolower($validated['email']));
+
+            $signUpResult = $registration->signUp($validated);
+
+            // Store only non-secret profile fields for optional post-login recovery; never store password.
+            $_SESSION['pending_registration'] = [
+                'user_id' => $signUpResult['user_id'],
+                'email' => $signUpResult['email'],
+                'full_name' => $validated['full_name'],
+                'date_of_birth' => $validated['date_of_birth'],
+                'gender' => $validated['gender'],
+                'contact_number' => $validated['contact_number'],
+                'address' => $validated['address'],
+                'created_at' => time(),
+            ];
+            $_SESSION['registration_flash'] = 'Registration submitted successfully. Please check your email and verify your email address before signing in.';
+            authRedirect('/auth/login.php');
+        } catch (RegistrationRateLimitException $exception) {
+            $error = $exception->getMessage();
+            http_response_code(429);
+        } catch (RegistrationSupabaseException $exception) {
+            $statusCode = $exception->getCode();
+            if ($statusCode === 409 || $statusCode === 422) {
+                // Neutral response prevents email enumeration on duplicate accounts.
+                $_SESSION['registration_flash'] = 'Registration submitted successfully. Please check your email and verify your email address before signing in.';
+                authRedirect('/auth/login.php');
+            } elseif ($statusCode === 503 || $statusCode === 504) {
+                $error = 'Registration service temporarily unavailable. Please try again later.';
+                http_response_code(503);
+            } else {
+                $error = 'Registration failed. Please try again.';
+                http_response_code($statusCode >= 400 && $statusCode < 600 ? $statusCode : 500);
+            }
+        } catch (RuntimeException $exception) {
+            $error = 'Registration failed. Please try again.';
+            http_response_code(500);
+        }
     }
 }
 

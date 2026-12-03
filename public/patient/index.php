@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
 // Allow only authenticated patients.
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 
 // Default patient information.
 $patientName = 'Patient';
@@ -20,6 +24,7 @@ $profileError = '';
 
 try {
     $patientService = new PatientService($account);
+    $patientService->prefetch(['profile', 'notifications', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => 5]);
     $patientProfile = $patientService->getProfile();
 
     if ($patientProfile === null) {
@@ -394,27 +399,6 @@ ob_start();
 
     </div>
 
-    <!-- Secure logout -->
-    <div class="patient-logout">
-
-        <form action="/auth/logout.php" method="post">
-
-            <input
-                type="hidden"
-                name="csrf"
-                value="<?= dashboardEscape(AuthService::csrf()) ?>"
-            >
-
-            <?= renderButton([
-                'text' => 'Log out',
-                'type' => 'submit',
-                'variant' => 'outline',
-            ]) ?>
-
-        </form>
-
-    </div>
-
 </div>
 
 <?php
@@ -451,11 +435,7 @@ $content = ob_get_clean();
 
 <body>
 
-<?= renderDashboardLayout([
-
-    'role' => 'patient',
-
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
 
     'activePage' => 'dashboard',
 
@@ -470,18 +450,10 @@ $content = ob_get_clean();
         ['label' => 'Dashboard'],
     ],
 
-    'user' => [
-        'name' => $patientName,
-        'roleLabel' => 'Patient',
-    ],
-
-    'showSidebarUser' => true,
-
-    'notifications' => true,
-
+    'unreadNotifications' => $unreadNotifications,
     'content' => $content,
 
-]) ?>
+], $patientName, $patientService ?? null) ?>
 
 <script>
 

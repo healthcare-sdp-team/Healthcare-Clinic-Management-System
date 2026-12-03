@@ -3,11 +3,15 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 header('Cache-Control: private, no-store');
 
 $detailsUrl = '/patient/consultation-details.php';
@@ -95,7 +99,9 @@ if ($previewState !== null) {
         $emptyMessage = 'Open the consultation from Consultation History.';
     } else {
         try {
-            $published = (new PatientService($account))->getPublishedConsultation($id);
+            $patientService = new PatientService($account);
+            $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
+            $published = $patientService->getPublishedConsultation($id);
             if ($published === null) {
                 http_response_code(404);
             } else {
@@ -261,9 +267,7 @@ ob_start();
     <script defer src="/assets/js/layout.js"></script>
 </head>
 <body>
-<?= renderDashboardLayout([
-    'role' => 'patient',
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
     'activePage' => 'consultations',
     'pageTitle' => 'Consultation Details',
     'pageDescription' => 'Published consultation summary and prescription information.',
@@ -272,11 +276,8 @@ ob_start();
         ['label' => 'Consultations', 'url' => $backUrl],
         ['label' => 'Consultation Details'],
     ],
-    'user' => ['name' => 'Patient', 'roleLabel' => 'Patient'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'showSidebarUser' => true,
     'content' => $content,
-]) ?>
+], null, $patientService ?? null) ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
 </script>

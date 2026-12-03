@@ -298,7 +298,7 @@ ob_start();
     </p>
 
     <p class="clinic-login__security">
-        Registration preview - account creation is not yet enabled.
+        Your registration details are used only to create and manage your patient account.
     </p>
 
 </section>

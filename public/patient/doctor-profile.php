@@ -3,13 +3,17 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
 // Allow only authenticated patients.
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 
 // Default page values.
 $patientName = 'Patient';
@@ -27,6 +31,7 @@ if ($doctorCode !== '' && strlen($doctorCode) <= 100) {
     try {
 
         $patientService = new PatientService($account);
+        $patientService->prefetch(['doctors', 'profile', 'unread_count']);
 
         $selectedDoctor = $patientService->getDoctorByCode(
             $doctorCode
@@ -589,11 +594,7 @@ ob_start();
 
 <body>
 
-<?= renderDashboardLayout([
-
-    'role' => 'patient',
-
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
 
     'activePage' => 'doctors',
 
@@ -607,18 +608,9 @@ ob_start();
         ['label' => 'Doctor Profile'],
     ],
 
-    'user' => [
-        'name' => $patientName,
-        'roleLabel' => 'Patient',
-    ],
-
-    'showSidebarUser' => true,
-
-    'notifications' => true,
-
     'content' => $content,
 
-]) ?>
+], isset($patientService) ? $patientName : null, $patientService ?? null) ?>
 
 <script>
 

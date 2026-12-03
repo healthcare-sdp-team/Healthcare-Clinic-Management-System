@@ -1,0 +1,294 @@
+/* Patient-scoped reusable UI feedback system (modals, toasts, loading & validation states) */
+
+:root {
+    --pf-primary: #2563EB;
+    --pf-primary-hover: #1D4ED8;
+    --pf-success: #16A34A;
+    --pf-success-bg: #F0FDF4;
+    --pf-success-border: #BBF7D0;
+    --pf-error: #DC2626;
+    --pf-error-bg: #FEF2F2;
+    --pf-error-border: #FECACA;
+    --pf-warning: #D97706;
+    --pf-warning-bg: #FFFBEB;
+    --pf-warning-border: #FDE68A;
+    --pf-info: #2563EB;
+    --pf-info-bg: #EFF6FF;
+    --pf-info-border: #BFDBFE;
+}
+
+/* Toast region: desktop top-right, mobile responsive */
+.patient-toast-region {
+    position: fixed;
+    top: 1.25rem;
+    right: 1.25rem;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: min(24rem, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+.patient-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-left-width: 4px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+    color: #0F172A;
+    pointer-events: auto;
+    animation: pfSlideIn 0.2s ease-out;
+}
+
+.patient-toast--success { border-left-color: var(--pf-success); }
+.patient-toast--error { border-left-color: var(--pf-error); }
+.patient-toast--warning { border-left-color: var(--pf-warning); }
+.patient-toast--info { border-left-color: var(--pf-info); }
+
+.patient-toast__icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 9999px;
+}
+
+.patient-toast--success .patient-toast__icon { background: var(--pf-success-bg); color: var(--pf-success); }
+.patient-toast--error .patient-toast__icon { background: var(--pf-error-bg); color: var(--pf-error); }
+.patient-toast--warning .patient-toast__icon { background: var(--pf-warning-bg); color: var(--pf-warning); }
+.patient-toast--info .patient-toast__icon { background: var(--pf-info-bg); color: var(--pf-info); }
+
+.patient-toast__body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.patient-toast__title {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #0F172A;
+}
+
+.patient-toast__message {
+    margin: 0.2rem 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: #475569;
+    overflow-wrap: anywhere;
+}
+
+.patient-toast__close {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748B;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.patient-toast__close:hover,
+.patient-toast__close:focus-visible {
+    background: #F1F5F9;
+    color: #0F172A;
+    outline: 2px solid var(--pf-primary);
+    outline-offset: 1px;
+}
+
+/* Modal backdrop and dialog container */
+.patient-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(2px);
+    animation: pfFadeIn 0.16s ease-out;
+}
+
+.patient-modal-backdrop[hidden] {
+    display: none;
+}
+
+.patient-modal {
+    width: 100%;
+    max-width: 28rem;
+    padding: 1.5rem;
+    background: #FFFFFF;
+    border-radius: 16px;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.25);
+    color: #0F172A;
+    animation: pfPopIn 0.18s ease-out;
+}
+
+.patient-modal__header {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+}
+
+.patient-modal__icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 12px;
+}
+
+.patient-modal--success .patient-modal__icon { background: var(--pf-success-bg); color: var(--pf-success); }
+.patient-modal--error .patient-modal__icon { background: var(--pf-error-bg); color: var(--pf-error); }
+.patient-modal--warning .patient-modal__icon { background: var(--pf-warning-bg); color: var(--pf-warning); }
+.patient-modal--info .patient-modal__icon { background: var(--pf-info-bg); color: var(--pf-info); }
+
+.patient-modal__title {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #0F172A;
+}
+
+.patient-modal__message {
+    margin: 0.5rem 0 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: #475569;
+    overflow-wrap: anywhere;
+}
+
+.patient-modal__actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.patient-modal__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.5rem;
+    padding: 0.5rem 1.125rem;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.patient-modal__btn--secondary {
+    background: #FFFFFF;
+    color: #334155;
+    border: 1px solid #CBD5E1;
+}
+
+.patient-modal__btn--secondary:hover {
+    background: #F8FAFC;
+}
+
+.patient-modal__btn--primary {
+    background: var(--pf-primary);
+    color: #FFFFFF;
+    border: 1px solid var(--pf-primary);
+}
+
+.patient-modal__btn--primary:hover {
+    background: var(--pf-primary-hover);
+}
+
+.patient-modal__btn--danger {
+    background: var(--pf-error);
+    color: #FFFFFF;
+    border: 1px solid var(--pf-error);
+}
+
+.patient-modal__btn--danger:hover {
+    background: #B91C1C;
+}
+
+.patient-modal__btn:focus-visible {
+    outline: 2px solid var(--pf-primary);
+    outline-offset: 2px;
+}
+
+/* Loading state for buttons */
+.ui-btn.is-loading,
+button.is-loading {
+    position: relative;
+    pointer-events: none;
+    opacity: 0.82;
+}
+
+/* Inline field validation */
+.patient-field-error {
+    margin: 0.35rem 0 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--pf-error);
+}
+
+@keyframes pfSlideIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pfFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes pfPopIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@media (max-width: 640px) {
+    .patient-toast-region {
+        top: 0.75rem;
+        right: 0.75rem;
+        left: 0.75rem;
+        width: auto;
+    }
+
+    .patient-modal {
+        padding: 1.25rem;
+    }
+
+    .patient-modal__actions {
+        flex-direction: column-reverse;
+    }
+
+    .patient-modal__btn {
+        width: 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .patient-toast,
+    .patient-modal-backdrop,
+    .patient-modal {
+        animation: none;
+        transition: none;
+    }
+}

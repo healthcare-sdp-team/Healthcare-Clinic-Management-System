@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 
@@ -15,6 +16,9 @@ $loadError = false;
 $notifications = [];
 $timezone = new DateTimeZone('Asia/Colombo');
 $notificationLimit = 50;
+$bulkEnabled = getenv('CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED') === '1';
+$globalUnread = null;
+$bulkToken = null;
 
 $filters = ['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'];
 $previewStates = [
@@ -49,20 +53,42 @@ $filterUrl = $notificationsUrl . '?' . http_build_query(['filter' => $filter]);
 $readFeedback = null;
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    if (array_key_exists('ui_preview', $_GET) || ($_POST['action'] ?? null) !== 'mark_read') {
+    $action = $_POST['action'] ?? null;
+    if (array_key_exists('ui_preview', $_GET) || array_key_exists('ui_preview', $_POST)
+        || !in_array($action, ['mark_read', 'mark_all_read'], true)) {
         http_response_code(400);
         exit('Invalid notification action.');
     }
 
     AuthService::verifyCsrf();
-    $id = $_POST['notification_id'] ?? null;
-    $outcome = 'invalid';
-    if (is_string($id) && PatientService::isNotificationId($id)) {
-        try {
-            $outcome = (new PatientService($account))->markNotificationAsRead($id);
-        } catch (Exception $error) {
-            error_log('[patient_notifications] Unable to verify notification read status.');
-            $outcome = 'unconfirmed';
+    if ($action === 'mark_all_read') {
+        $form = $_SESSION['patient_bulk_notification_form'] ?? null;
+        $submittedToken = $_POST['bulk_token'] ?? null;
+        $outcome = 'bulk_unavailable';
+        if ($bulkEnabled) {
+            $outcome = 'bulk_replay';
+            if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+                && hash_equals($form['token'], $submittedToken)) {
+                unset($_SESSION['patient_bulk_notification_form']);
+                try {
+                    $result = (new PatientService($account))->markAllNotificationsAsRead();
+                    $outcome = is_int($result) ? $result : 'bulk_' . $result;
+                } catch (Exception $error) {
+                    error_log('[patient_notifications] Unable to verify bulk notification read status.');
+                    $outcome = 'bulk_unconfirmed';
+                }
+            }
+        }
+    } else {
+        $id = $_POST['notification_id'] ?? null;
+        $outcome = 'invalid';
+        if (is_string($id) && PatientService::isNotificationId($id)) {
+            try {
+                $outcome = (new PatientService($account))->markNotificationAsRead($id);
+            } catch (Exception $error) {
+                error_log('[patient_notifications] Unable to verify notification read status.');
+                $outcome = 'unconfirmed';
+            }
         }
     }
 
@@ -76,6 +102,27 @@ if ($previewState === null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
     if (($feedback['account'] ?? null) === $account['id']) {
         $readFeedback = $feedback['outcome'];
         unset($_SESSION['patient_notification_feedback']);
+        if (is_int($readFeedback)) {
+            PatientFlash::push(
+                $account['id'],
+                $readFeedback > 0 ? 'success' : 'info',
+                $readFeedback > 0 ? 'Notifications Updated' : 'All Caught Up',
+                $readFeedback > 0
+                    ? $readFeedback . ' notification' . ($readFeedback === 1 ? '' : 's') . ' marked as read.'
+                    : 'All notifications were already marked as read.'
+            );
+        } elseif ($readFeedback === 'read') {
+            PatientFlash::push($account['id'], 'success', 'Notification Read', 'Notification marked as read.');
+        } elseif ($readFeedback === 'already_read') {
+            PatientFlash::push($account['id'], 'info', 'Already Read', 'This notification was already marked as read.');
+        } elseif (is_string($readFeedback)) {
+            PatientFlash::push(
+                $account['id'],
+                str_contains($readFeedback, 'unconfirmed') || str_contains($readFeedback, 'failed') ? 'warning' : 'error',
+                'Notification Update',
+                'Could not confirm the notification status update. Refresh and verify before retrying.'
+            );
+        }
     }
 }
 
@@ -89,6 +136,7 @@ $categories = [
 try {
     if ($previewState === null) {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['notifications', 'profile'], ['notifications_limit' => $notificationLimit]);
         $notifications = $patientService->getNotifications($notificationLimit);
     } elseif ($previewState === 'error') {
         $loadError = true;
@@ -135,11 +183,48 @@ if (isset($patientService)) {
     }
 }
 
+if ($previewState === null) {
+    try {
+        $patientService ??= new PatientService($account);
+        $globalUnread = $patientService->getUnreadNotificationCount();
+    } catch (Exception $error) {
+        error_log('[patient_notifications] Unable to load global unread count.');
+    }
+
+    if ($bulkEnabled && !$loadError && $globalUnread > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+        $form = $_SESSION['patient_bulk_notification_form'] ?? null;
+        if (($form['account'] ?? null) !== $account['id']) {
+            $form = ['account' => $account['id'], 'token' => bin2hex(random_bytes(32))];
+            $_SESSION['patient_bulk_notification_form'] = $form;
+        }
+        $bulkToken = $form['token'];
+    }
+}
+
+$appointmentReferences = [];
+if ($previewState === null && !$loadError && isset($patientService) && $notifications !== []) {
+    $appointmentIds = [];
+    foreach ($notifications as $notification) {
+        if (($notification['reference_type'] ?? null) === 'appointment' && is_string($notification['reference_id'] ?? null)) {
+            $appointmentIds[] = $notification['reference_id'];
+        }
+    }
+    if ($appointmentIds !== []) {
+        try {
+            $appointmentReferences = $patientService->resolveAppointmentReferencesByIds($appointmentIds);
+        } catch (Exception $error) {
+            error_log('[patient_notifications] Unable to resolve appointment references.');
+            $appointmentReferences = [];
+        }
+    }
+}
+
 $totalCount = count($notifications);
 $unreadCount = count(array_filter($notifications, static fn(array $notification): bool => !$notification['is_read']));
 $visibleNotifications = array_filter($notifications, static fn(array $notification): bool =>
     $filter === 'all' || $notification['is_read'] === ($filter === 'read')
 );
+$visibleCount = count($visibleNotifications);
 
 
 ob_start();
@@ -169,13 +254,22 @@ ob_start();
 
     <?php if ($readFeedback !== null): ?>
         <?php
-        $confirmed = in_array($readFeedback, ['read', 'already_read'], true);
+        $confirmed = is_int($readFeedback) || in_array($readFeedback, ['read', 'already_read'], true);
         $feedbackMessage = match ($readFeedback) {
+            0 => 'No unread notifications were found.',
+            1 => '1 notification marked as read successfully.',
             'read' => 'Notification marked as read.',
             'already_read' => 'This notification is already marked as read.',
             'invalid' => 'Invalid notification. Select a notification from your inbox.',
             'unavailable' => 'This notification is unavailable.',
-            default => 'We could not confirm the change. Check the notification’s current status.',
+            'bulk_unavailable' => 'Unable to mark notifications as read. Please try again later.',
+            'bulk_unconfirmed' => $loadError
+                ? 'The result could not be confirmed. Reload the inbox before trying again.'
+                : 'The result could not be confirmed. Your inbox has been refreshed.',
+            'bulk_replay' => 'This form was already submitted or has expired. Review your inbox before trying again.',
+            default => is_int($readFeedback)
+                ? $readFeedback . ' notifications marked as read successfully.'
+                : 'We could not confirm the change. Check the notification’s current status.',
         };
         ?>
         <div class="reschedule-feedback <?= $confirmed ? 'reschedule-feedback--success' : 'reschedule-feedback--error' ?>"
@@ -186,8 +280,11 @@ ob_start();
 
     <?php if (!$loadError): ?>
         <div class="patient-notification-summary">
-            <?= renderStatCard(['label' => 'Total in this view', 'value' => $totalCount, 'icon' => 'clipboard-list']) ?>
-            <?= renderStatCard(['label' => 'Unread in this view', 'value' => $unreadCount, 'icon' => 'bell']) ?>
+            <?= renderStatCard(['label' => $previewState === null ? 'Recent notifications loaded' : 'Sample notifications loaded', 'value' => $totalCount, 'icon' => 'clipboard-list']) ?>
+            <?= renderStatCard(['label' => $previewState === null ? 'Unread among recent notifications' : 'Unread among sample notifications', 'value' => $unreadCount, 'icon' => 'bell']) ?>
+            <?php if ($previewState === null): ?>
+                <?= renderStatCard(['label' => 'Unread in entire inbox', 'value' => $globalUnread ?? 'Unavailable', 'icon' => 'inbox']) ?>
+            <?php endif; ?>
         </div>
     <?php endif; ?>
 
@@ -195,7 +292,7 @@ ob_start();
         <div class="appointment-panel-header">
             <h2 id="notification-inbox-title">Notification Inbox</h2>
             <?php if ($previewState === null): ?>
-                <p>Showing up to the <?= $notificationLimit ?> most recent notifications. Counts reflect this list before filtering.</p>
+                <p>Filters apply to the recent notifications loaded below, up to <?= $notificationLimit ?>.</p>
             <?php endif; ?>
         </div>
 
@@ -220,12 +317,32 @@ ob_start();
                         </a>
                     <?php endforeach; ?>
                 </nav>
-                <?= renderButton(['text' => 'Mark All as Read', 'variant' => 'outline', 'disabled' => true]) ?>
+                <?php if ($bulkToken !== null): ?>
+                    <form method="post" action="<?= dashboardEscape($filterUrl) ?>"
+                          data-patient-confirm="Mark all unread notifications as read?"
+                          data-patient-confirm-title="Mark All Notifications as Read"
+                          data-patient-confirm-type="info"
+                          data-patient-confirm-button="Mark All as Read"
+                          data-patient-loading="Updating...">
+                        <input type="hidden" name="action" value="mark_all_read">
+                        <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+                        <input type="hidden" name="bulk_token" value="<?= dashboardEscape($bulkToken) ?>">
+                        <?= renderButton(['text' => 'Mark All as Read', 'variant' => 'outline', 'type' => 'submit']) ?>
+                    </form>
+                <?php else: ?>
+                    <?= renderButton(['text' => 'Mark All as Read', 'variant' => 'outline', 'disabled' => true]) ?>
+                <?php endif; ?>
             </div>
 
-            <?php if ($unreadCount > 0): ?>
+            <p class="type-support patient-notification-note">
+                Showing <?= $visibleCount ?> of <?= $totalCount ?> loaded <?= $totalCount === 1 ? 'notification' : 'notifications' ?>.
+            </p>
+
+            <?php if ($previewState === null || $unreadCount > 0): ?>
                 <p class="type-support patient-notification-note"><?= $previewState === null
-                    ? 'You can mark unread notifications individually. Mark All as Read is unavailable.'
+                    ? ($bulkEnabled && $globalUnread !== null
+                        ? 'Mark All as Read includes older unread notifications outside this list.'
+                        : 'Mark All as Read is unavailable. You can mark unread notifications individually.')
                     : 'Read status actions are disabled in this development preview.' ?></p>
             <?php endif; ?>
 
@@ -267,10 +384,22 @@ ob_start();
                                     || ($previewState !== null && $notification['type'] === 'reschedule_requested')
                                     || !$isRead): ?>
                                     <div class="patient-action-buttons patient-notification-actions">
+                                        <?php
+                                        $appointmentRef = ($previewState === null
+                                            && ($notification['reference_type'] ?? null) === 'appointment'
+                                            && is_string($notification['reference_id'] ?? null))
+                                            ? ($appointmentReferences[strtolower(trim($notification['reference_id']))] ?? null)
+                                            : null;
+                                        ?>
                                         <?php if ($previewState !== null && $notification['type'] === 'reschedule_requested'): ?>
                                             <a href="/patient/appointment-details.php?ui_preview=pending"
                                                class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
                                                 Preview Appointment Details
+                                            </a>
+                                        <?php elseif ($appointmentRef !== null): ?>
+                                            <a href="/patient/appointment-details.php?ref=<?= dashboardEscape(rawurlencode($appointmentRef)) ?>"
+                                               class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
+                                                View Appointment Details
                                             </a>
                                         <?php elseif ($appointmentRelated && $previewState === null): ?>
                                             <a href="/patient/appointments.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
@@ -280,7 +409,7 @@ ob_start();
                                         <?php if (!$isRead && $previewState === null
                                             && is_string($notification['id'] ?? null)
                                             && PatientService::isNotificationId($notification['id'])): ?>
-                                            <form method="post" action="<?= dashboardEscape($filterUrl) ?>">
+                                            <form method="post" action="<?= dashboardEscape($filterUrl) ?>" data-patient-loading="Updating...">
                                                 <input type="hidden" name="action" value="mark_read">
                                                 <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
                                                 <input type="hidden" name="notification_id" value="<?= dashboardEscape($notification['id']) ?>">
@@ -316,9 +445,7 @@ ob_start();
     <script defer src="/assets/js/layout.js"></script>
 </head>
 <body>
-<?= renderDashboardLayout([
-    'role' => 'patient',
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
     'activePage' => 'notifications',
     'pageTitle' => 'Notifications',
     'pageDescription' => 'Review appointment and clinic updates.',
@@ -326,11 +453,9 @@ ob_start();
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Notifications'],
     ],
-    'user' => ['name' => $patientName, 'roleLabel' => 'Patient'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'showSidebarUser' => true,
     'content' => $content,
-]) ?>
+] + ($previewState === null ? ['unreadNotifications' => $globalUnread] : []),
+    isset($patientService) ? $patientName : null, $patientService ?? null) ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
 </script>

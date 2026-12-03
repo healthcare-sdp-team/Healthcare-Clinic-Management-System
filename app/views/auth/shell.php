@@ -16,6 +16,7 @@ function authPage(string $title, string $content): void
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="data:,">
     <title><?= authEscape($title) ?> | Healthcare Clinic Management System</title>
     <link rel="stylesheet" href="/assets/css/theme.css">
     <link rel="stylesheet" href="/assets/css/components.css">

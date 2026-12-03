@@ -130,13 +130,40 @@ if (registerForm) {
 
     confirmation.addEventListener('input', validateConfirmation);
 
+    const registerSubmit = document.getElementById('register-submit');
+
+    function setRegisterSubmitting(loading) {
+        if (!registerSubmit) {
+            return;
+        }
+        if (loading) {
+            if (!registerSubmit.dataset.label) {
+                registerSubmit.dataset.label = registerSubmit.textContent;
+            }
+            registerSubmit.disabled = true;
+            registerSubmit.textContent = 'Submitting...';
+            return;
+        }
+        registerSubmit.disabled = false;
+        if (registerSubmit.dataset.label) {
+            registerSubmit.textContent = registerSubmit.dataset.label;
+        }
+    }
+
+    window.addEventListener('pageshow', () => {
+        setRegisterSubmitting(false);
+    });
+
     registerForm.addEventListener('submit', event => {
 
         validatePassword();
 
         if (!registerForm.reportValidity()) {
             event.preventDefault();
+            return;
         }
+
+        setRegisterSubmitting(true);
 
     });
 

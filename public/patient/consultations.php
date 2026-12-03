@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
-require_once __DIR__ . '/../../app/components/layout/dashboard-layout.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
 require_once __DIR__ . '/../../app/components/ui/stat-card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 header('Cache-Control: private, no-store');
 
 $historyUrl = '/patient/consultations.php';
@@ -43,7 +47,9 @@ $consultations = [];
 $loadError = $previewState === 'error';
 if ($previewState === null) {
     try {
-        $consultations = (new PatientService($account))->getConsultationHistory();
+        $patientService = new PatientService($account);
+        $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
+        $consultations = $patientService->getConsultationHistory();
     } catch (Exception $error) {
         error_log('[patient_consultations] Unable to load consultation history.');
         http_response_code(503);
@@ -239,9 +245,7 @@ ob_start();
     <script defer src="/assets/js/layout.js"></script>
 </head>
 <body>
-<?= renderDashboardLayout([
-    'role' => 'patient',
-    'navigation' => require __DIR__ . '/../../app/config/patient-navigation.php',
+<?= renderPatientLayout($account, [
     'activePage' => 'consultations',
     'pageTitle' => 'Consultations',
     'pageDescription' => 'Find your completed consultations and published summaries.',
@@ -249,11 +253,8 @@ ob_start();
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Consultations'],
     ],
-    'user' => ['name' => 'Patient', 'roleLabel' => 'Patient'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'showSidebarUser' => true,
     'content' => $content,
-]) ?>
+], null, $patientService ?? null) ?>
 <script>
 document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
 </script>
