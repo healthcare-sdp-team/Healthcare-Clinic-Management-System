@@ -388,7 +388,7 @@ function renderAdminReportsPage(): void
 </head>
 <body>
 <?= renderDashboardLayout([
-    'role' => 'admin', 'activePage' => 'insights', 'pageTitle' => 'Operational Insights',
+    'role' => 'admin', 'activePage' => 'insights', 'pageTitle' => 'Admin Dashboard', 'headingTitle' => 'Operational Insights',
     'pageDescription' => 'Generate booking, cancellation, clinic activity and service trend reports, and export them as PDF.',
     'className' => 'admin-reports', 'user' => ['roleLabel' => 'System Admin', 'initials' => 'A'],
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
