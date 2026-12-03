@@ -88,7 +88,8 @@ final class AuthService
         ]);
         $state = self::tokens($tokens);
         try {
-            $account = $this->account($state['access']);
+            $verifiedUser = is_array($tokens['user'] ?? null) ? $tokens['user'] : null;
+            $account = $this->account($state['access'], $verifiedUser);
             if (!session_regenerate_id(true)) {
                 throw new RuntimeException('Unable to rotate the session.');
             }
@@ -113,26 +114,45 @@ final class AuthService
             'expires' => time() + $tokens['expires_in']];
     }
 
-    private function account(#[SensitiveParameter] string $access): array
+    private function account(#[SensitiveParameter] string $access, ?array $verifiedIdentity = null): array
     {
-        $identity = $this->client->request('GET', '/auth/v1/user', null, $access);
+        $identity = $verifiedIdentity ?? $this->client->request('GET', '/auth/v1/user', null, $access);
         $id = $identity['id'] ?? '';
         if (!is_string($id) || !preg_match('/\A[0-9a-f-]{36}\z/i', $id)) {
             throw new AuthDenied();
         }
-        $accounts = $this->client->request('GET',
-            '/rest/v1/user_accounts?select=id,role,status,must_change_password&id=eq.' . $id, null, $access);
-        $account = $accounts[0] ?? [];
+        try {
+            $rows = $this->client->request('POST', '/rest/v1/rpc/get_authenticated_account_access', (object) [], $access);
+            $account = is_array($rows) && is_array($rows[0] ?? null) ? $rows[0] : [];
+            $hasAccess = $account['has_access'] ?? null;
+            if (!is_bool($hasAccess)) {
+                throw new AuthDenied();
+            }
+        } catch (SupabaseException $error) {
+            if (!in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                throw $error;
+            }
+            $accounts = $this->client->request(
+                'GET',
+                '/rest/v1/user_accounts?select=id,role,status,must_change_password&id=eq.' . $id,
+                null,
+                $access
+            );
+            $account = $accounts[0] ?? [];
+            $restrictedFallback = $account['must_change_password'] ?? null;
+            $hasAccess = $restrictedFallback === false
+                ? ($this->client->request('POST', '/rest/v1/rpc/has_application_access', (object) [], $access) === true)
+                : false;
+        }
         $role = $account['role'] ?? '';
         $restricted = $account['must_change_password'] ?? null;
         if (($account['id'] ?? null) !== $id || ($account['status'] ?? null) !== 'active'
             || !is_string($role) || !isset(self::ROUTES[$role]) || !is_bool($restricted)
-            || ($restricted && !in_array($role, self::PASSWORD_CHANGE_ROLES, true))) {
+            || ($restricted && !in_array($role, self::PASSWORD_CHANGE_ROLES, true))
+            || (!$restricted && $hasAccess !== true)) {
             throw new AuthDenied();
         }
-        if (!$restricted && $this->client->request('POST', '/rest/v1/rpc/has_application_access', (object) [], $access) !== true) {
-            throw new AuthDenied();
-        }
+        unset($account['has_access']);
         $account['email'] = is_string($identity['email'] ?? null) ? $identity['email'] : null;
         return $account;
     }
