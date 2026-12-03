@@ -40,10 +40,10 @@ if ($method === 'POST') {
     $service = $passwordRecoveryService ?? new PasswordRecoveryService();
 
     try {
-        $service->resetPassword($recoverySession['access_token'], $password, $confirmPassword);
-        $verifiedEmail = is_string($recoverySession['email'] ?? null) ? trim($recoverySession['email']) : '';
         $verifiedUid = is_string($recoverySession['user_id'] ?? null) ? $recoverySession['user_id'] : '';
-        if ($verifiedEmail !== '' && filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
+        $isVerifiedPatient = $service->resetPassword($recoverySession['access_token'], $password, $confirmPassword, $verifiedUid);
+        $verifiedEmail = is_string($recoverySession['email'] ?? null) ? trim($recoverySession['email']) : '';
+        if ($isVerifiedPatient && $verifiedEmail !== '' && filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
             if (!LoginLimiter::clear($verifiedEmail)) {
                 error_log('Password reset succeeded for recovery UID prefix ' . substr($verifiedUid, 0, 8) . ', but LoginLimiter::clear() returned false.');
             }

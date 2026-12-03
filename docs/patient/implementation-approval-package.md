@@ -397,15 +397,15 @@ The dashboard (`index.php`) loads upcoming appointments via `getAppointmentHisto
 
 ```powershell
 # 1. Verify clean baseline commit
-cd C:\Desktop\SDP\Healthcare-Clinic-Management-System
+cd <repo-root>
 git checkout feature/patient
 git status  # Must show only the 7 expected pending paths, index empty
 
 # 2. Create worktree from verified baseline
-git worktree add C:\Desktop\SDP\patient-profile-work feature/patient
+git worktree add <worktree-root> feature/patient
 
 # 3. In worktree, create feature branch
-cd C:\Desktop\SDP\patient-profile-work
+cd <worktree-root>
 git checkout -b feature/patient-profile
 
 # 4. Verify uncommitted Milestone 07 changes NOT present
@@ -439,7 +439,7 @@ git status  # Should show clean (no pending changes from parent worktree)
 3. Open PR to `feature/patient` (not main)
 4. Review diff — resolve conflicts in `patient-service.php` and report manually
 5. Squash/merge after approval
-6. Delete worktree: `git worktree remove C:\Desktop\SDP\patient-profile-work`
+6. Delete worktree: `git worktree remove <worktree-root>`
 
 **Do not create worktree or branch yet — awaiting implementation approval.**
 

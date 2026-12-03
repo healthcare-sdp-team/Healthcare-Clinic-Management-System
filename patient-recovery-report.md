@@ -238,7 +238,7 @@ All 14 pending paths preserved exactly as found:
 
 ## 12. Handover Checkpoint Updated
 
-**Location:** `C:\Users\apira\AppData\Local\Temp\patient-cloud-rehearsal\claude-handover-state.md` (unchanged — authoritative)
+**Location:** `<local-temp>/patient-cloud-rehearsal/claude-handover-state.md` (unchanged — authoritative)
 
 **Next Agent Resume Point:** Read this recovery report → Read handover state → Deliver consolidated approval request for V2 migration 10 + M09 Registration → Continue independent Patient audit work
 

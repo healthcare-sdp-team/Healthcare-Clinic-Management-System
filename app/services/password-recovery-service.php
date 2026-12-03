@@ -207,11 +207,50 @@ final class PasswordRecoveryService
             && $session['expires_at'] > time();
     }
 
+    private function isVerifiedPatientAccount(#[SensitiveParameter] string $accessToken, string $expectedUserId): bool
+    {
+        $normalizedUid = strtolower(trim($expectedUserId));
+        if ($accessToken === '' || preg_match(self::UUID_PATTERN, $normalizedUid) !== 1) {
+            return false;
+        }
+
+        $client = $this->getClient();
+        try {
+            try {
+                $rows = $client->request('POST', '/rest/v1/rpc/get_authenticated_account_access', (object) [], $accessToken);
+            } catch (SupabaseException $error) {
+                if (!in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                    throw $error;
+                }
+                $rows = $client->request(
+                    'GET',
+                    '/rest/v1/user_accounts?select=id,role,status&id=eq.' . rawurlencode($normalizedUid),
+                    null,
+                    $accessToken
+                );
+            }
+        } catch (Throwable $lookupError) {
+            error_log('Password reset succeeded for recovery UID prefix ' . substr($normalizedUid, 0, 8) . ', but Patient role verification failed with status ' . (int) $lookupError->getCode() . '.');
+            return false;
+        }
+
+        $account = is_array($rows) && is_array($rows[0] ?? null) ? $rows[0] : [];
+        $accountId = is_string($account['id'] ?? null) ? strtolower(trim($account['id'])) : '';
+        $role = is_string($account['role'] ?? null) ? strtolower(trim($account['role'])) : '';
+        $status = is_string($account['status'] ?? null) ? strtolower(trim($account['status'])) : '';
+
+        return $accountId !== ''
+            && $accountId === $normalizedUid
+            && $role === 'patient'
+            && $status === 'active';
+    }
+
     public function resetPassword(
         #[SensitiveParameter] string $accessToken,
         #[SensitiveParameter] string $newPassword,
-        #[SensitiveParameter] string $confirmPassword
-    ): void {
+        #[SensitiveParameter] string $confirmPassword,
+        string $expectedUserId = ''
+    ): bool {
         if ($accessToken === '') {
             throw new PasswordRecoverySupabaseException('Your password reset session has expired.', 401);
         }
@@ -236,6 +275,10 @@ final class PasswordRecoveryService
             );
         }
 
+        $isVerifiedPatient = $expectedUserId !== ''
+            ? $this->isVerifiedPatientAccount($accessToken, $expectedUserId)
+            : false;
+
         // Best-effort global revocation of the recovery session token.
         try {
             if (method_exists($client, 'signOutSession')) {
@@ -247,5 +290,7 @@ final class PasswordRecoveryService
             // Password update already succeeded; log safe status code only and still destroy local recovery session.
             error_log('Password reset succeeded, but best-effort global session revocation failed with status ' . $revocationError->getCode() . '.');
         }
+
+        return $isVerifiedPatient;
     }
 }

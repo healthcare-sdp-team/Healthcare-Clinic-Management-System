@@ -184,7 +184,12 @@ if (\$uri === '/__seed_recovery') {
 }
 if (\$uri === '/auth/reset-password.php') {
     \$passwordRecoveryService = new PasswordRecoveryService(new class {
-        public function request(string \$m, string \$p, mixed \$b = null, ?string \$t = null): mixed { return []; }
+        public function request(string \$m, string \$p, mixed \$b = null, ?string \$t = null): mixed {
+            if (\$p === '/rest/v1/rpc/get_authenticated_account_access') {
+                return [['id' => '11111111-1111-4111-8111-111111111111', 'role' => 'patient', 'status' => 'active']];
+            }
+            return [];
+        }
         public function updateUserPassword(string \$token, string \$pw): void {}
         public function signOutSession(string \$token): void {}
     }, 'http://127.0.0.1:{$appPort}/auth/callback.php', ['http://127.0.0.1:{$appPort}']);
@@ -394,6 +399,78 @@ try {
         @unlink($sf);
     }
     @rmdir($docSessDir);
+}
+
+// AUTH-LIMITER-13..16: Trusted Patient role scope for limiter clearing (patient, non-patient, unknown/mismatch, lookup failure)
+$roleTestCases = [
+    [
+        'id' => 'AUTH-LIMITER-13',
+        'label' => 'Verified active patient recovery authorizes Patient limiter clear',
+        'email' => 'patient.scope@example.test',
+        'uid' => '22222222-2222-4222-8222-222222222222',
+        'rows' => [['id' => '22222222-2222-4222-8222-222222222222', 'role' => 'patient', 'status' => 'active']],
+        'throwLookup' => false,
+        'expectClear' => true,
+    ],
+    [
+        'id' => 'AUTH-LIMITER-14',
+        'label' => 'Non-patient (doctor) recovery succeeds without clearing Patient limiter',
+        'email' => 'doctor.scope@example.test',
+        'uid' => '33333333-3333-4333-8333-333333333333',
+        'rows' => [['id' => '33333333-3333-4333-8333-333333333333', 'role' => 'doctor', 'status' => 'active']],
+        'throwLookup' => false,
+        'expectClear' => false,
+    ],
+    [
+        'id' => 'AUTH-LIMITER-15',
+        'label' => 'Unknown role or UID mismatch succeeds without clearing Patient limiter',
+        'email' => 'unknown.scope@example.test',
+        'uid' => '44444444-4444-4444-8444-444444444444',
+        'rows' => [['id' => '99999999-9999-4999-8999-999999999999', 'role' => 'mystery', 'status' => 'active']],
+        'throwLookup' => false,
+        'expectClear' => false,
+    ],
+    [
+        'id' => 'AUTH-LIMITER-16',
+        'label' => 'Role lookup failure leaves password update successful and does not clear limiter',
+        'email' => 'lookupfail.scope@example.test',
+        'uid' => '55555555-5555-4555-8555-555555555555',
+        'rows' => [],
+        'throwLookup' => true,
+        'expectClear' => false,
+    ],
+];
+foreach ($roleTestCases as $tc) {
+    $triggerFiveFailures($tc['email']);
+    $revoked = false;
+    $roleClient = new class($tc['rows'], $tc['throwLookup'], $revoked) {
+        public function __construct(
+            private array $rows,
+            private bool $throwLookup,
+            private bool &$revoked
+        ) {}
+        public function updateUserPassword(string $token, string $pw): void {}
+        public function signOutSession(string $token): void { $this->revoked = true; }
+        public function request(string $m, string $p, mixed $b = null, ?string $t = null): mixed {
+            if ($this->throwLookup) {
+                throw new SupabaseException('Role lookup unavailable', 503);
+            }
+            return $this->rows;
+        }
+    };
+    $roleSvc = new PasswordRecoveryService($roleClient, 'http://localhost:8000/auth/callback.php', ['http://localhost:8000']);
+    $authorized = $roleSvc->resetPassword('rec-tok-role', 'NewStrongPassword123!', 'NewStrongPassword123!', $tc['uid']);
+    if ($authorized) {
+        LoginLimiter::clear($tc['email']);
+    }
+    $lockedAfter = false;
+    try {
+        LoginLimiter::attempt($tc['email'], static fn (): array => ['id' => $tc['uid']]);
+    } catch (AuthDenied) {
+        $lockedAfter = true;
+    }
+    $passedCheck = ($authorized === $tc['expectClear']) && $revoked && ($lockedAfter === !$tc['expectClear']);
+    limAssert($passedCheck, "{$tc['id']}: {$tc['label']}");
 }
 
 $cleanupDir();
