@@ -1,0 +1,11 @@
+{
+  "milestone": "M13.7",
+  "status": "fixed_in_runtime_pending_hosted_user_signup",
+  "target_project": "npraiavmlofapoxbvzof",
+  "server_task": "task-959",
+  "root_cause": "CLINIC_PATIENT_PROVISIONING_SECRET missing from .env/launcher; supabase projects api-keys masks sb_secret_ with U+00B7; unmasked service_role JWT required.",
+  "live_provisioning_probe": "EXPIRE_INTENTS=OK",
+  "mocked_registration_suite": { "passed": 29, "failed": 0, "exit_code": 0 },
+  "http_probes": { "get_register": 200, "bad_csrf": 403, "invalid_form": 422, "preserves_non_sensitive": true, "no_password_repopulate": true },
+  "database_baseline_preserved": { "auth_users": 9, "registration_intents": 1 }
+}

@@ -1,13 +1,13 @@
 # M13.2 — Supabase Recovery Configuration Review (`npraiavmlofapoxbvzof`)
 
-## Read-Only Inspection
-- `GET https://npraiavmlofapoxbvzof.supabase.co/auth/v1/settings` confirmed `external.email = true`, `disable_signup = false`, `mailer_autoconfirm = false`.
-- `SUPABASE_ACCESS_TOKEN` was not present in the local shell environment, so Dashboard-only fields (`SITE_URL`, `uri_allow_list`, SMTP, and HTML email templates) require Dashboard review/approval by the project owner.
+## Confirmed Hosted Configuration (2026-12-02)
 
-## Required Hosted Configuration Changes (Awaiting Owner Approval)
-1. **Authentication -> URL Configuration -> Redirect URLs:**
-   - Add exact testing callback URL: `http://localhost:8000/auth/callback.php` (do **not** use unrestricted wildcards).
-   - Optionally update **Site URL** for testing to `http://localhost:8000` (only if approved; `redirect_to` query parameter works once allowlisted).
-2. **Authentication -> Email Templates -> Reset Password:**
-   - Replace `{{ .ConfirmationURL }}` with `17-proposed-reset-password-template.html` (`http://localhost:8000/auth/callback.php?token_hash={{ .TokenHash }}&type=recovery`).
-   - **Do NOT modify** the **Confirm Signup** email template.
+The project owner completed and confirmed the following six hosted configuration actions on `npraiavmlofapoxbvzof`:
+
+1. Reset Password email subject updated.
+2. Professional blue-header Healthcare Clinic Reset Password HTML template applied (with Reset Password button, Security Notice, fallback URL, and Healthcare Clinic Team footer).
+   - **Reconciliation Note:** The applied Dashboard template differs visually from the earlier draft `17-proposed-reset-password-template.html`, while using the exact approved callback URL contract: `http://localhost:8000/auth/callback.php?token_hash={{ .TokenHash }}&amp;type=recovery`.
+3. Email preview checked.
+4. Template changes saved.
+5. `http://localhost:8000/auth/callback.php` added to Supabase **Redirect URLs** (no wildcards; existing Site URL and existing Redirect URLs preserved).
+6. Existing **Confirm Signup** email template preserved unchanged.
