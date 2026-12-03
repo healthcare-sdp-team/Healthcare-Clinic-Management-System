@@ -77,6 +77,13 @@ if (str_starts_with($uri, '/rest/v1/user_accounts')) {
     echo json_encode([['id' => $uid, 'role' => $role, 'status' => 'active', 'must_change_password' => false]]);
     exit;
 }
+if ($uri === '/rest/v1/rpc/get_authenticated_account_access') {
+    header('Content-Type: application/json');
+    $role = $isDoctor ? 'doctor' : 'patient';
+    $uid = $isDoctor ? '01000000-0000-0000-0000-000000000009' : '01000000-0000-0000-0000-000000000001';
+    echo json_encode([['id' => $uid, 'role' => $role, 'status' => 'active', 'must_change_password' => false, 'has_access' => true]]);
+    exit;
+}
 if ($uri === '/rest/v1/rpc/has_application_access') {
     header('Content-Type: application/json');
     echo 'true';

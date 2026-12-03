@@ -257,9 +257,17 @@
         });
     }
 
+    let formsBound = false;
+
     function bindDeclarativeForms() {
-        document.querySelectorAll('form[data-patient-confirm]').forEach((form) => {
-            form.addEventListener('submit', (event) => {
+        if (formsBound) return;
+        formsBound = true;
+
+        document.addEventListener('submit', (event) => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement)) return;
+
+            if (form.hasAttribute('data-patient-confirm')) {
                 if (form.dataset.patientConfirmed === '1') {
                     const submitBtn = form.querySelector('button[type="submit"]');
                     setLoading(submitBtn, true, form.dataset.patientLoading || 'Submitting...');
@@ -282,15 +290,13 @@
                         }
                     }
                 });
-            });
-        });
+                return;
+            }
 
-        document.querySelectorAll('form[data-patient-loading]').forEach((form) => {
-            if (form.hasAttribute('data-patient-confirm')) return;
-            form.addEventListener('submit', () => {
+            if (form.hasAttribute('data-patient-loading')) {
                 const submitBtn = form.querySelector('button[type="submit"]');
                 setLoading(submitBtn, true, form.dataset.patientLoading || 'Submitting...');
-            });
+            }
         });
 
         window.addEventListener('pageshow', () => {

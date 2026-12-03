@@ -1859,3 +1859,180 @@
     background: var(--surface, #fff);
     font: inherit;
 }
+
+
+/* ==========================================================================
+   M14.1-M14.5 & M15.2: Patient-Scoped Healthcare SaaS Design System
+   ========================================================================== */
+
+.patient-shell {
+    --pat-primary: #2563EB;
+    --pat-primary-hover: #1D4ED8;
+    --pat-navy: #0F172A;
+    --pat-navy-border: #1E293B;
+    --pat-teal: #0D9488;
+    --pat-bg: #F8FAFC;
+    --pat-bg-secondary: #F1F5F9;
+    --pat-surface: #FFFFFF;
+    --pat-text: #0F172A;
+    --pat-text-muted: #64748B;
+    --pat-border: #E2E8F0;
+    --pat-success: #16A34A;
+    --pat-warning: #D97706;
+    --pat-error: #DC2626;
+    --pat-radius-card: 14px;
+    --pat-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    --pat-shadow-hover: 0 10px 24px rgba(15, 23, 42, 0.08);
+    --pat-transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.patient-nav-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 9999;
+    background: linear-gradient(90deg, #2563EB, #0D9488);
+    transform: scaleX(0);
+    transform-origin: left center;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 260ms ease, opacity 160ms ease;
+}
+
+.patient-nav-progress.is-active {
+    opacity: 1;
+    transform: scaleX(0.78);
+}
+
+.patient-shell .dashboard-sidebar {
+    background: var(--pat-navy);
+    border-right: 1px solid var(--pat-navy-border);
+    color: #E2E8F0;
+}
+
+.patient-shell .dashboard-brand,
+.patient-shell .dashboard-brand * {
+    color: #FFFFFF;
+}
+
+.patient-shell .dashboard-brand {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.patient-shell .dashboard-nav-heading {
+    color: #94A3B8;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+}
+
+.patient-shell .dashboard-nav-link {
+    color: #CBD5E1;
+    border-radius: 10px;
+    transition: background-color var(--pat-transition), color var(--pat-transition);
+}
+
+.patient-shell .dashboard-nav-link:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+}
+
+.patient-shell .dashboard-nav-link[aria-current="page"] {
+    background: var(--pat-primary);
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+}
+
+.patient-shell .dashboard-nav-link[aria-current="page"]::before {
+    display: none;
+}
+
+.patient-shell .dashboard-workspace {
+    background: var(--pat-bg);
+}
+
+.patient-shell .dashboard-topbar {
+    background: var(--pat-surface);
+    border-bottom: 1px solid var(--pat-border);
+}
+
+.patient-shell .dashboard-main {
+    max-width: 1280px;
+}
+
+.patient-shell .ui-card {
+    background: var(--pat-surface);
+    border: 1px solid var(--pat-border);
+    border-radius: var(--pat-radius-card);
+    box-shadow: var(--pat-shadow-card);
+}
+
+.patient-shell .doctor-card,
+.patient-shell .patient-consultation-card,
+.patient-shell .patient-appointment-card {
+    border: 1px solid var(--pat-border);
+    border-radius: var(--pat-radius-card);
+    box-shadow: var(--pat-shadow-card);
+    transition: transform var(--pat-transition), box-shadow var(--pat-transition), border-color var(--pat-transition);
+}
+
+.patient-shell .doctor-card:hover,
+.patient-shell .patient-consultation-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--pat-shadow-hover);
+    border-color: #CBD5E1;
+}
+
+.patient-shell .ui-btn--primary {
+    background: var(--pat-primary);
+    border-color: var(--pat-primary);
+}
+
+.patient-shell .ui-btn--primary:hover:not(:disabled) {
+    background: var(--pat-primary-hover);
+    border-color: var(--pat-primary-hover);
+}
+
+.patient-shell :is(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--pat-primary);
+    outline-offset: 2px;
+}
+
+.patient-shell .patient-notification--unread {
+    background: #EFF6FF;
+    border-color: #BFDBFE;
+}
+
+.patient-shell .patient-notification-read {
+    background: var(--pat-bg-secondary);
+    color: #334155;
+}
+
+.patient-shell .patient-profile-edit-control {
+    border: 1px solid var(--pat-border);
+    border-radius: 10px;
+    min-height: 2.75rem;
+    transition: border-color var(--pat-transition), box-shadow var(--pat-transition);
+}
+
+.patient-shell .patient-profile-edit-control:focus {
+    outline: none;
+    border-color: var(--pat-primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .patient-nav-progress,
+    .patient-shell .dashboard-nav-link,
+    .patient-shell .doctor-card,
+    .patient-shell .patient-consultation-card,
+    .patient-shell .patient-appointment-card {
+        transition: none;
+    }
+    .patient-shell .doctor-card:hover,
+    .patient-shell .patient-consultation-card:hover {
+        transform: none;
+    }
+}

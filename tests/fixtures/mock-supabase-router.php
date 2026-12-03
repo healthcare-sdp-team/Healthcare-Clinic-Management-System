@@ -126,6 +126,12 @@ if ($method === 'POST' && $path === '/rest/v1/rpc/provision_patient_account') {
     exit;
 }
 
+if ($method === 'POST' && $path === '/rest/v1/rpc/get_authenticated_account_access') {
+    http_response_code(200);
+    echo json_encode([['id' => $testUuid, 'role' => 'patient', 'status' => 'active', 'must_change_password' => false, 'has_access' => true]]);
+    exit;
+}
+
 if ($method === 'POST' && $path === '/rest/v1/rpc/has_application_access') {
     http_response_code(200);
     echo json_encode(true);

@@ -672,5 +672,40 @@ runTest('REG-26: Upstream error body not leaked in RegistrationSupabaseException
     }
 });
 
+// ============================================================
+// REG-27: Missing CLINIC_PATIENT_PROVISIONING_SECRET fails safely with 503
+// ============================================================
+runTest('REG-27: Missing provisioning secret fails safely with 503 without secret leak', function() {
+    $prevUrl = getenv('SUPABASE_URL');
+    $prevPub = getenv('SUPABASE_PUBLISHABLE_KEY');
+    $prevProv = getenv('CLINIC_PATIENT_PROVISIONING_SECRET');
+
+    putenv('SUPABASE_URL=https://example.supabase.co');
+    putenv('SUPABASE_PUBLISHABLE_KEY=sb_publishable_test_dummy_key');
+    putenv('CLINIC_PATIENT_PROVISIONING_SECRET=');
+
+    try {
+        $realClient = SupabaseClient::fromEnvironment();
+        $service = new RegistrationService($realClient);
+        try {
+            $service->signUp([
+                'full_name' => 'Jane Doe',
+                'email' => 'jane.reg27@example.com',
+                'password' => 'ValidPassword123!',
+            ]);
+            throw new Exception('Expected RegistrationSupabaseException 503');
+        } catch (RegistrationSupabaseException $e) {
+            assertEqual(503, $e->getCode(), 'Missing provisioning secret should map to HTTP 503');
+            if (str_contains($e->getMessage(), 'sb_secret_') || str_contains($e->getMessage(), 'service_role')) {
+                throw new Exception('Error message must not mention secret formats');
+            }
+        }
+    } finally {
+        putenv($prevUrl === false ? 'SUPABASE_URL' : 'SUPABASE_URL=' . $prevUrl);
+        putenv($prevPub === false ? 'SUPABASE_PUBLISHABLE_KEY' : 'SUPABASE_PUBLISHABLE_KEY=' . $prevPub);
+        putenv($prevProv === false ? 'CLINIC_PATIENT_PROVISIONING_SECRET' : 'CLINIC_PATIENT_PROVISIONING_SECRET=' . $prevProv);
+    }
+});
+
 echo "\n=== Summary: $passedCount passed, $failedCount failed ===\n";
 exit($failedCount > 0 ? 1 : 0);

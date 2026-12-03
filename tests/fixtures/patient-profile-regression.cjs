@@ -94,6 +94,8 @@ async function api(request, response) {
             return response.end();
         case '/rest/v1/user_accounts':
             return json(response, [{ id: currentId, role: 'patient', status: 'active', must_change_password: false }]);
+        case '/rest/v1/rpc/get_authenticated_account_access':
+            return json(response, [{ id: currentId, role: 'patient', status: 'active', must_change_password: false, has_access: true }]);
         case '/rest/v1/rpc/has_application_access':
             return json(response, true);
         case '/rest/v1/notifications':
