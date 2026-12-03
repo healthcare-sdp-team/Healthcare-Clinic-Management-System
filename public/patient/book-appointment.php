@@ -145,6 +145,7 @@ if ($isPost) {
 try {
     if (!$bookingSucceeded) {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['profile', 'doctors', 'services', 'unread_count']);
         $profile = $patientService->getProfile();
 
         if (!empty($profile['full_name'])) {
@@ -760,67 +761,84 @@ ob_start();
                             </div>
                         <?php endif; ?>
 
-                        <?php if (
-                            $selectedService !== null &&
-                            $appointmentDate !== ''
-                        ): ?>
+                        <?php
+                        $slotsByDateMap = [];
+                        if ($availabilityLoaded && !empty($availableDates)) {
+                            foreach ($availableDates as $dateKey => $daySlotList) {
+                                $slotsByDateMap[$dateKey] = array_map(
+                                    static fn(array $s): array => [
+                                        'id' => (string) ($s['slot_id'] ?? ''),
+                                        'label' => bookingSlotLabel($s, $timezone),
+                                    ],
+                                    $daySlotList
+                                );
+                            }
+                        }
+                        $hasTimeScheduleContainer =
+                            ($selectedService !== null && $appointmentDate !== '') ||
+                            !empty($slotsByDateMap);
+                        $showTimeSchedule = $selectedService !== null && $appointmentDate !== '';
+                        ?>
 
-                            <div class="booking-schedule">
+                        <?php if ($hasTimeScheduleContainer): ?>
+
+                            <div class="booking-schedule" id="booking-time-schedule"<?= $showTimeSchedule ? '' : ' hidden' ?>>
 
                                 <h3>Available Time Slots</h3>
 
-                                <?php if (empty($slots)): ?>
+                                <p id="booking-no-slots-message"<?= ($showTimeSchedule && empty($slots)) ? '' : ' hidden' ?>>
+                                    No available slots were found.
+                                    Please select another date or service.
+                                </p>
 
-                                    <p>
-                                        No available slots were found.
-                                        Please select another date or service.
-                                    </p>
+                                <div class="booking-field" id="booking-slot-field"<?= ($showTimeSchedule && !empty($slots)) ? '' : ' hidden' ?>>
 
-                                <?php else: ?>
+                                    <label for="slot-id">
+                                        Consultation Time
+                                    </label>
 
-                                    <div class="booking-field">
+                                    <select id="slot-id"
+                                            name="slot_id"
+                                            <?= ($showTimeSchedule && !empty($slots)) ? 'required' : '' ?>>
 
-                                        <label for="slot-id">
-                                            Consultation Time
-                                        </label>
+                                        <option value="">
+                                            Select available time
+                                        </option>
 
-                                        <select id="slot-id"
-                                                name="slot_id"
-                                                required>
+                                        <?php foreach ($slots as $slot): ?>
 
-                                            <option value="">
-                                                Select available time
+                                            <option
+                                                value="<?= dashboardEscape(
+                                                    $slot['slot_id']
+                                                ) ?>"
+                                                <?= $slotId === $slot['slot_id']
+                                                    ? 'selected' : '' ?>
+                                            >
+
+                                                <?= dashboardEscape(
+                                                    bookingSlotLabel(
+                                                        $slot,
+                                                        $timezone
+                                                    )
+                                                ) ?>
+
                                             </option>
 
-                                            <?php foreach ($slots as $slot): ?>
+                                        <?php endforeach; ?>
 
-                                                <option
-                                                    value="<?= dashboardEscape(
-                                                        $slot['slot_id']
-                                                    ) ?>"
-                                                    <?= $slotId === $slot['slot_id']
-                                                        ? 'selected' : '' ?>
-                                                >
+                                    </select>
 
-                                                    <?= dashboardEscape(
-                                                        bookingSlotLabel(
-                                                            $slot,
-                                                            $timezone
-                                                        )
-                                                    ) ?>
-
-                                                </option>
-
-                                            <?php endforeach; ?>
-
-                                        </select>
-
-                                    </div>
-
-                                <?php endif; ?>
+                                </div>
 
                             </div>
 
+                        <?php endif; ?>
+
+                        <?php if (!empty($slotsByDateMap)): ?>
+                            <script id="booking-slots-data" type="application/json"><?= json_encode(
+                                $slotsByDateMap,
+                                JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+                            ) ?></script>
                         <?php endif; ?>
 
                         <div class="booking-field">
@@ -935,6 +953,72 @@ ob_start();
     <?php endif; ?>
 
 </div>
+
+<script>
+    (function () {
+        const dateSelect = document.getElementById('appointment-date');
+        const dataNode = document.getElementById('booking-slots-data');
+        const scheduleEl = document.getElementById('booking-time-schedule');
+        const slotField = document.getElementById('booking-slot-field');
+        const slotSelect = document.getElementById('slot-id');
+        const emptyMsg = document.getElementById('booking-no-slots-message');
+        if (!dateSelect || !dataNode || !scheduleEl || !slotField || !slotSelect) {
+            return;
+        }
+        let slotsByDate = {};
+        try {
+            slotsByDate = JSON.parse(dataNode.textContent || '{}') || {};
+        } catch (_) {
+            return;
+        }
+        const summaryDateStrong = Array.from(
+            document.querySelectorAll('.booking-summary-item')
+        ).find((item) => item.querySelector('span')?.textContent?.trim() === 'Date')?.querySelector('strong');
+
+        dateSelect.addEventListener('change', () => {
+            const chosenDate = dateSelect.value;
+            if (summaryDateStrong) {
+                summaryDateStrong.textContent = chosenDate || 'Not selected';
+            }
+            if (!chosenDate) {
+                scheduleEl.hidden = true;
+                slotField.hidden = true;
+                if (emptyMsg) {
+                    emptyMsg.hidden = true;
+                }
+                slotSelect.required = false;
+                slotSelect.value = '';
+                return;
+            }
+            const daySlots = Array.isArray(slotsByDate[chosenDate]) ? slotsByDate[chosenDate] : [];
+            scheduleEl.hidden = false;
+            slotSelect.innerHTML = '';
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Select available time';
+            slotSelect.appendChild(placeholder);
+            if (daySlots.length === 0) {
+                slotField.hidden = true;
+                slotSelect.required = false;
+                if (emptyMsg) {
+                    emptyMsg.hidden = false;
+                }
+                return;
+            }
+            daySlots.forEach((slot) => {
+                const opt = document.createElement('option');
+                opt.value = String(slot.id || '');
+                opt.textContent = String(slot.label || '');
+                slotSelect.appendChild(opt);
+            });
+            slotField.hidden = false;
+            slotSelect.required = true;
+            if (emptyMsg) {
+                emptyMsg.hidden = true;
+            }
+        });
+    })();
+</script>
 
 <?php $content = ob_get_clean(); ?>
 

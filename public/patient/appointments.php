@@ -71,6 +71,7 @@ try {
         $loadError = 'Unable to load your appointments. Please try again.';
     } elseif ($previewState === null) {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['profile', 'unread_count', 'appointment_labels', 'appointments']);
         $profile = $patientService->getProfile();
 
         if ($profile === null) {
@@ -164,8 +165,8 @@ foreach ($appointments as $appointment) {
     }
 }
 
-$doctorCodes = $previewState === null && $filteredAppointments !== []
-    ? $patientService->resolveAppointmentDoctorCodes(array_column($filteredAppointments, 'id'))
+$doctorCodes = $previewState === null && $appointments !== []
+    ? $patientService->resolveAppointmentDoctorCodes(array_column($appointments, 'id'))
     : [];
 
 ob_start();
@@ -372,43 +373,55 @@ ob_start();
 
         <p class="appointment-result-count">
 
-            Showing <?= count($filteredAppointments) ?>
+            Showing <span id="appointment-result-count"><?= count($filteredAppointments) ?></span>
             of <?= $totalAppointments ?> appointments
 
         </p>
 
-        <?php if (empty($filteredAppointments)): ?>
+        <!-- Empty state -->
 
-            <!-- Empty state -->
+        <div class="appointment-empty" id="appointment-empty-state"<?= empty($filteredAppointments) ? '' : ' hidden' ?>>
 
-            <div class="appointment-empty">
+            <i data-lucide="calendar-x"></i>
 
-                <i data-lucide="calendar-x"></i>
+            <h3>No matching appointments</h3>
 
-                <h3>No matching appointments</h3>
+            <p>
+                Try changing your search or appointment status.
+            </p>
 
-                <p>
-                    Try changing your search or appointment status.
-                </p>
+            <a href="<?= dashboardEscape($resetUrl) ?>"
+               id="appointment-empty-reset"
+               class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
 
-                <a href="<?= dashboardEscape($resetUrl) ?>"
-                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+                <span class="ui-btn__text">
+                    Clear Filters
+                </span>
 
-                    <span class="ui-btn__text">
-                        Clear Filters
-                    </span>
+            </a>
 
-                </a>
+        </div>
 
-            </div>
+        <div class="appointment-list" id="appointment-list"<?= empty($filteredAppointments) ? ' hidden' : '' ?>>
 
-        <?php else: ?>
+            <?php foreach ($appointments as $appointment): ?>
 
-            <div class="appointment-list">
+                <?php
+                $appointmentSearchText = implode(' ', [
+                    $appointment['reference'],
+                    $appointment['doctor'],
+                    $appointment['service'],
+                    $appointment['clinic'],
+                    $appointment['date'],
+                ]);
+                $isInitialMatch =
+                    ($search === '' || mb_stripos($appointmentSearchText, $search, 0, 'UTF-8') !== false) &&
+                    ($status === 'all' || $appointment['status'] === $status);
+                ?>
 
-                <?php foreach ($filteredAppointments as $appointment): ?>
-
-                    <article class="appointment-card">
+                <article class="appointment-card"
+                         data-search="<?= dashboardEscape(strtolower($appointmentSearchText)) ?>"
+                         data-status="<?= dashboardEscape((string) $appointment['status']) ?>"<?= $isInitialMatch ? '' : ' style="display:none"' ?>>
 
                         <div class="appointment-card-header">
 
@@ -566,11 +579,75 @@ ob_start();
             </div>
 
         <?php endif; ?>
-        <?php endif; ?>
 
     </section>
 
 </div>
+
+<script>
+    (function () {
+        const form = document.querySelector('form.appointment-filter-form');
+        const searchInput = document.getElementById('appointment-search');
+        const statusSelect = document.getElementById('appointment-status');
+        const listEl = document.getElementById('appointment-list');
+        const emptyEl = document.getElementById('appointment-empty-state');
+        const countEl = document.getElementById('appointment-result-count');
+        const resetBtn = form ? form.querySelector('a.ui-btn') : null;
+        const emptyResetBtn = document.getElementById('appointment-empty-reset');
+        if (!form || !searchInput || !statusSelect || !listEl) {
+            return;
+        }
+        const cards = Array.from(listEl.querySelectorAll('article.appointment-card'));
+
+        function applyFilters(syncUrl) {
+            const q = searchInput.value.trim().toLowerCase();
+            const status = statusSelect.value || 'all';
+            let visible = 0;
+            for (let i = 0; i < cards.length; i += 1) {
+                const card = cards[i];
+                const haystack = card.dataset.search || '';
+                const cardStatus = card.dataset.status || '';
+                const match = (!q || haystack.includes(q)) && (status === 'all' || cardStatus === status);
+                card.style.display = match ? '' : 'none';
+                if (match) {
+                    visible += 1;
+                }
+            }
+            if (countEl) {
+                countEl.textContent = String(visible);
+            }
+            listEl.hidden = visible === 0;
+            if (emptyEl) {
+                emptyEl.hidden = visible > 0;
+            }
+            if (syncUrl && window.history && typeof window.history.replaceState === 'function') {
+                const params = new URLSearchParams(window.location.search);
+                if (searchInput.value.trim()) params.set('search', searchInput.value.trim());
+                else params.delete('search');
+                if (status && status !== 'all') params.set('status', status);
+                else params.delete('status');
+                const nextUrl = '/patient/appointments.php' + (params.toString() ? '?' + params.toString() : '');
+                window.history.replaceState({}, '', nextUrl);
+            }
+        }
+
+        function resetFilters(e) {
+            e.preventDefault();
+            searchInput.value = '';
+            statusSelect.value = 'all';
+            applyFilters(true);
+        }
+
+        searchInput.addEventListener('input', () => applyFilters(true));
+        statusSelect.addEventListener('change', () => applyFilters(true));
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            applyFilters(true);
+        });
+        if (resetBtn) resetBtn.addEventListener('click', resetFilters);
+        if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetFilters);
+    })();
+</script>
 
 <?php
 $content = ob_get_clean();

@@ -10,6 +10,10 @@ require_once __DIR__ . '/../../app/services/patient-service.php';
 
 // Allow only authenticated patients.
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 
 $doctors = [];
 $patientName = 'Patient';
@@ -19,6 +23,7 @@ $directoryError = false;
 try {
 
     $patientService = new PatientService($account);
+    $patientService->prefetch(['doctors', 'profile', 'unread_count']);
 
     $doctors = $patientService->getDoctors();
 
@@ -241,8 +246,8 @@ ob_start();
 
         <?php if (!$directoryError): ?>
 
-            <p>
-                <?= count($filteredDoctors) ?>
+            <p id="doctor-result-count-text">
+                <span id="doctor-result-count"><?= count($filteredDoctors) ?></span>
                 doctor(s) found
             </p>
 
@@ -268,7 +273,7 @@ ob_start();
 
         </div>
 
-    <?php elseif (empty($filteredDoctors)): ?>
+    <?php elseif (empty($doctors)): ?>
 
         <div class="doctor-empty">
 
@@ -284,11 +289,33 @@ ob_start();
 
     <?php else: ?>
 
-        <div class="doctor-grid">
+        <div class="doctor-empty" id="doctors-empty-state"<?= empty($filteredDoctors) ? '' : ' hidden' ?>>
 
-            <?php foreach ($filteredDoctors as $doctor): ?>
+            <i data-lucide="search"></i>
+
+            <h3>No doctors found</h3>
+
+            <p>
+                Try another name or change your filters.
+            </p>
+
+        </div>
+
+        <div class="doctor-grid" id="doctor-grid"<?= empty($filteredDoctors) ? ' hidden' : '' ?>>
+
+            <?php foreach ($doctors as $doctor): ?>
 
                 <?php
+
+                $doctorNameValue = (string) ($doctor['full_name'] ?? '');
+                $doctorSpecList = $doctor['specialisations'] ?? [];
+                $doctorClinicList = array_values(array_unique(array_column(
+                    $doctor['assignments'] ?? [],
+                    'clinic'
+                )));
+                $isInitialMatch = ($search === '' || stripos($doctorNameValue, $search) !== false)
+                    && ($specialisation === '' || in_array($specialisation, $doctorSpecList, true))
+                    && ($clinic === '' || in_array($clinic, $doctorClinicList, true));
 
                 $doctorCode = (string) (
                     $doctor['doctor_code'] ?? ''
@@ -296,21 +323,20 @@ ob_start();
 
                 $doctorSpecialisations = implode(
                     ', ',
-                    $doctor['specialisations'] ?? []
+                    $doctorSpecList
                 );
 
-                $doctorClinics = array_unique(
-                    array_column(
-                        $doctor['assignments'] ?? [],
-                        'clinic'
-                    )
-                );
+                $doctorClinics = $doctorClinicList;
 
                 ob_start();
 
                 ?>
 
-                <div class="doctor-profile">
+                <div class="doctor-profile"
+                     data-doctor-name="<?= dashboardEscape(strtolower($doctorNameValue)) ?>"
+                     data-doctor-specialisations="<?= dashboardEscape((string) json_encode(array_values($doctorSpecList))) ?>"
+                     data-doctor-clinics="<?= dashboardEscape((string) json_encode($doctorClinicList)) ?>"
+                     data-initial-match="<?= $isInitialMatch ? '1' : '0' ?>">
 
                     <div class="doctor-avatar">
 
@@ -431,6 +457,89 @@ ob_start();
     <?php endif; ?>
 
 </div>
+
+<script>
+    (function () {
+        const form = document.querySelector('form.doctor-filter');
+        const searchInput = document.getElementById('search');
+        const specSelect = document.getElementById('specialisation');
+        const clinicSelect = document.getElementById('clinic');
+        const grid = document.getElementById('doctor-grid');
+        const emptyState = document.getElementById('doctors-empty-state');
+        const countEl = document.getElementById('doctor-result-count');
+        const resetLink = form ? form.querySelector('a[href="/patient/doctors.php"]') : null;
+        if (!form || !searchInput || !specSelect || !clinicSelect || !grid) {
+            return;
+        }
+        const items = Array.from(grid.querySelectorAll('.doctor-profile')).map((profile) => {
+            let specs = [];
+            let clinics = [];
+            try { specs = JSON.parse(profile.dataset.doctorSpecialisations || '[]'); } catch (_) {}
+            try { clinics = JSON.parse(profile.dataset.doctorClinics || '[]'); } catch (_) {}
+            const card = profile.closest('.ui-card') || profile.parentElement;
+            if (profile.dataset.initialMatch === '0' && card) {
+                card.style.display = 'none';
+            }
+            return {
+                card,
+                name: profile.dataset.doctorName || '',
+                specs: Array.isArray(specs) ? specs : [],
+                clinics: Array.isArray(clinics) ? clinics : [],
+            };
+        });
+
+        function applyFilters(syncUrl) {
+            const q = searchInput.value.trim().toLowerCase();
+            const spec = specSelect.value;
+            const clinic = clinicSelect.value;
+            let visible = 0;
+            for (let i = 0; i < items.length; i += 1) {
+                const item = items[i];
+                const match = (!q || item.name.includes(q))
+                    && (!spec || item.specs.includes(spec))
+                    && (!clinic || item.clinics.includes(clinic));
+                if (item.card) {
+                    item.card.style.display = match ? '' : 'none';
+                }
+                if (match) {
+                    visible += 1;
+                }
+            }
+            if (countEl) {
+                countEl.textContent = String(visible);
+            }
+            grid.hidden = visible === 0;
+            if (emptyState) {
+                emptyState.hidden = visible > 0;
+            }
+            if (syncUrl && window.history && typeof window.history.replaceState === 'function') {
+                const params = new URLSearchParams();
+                if (searchInput.value.trim()) params.set('search', searchInput.value.trim());
+                if (spec) params.set('specialisation', spec);
+                if (clinic) params.set('clinic', clinic);
+                const nextUrl = '/patient/doctors.php' + (params.toString() ? '?' + params.toString() : '');
+                window.history.replaceState({}, '', nextUrl);
+            }
+        }
+
+        searchInput.addEventListener('input', () => applyFilters(true));
+        specSelect.addEventListener('change', () => applyFilters(true));
+        clinicSelect.addEventListener('change', () => applyFilters(true));
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            applyFilters(true);
+        });
+        if (resetLink) {
+            resetLink.addEventListener('click', (e) => {
+                e.preventDefault();
+                searchInput.value = '';
+                specSelect.value = '';
+                clinicSelect.value = '';
+                applyFilters(true);
+            });
+        }
+    })();
+</script>
 
 <?php $content = ob_get_clean(); ?>
 

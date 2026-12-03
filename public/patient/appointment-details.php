@@ -166,6 +166,7 @@ if ($previewState !== null) {
 
     try {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['profile', 'unread_count']);
         $appointment = $patientService->getAppointmentDetails($reference);
 
         if ($appointment === null) {

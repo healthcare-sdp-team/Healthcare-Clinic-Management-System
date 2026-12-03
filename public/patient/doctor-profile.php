@@ -10,6 +10,10 @@ require_once __DIR__ . '/../../app/services/patient-service.php';
 
 // Allow only authenticated patients.
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 
 // Default page values.
 $patientName = 'Patient';
@@ -27,6 +31,7 @@ if ($doctorCode !== '' && strlen($doctorCode) <= 100) {
     try {
 
         $patientService = new PatientService($account);
+        $patientService->prefetch(['doctors', 'profile', 'unread_count']);
 
         $selectedDoctor = $patientService->getDoctorByCode(
             $doctorCode

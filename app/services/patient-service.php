@@ -24,7 +24,22 @@ final class PatientService
 
     private bool $cachedProfileIncludesPersonal = false;
 
-    public function __construct(array $account)
+    private ?int $cachedUnreadCount = null;
+
+    private ?array $cachedDoctors = null;
+
+    private ?array $cachedEligibleServices = null;
+
+    /** @var array<int, array> */
+    private array $cachedNotificationsByLimit = [];
+
+    private ?array $cachedConsultationHistory = null;
+
+    private ?array $cachedAppointmentLabels = null;
+
+    private ?array $cachedAppointments = null;
+
+    public function __construct(array $account, ?SupabaseClient $client = null)
     {
         $session = $_SESSION['auth'] ?? [];
 
@@ -42,11 +57,296 @@ final class PatientService
             );
         }
 
-        $this->client = SupabaseClient::fromEnvironment();
+        $this->client = $client ?? (function_exists('authGuardClient') ? authGuardClient() : null) ?? SupabaseClient::fromEnvironment();
 
         $this->accessToken = $session['access'];
 
         $this->accountId = $account['id'];
+    }
+
+    private function mutationClient(): SupabaseClient
+    {
+        // Use a fresh un-pooled client for state-changing RPCs so libcurl never silently
+        // retries a mutation when an inherited keep-alive socket closes before returning bytes.
+        return SupabaseClient::fromEnvironment();
+    }
+
+    /**
+     * Concurrently prefetch independent read-only Patient datasets via curl_multi.
+     * Falls back silently per key on non-2xx or transport errors so callers handle errors identically.
+     *
+     * @param list<string> $keys Supported: profile, profile_personal, unread_count, doctors, services, notifications, consultation_history
+     */
+    public function prefetch(array $keys, array $options = []): void
+    {
+        $config = require __DIR__ . '/../config/supabase.php';
+        $baseUrl = rtrim((string) ($config['SUPABASE_URL'] ?? ''), '/');
+        $pub = (string) ($config['SUPABASE_PUBLISHABLE_KEY'] ?? '');
+        $apiKey = $pub !== '' ? $pub : (string) ($config['SUPABASE_ANON_KEY'] ?? '');
+        if ($baseUrl === '' || $apiKey === '' || !function_exists('curl_multi_init')) {
+            return;
+        }
+        $connectTimeout = max(1, (int) ($config['SUPABASE_CONNECT_TIMEOUT_SECONDS'] ?? 5));
+        $timeout = max($connectTimeout, (int) ($config['SUPABASE_TIMEOUT_SECONDS'] ?? 15));
+
+        $requests = [];
+        foreach (array_unique($keys) as $key) {
+            if ($key === 'profile' && !$this->cachedProfileLoaded) {
+                $q = http_build_query([
+                    'select' => 'id,account_id,patient_code,full_name,contact_number',
+                    'account_id' => 'eq.' . $this->accountId,
+                    'limit' => 2,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['profile'] = ['GET', '/rest/v1/patient_profiles?' . $q, null, null];
+            } elseif ($key === 'profile_personal' && (!$this->cachedProfileLoaded || !$this->cachedProfileIncludesPersonal)) {
+                $q = http_build_query([
+                    'select' => 'id,account_id,patient_code,full_name,contact_number,date_of_birth,gender,address',
+                    'account_id' => 'eq.' . $this->accountId,
+                    'limit' => 2,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['profile_personal'] = ['GET', '/rest/v1/patient_profiles?' . $q, null, null];
+            } elseif ($key === 'unread_count' && $this->cachedUnreadCount === null) {
+                $q = http_build_query([
+                    'select' => 'id',
+                    'recipient_id' => 'eq.' . $this->accountId,
+                    'is_read' => 'eq.false',
+                    'limit' => 1,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['unread_count'] = ['GET', '/rest/v1/notifications?' . $q, null, 'count=exact'];
+            } elseif ($key === 'doctors' && $this->cachedDoctors === null) {
+                $requests['doctors'] = ['POST', '/rest/v1/rpc/list_public_doctors', ['after_code' => '', 'page_size' => 100], null];
+            } elseif ($key === 'services' && $this->cachedEligibleServices === null) {
+                $requests['services'] = ['POST', '/rest/v1/rpc/list_eligible_clinic_services', new stdClass(), null];
+            } elseif ($key === 'notifications') {
+                $limit = max(1, min((int) ($options['notifications_limit'] ?? 5), 50));
+                if (!isset($this->cachedNotificationsByLimit[$limit])) {
+                    $q = http_build_query([
+                        'select' => 'id,type,title,message,reference_type,reference_id,is_read,created_at',
+                        'recipient_id' => 'eq.' . $this->accountId,
+                        'order' => 'created_at.desc,id.asc',
+                        'limit' => $limit,
+                    ], '', '&', PHP_QUERY_RFC3986);
+                    $requests['notifications:' . $limit] = ['GET', '/rest/v1/notifications?' . $q, null, null];
+                }
+            } elseif ($key === 'appointment_labels' && $this->cachedAppointmentLabels === null) {
+                $q = http_build_query([
+                    'select' => self::APPOINTMENT_LABELS_COLUMNS,
+                    'order' => 'appointment_code.asc',
+                    'limit' => 100,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['appointment_labels'] = ['GET', '/rest/v1/' . self::APPOINTMENT_LABELS_RPC . '?' . $q, null, 'count=exact'];
+            } elseif ($key === 'consultation_history' && $this->cachedConsultationHistory === null) {
+                $q = http_build_query([
+                    'select' => 'consultation_id,consultation_code,completed_at,published_at',
+                    'order' => 'completed_at.desc,consultation_id.asc',
+                    'limit' => 100,
+                    'offset' => 0,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['consultation_history'] = ['GET', '/rest/v1/' . self::CONSULTATION_HISTORY_RPC . '?' . $q, null, 'count=exact'];
+            } elseif ($key === 'appointments' && $this->cachedAppointments === null) {
+                $q = http_build_query([
+                    'select' => implode(',', [
+                        'id',
+                        'appointment_code',
+                        'patient_id',
+                        'doctor_id',
+                        'clinic_id',
+                        'clinic_service_id',
+                        'slot_id',
+                        'appointment_start',
+                        'appointment_end',
+                        'booking_reason',
+                        'status',
+                        'version',
+                        'cancelled_at',
+                        'created_at',
+                    ]),
+                    'order' => 'appointment_code.asc',
+                    'limit' => 100,
+                ], '', '&', PHP_QUERY_RFC3986);
+                $requests['appointments'] = ['GET', '/rest/v1/appointments?' . $q, null, 'count=exact'];
+            }
+        }
+
+        if (count($requests) < 2) {
+            return;
+        }
+
+        $mh = curl_multi_init();
+        $handles = [];
+        $ranges = [];
+
+        try {
+            foreach ($requests as $key => [$method, $path, $body, $prefer]) {
+                $ch = curl_init();
+                if ($ch === false) {
+                    continue;
+                }
+                $headers = [
+                    'Accept: application/json',
+                    'apikey: ' . $apiKey,
+                    'Authorization: Bearer ' . $this->accessToken,
+                ];
+                if ($prefer !== null) {
+                    $headers[] = 'Prefer: ' . $prefer;
+                }
+                $ranges[$key] = null;
+                $opts = [
+                    CURLOPT_URL => $baseUrl . $path,
+                    CURLOPT_CUSTOMREQUEST => $method,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_FOLLOWLOCATION => false,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+                    CURLOPT_TCP_KEEPALIVE => 1,
+                    CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+                    CURLOPT_TIMEOUT => $timeout,
+                ];
+                if ($prefer === 'count=exact') {
+                    $opts[CURLOPT_HEADERFUNCTION] = static function ($h, string $line) use (&$ranges, $key): int {
+                        if (stripos($line, 'Content-Range:') === 0) {
+                            $ranges[$key] = trim(substr($line, strlen('Content-Range:')));
+                        }
+                        return strlen($line);
+                    };
+                }
+                if ($body !== null) {
+                    $opts[CURLOPT_POSTFIELDS] = json_encode($body, JSON_THROW_ON_ERROR);
+                    $headers[] = 'Content-Type: application/json';
+                }
+                $opts[CURLOPT_HTTPHEADER] = $headers;
+                curl_setopt_array($ch, $opts);
+                curl_multi_add_handle($mh, $ch);
+                $handles[$key] = $ch;
+            }
+
+            $active = null;
+            do {
+                $mrc = curl_multi_exec($mh, $active);
+                if ($active > 0 && curl_multi_select($mh, 0.05) === -1) {
+                    usleep(1000);
+                }
+            } while ($active > 0 && $mrc === CURLM_OK);
+
+            foreach ($handles as $key => $ch) {
+                $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                $raw = curl_multi_getcontent($ch);
+                curl_multi_remove_handle($mh, $ch);
+                unset($handles[$key]);
+                if ($status < 200 || $status >= 300 || !is_string($raw) || $raw === '') {
+                    continue;
+                }
+                $data = json_decode($raw, true);
+                if (!is_array($data)) {
+                    continue;
+                }
+
+                if (($key === 'profile' || $key === 'profile_personal') && count($data) <= 1) {
+                    $this->cachedProfile = $data[0] ?? null;
+                    $this->cachedProfileLoaded = true;
+                    $this->cachedProfileIncludesPersonal = ($key === 'profile_personal');
+                } elseif ($key === 'unread_count') {
+                    $rangeHeader = $ranges[$key] ?? null;
+                    if (is_string($rangeHeader) && preg_match('~/([0-9]+)$~D', $rangeHeader, $m)) {
+                        $this->cachedUnreadCount = (int) $m[1];
+                    }
+                } elseif ($key === 'doctors' && array_is_list($data) && count($data) < 100) {
+                    $this->cachedDoctors = $data;
+                } elseif ($key === 'services' && array_is_list($data)) {
+                    $this->cachedEligibleServices = $data;
+                } elseif (str_starts_with($key, 'notifications:')) {
+                    $lim = (int) substr($key, strlen('notifications:'));
+                    $this->cachedNotificationsByLimit[$lim] = $data;
+                    if ($this->cachedUnreadCount === null && count($data) < $lim) {
+                        $unread = 0;
+                        foreach ($data as $n) {
+                            if (empty($n['is_read'])) {
+                                $unread++;
+                            }
+                        }
+                        $this->cachedUnreadCount = $unread;
+                    }
+                } elseif ($key === 'appointment_labels' && array_is_list($data)) {
+                    $rangeHeader = $ranges[$key] ?? null;
+                    $totalCount = (is_string($rangeHeader) && preg_match('~/([0-9]+)$~D', $rangeHeader, $m)) ? (int) $m[1] : null;
+                    if (($totalCount !== null && count($data) >= $totalCount) || ($totalCount === null && count($data) < 100)) {
+                        $labels = [];
+                        $valid = true;
+                        foreach ($data as $row) {
+                            $code = is_array($row) ? ($row['appointment_code'] ?? null) : null;
+                            if (!is_string($code) || $code === '' || isset($labels[$code])) {
+                                $valid = false;
+                                break;
+                            }
+                            $labels[$code] = $row;
+                        }
+                        if ($valid) {
+                            $this->cachedAppointmentLabels = $labels;
+                        }
+                    }
+                } elseif ($key === 'consultation_history' && array_is_list($data)) {
+                    $rangeHeader = $ranges[$key] ?? null;
+                    $totalCount = (is_string($rangeHeader) && preg_match('~/([0-9]+)$~D', $rangeHeader, $m)) ? (int) $m[1] : null;
+                    if (($totalCount !== null && count($data) >= $totalCount) || ($totalCount === null && count($data) < 100)) {
+                        $history = [];
+                        $valid = true;
+                        foreach ($data as $row) {
+                            if (!is_array($row)) {
+                                $valid = false;
+                                break;
+                            }
+                            $cid = $row['consultation_id'] ?? null;
+                            $ccode = $row['consultation_code'] ?? null;
+                            if (!is_string($cid) || !self::isConsultationId($cid) || !is_string($ccode) || trim($ccode) === '' || isset($history[strtolower($cid)])) {
+                                $valid = false;
+                                break;
+                            }
+                            try {
+                                $history[strtolower($cid)] = [
+                                    'consultation_id' => strtolower($cid),
+                                    'consultation_code' => $ccode,
+                                    'completed_at' => self::consultationTimestamp($row['completed_at'] ?? null),
+                                    'published_at' => self::consultationTimestamp($row['published_at'] ?? null),
+                                ];
+                            } catch (Throwable) {
+                                $valid = false;
+                                break;
+                            }
+                        }
+                        if ($valid) {
+                            $this->cachedConsultationHistory = array_values($history);
+                        }
+                    }
+                } elseif ($key === 'appointments' && array_is_list($data)) {
+                    $rangeHeader = $ranges[$key] ?? null;
+                    $totalCount = (is_string($rangeHeader) && preg_match('~/([0-9]+)$~D', $rangeHeader, $m)) ? (int) $m[1] : null;
+                    if (($totalCount !== null && count($data) >= $totalCount) || ($totalCount === null && count($data) < 100)) {
+                        $appts = [];
+                        $valid = true;
+                        foreach ($data as $row) {
+                            $code = is_array($row) ? ($row['appointment_code'] ?? null) : null;
+                            if (!is_string($code) || $code === '' || isset($appts[$code])) {
+                                $valid = false;
+                                break;
+                            }
+                            $appts[$code] = $row;
+                        }
+                        if ($valid) {
+                            $this->cachedAppointments = array_values($appts);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable) {
+            // Safe fallback: individual service methods will fetch normally.
+        } finally {
+            foreach ($handles as $ch) {
+                curl_multi_remove_handle($mh, $ch);
+            }
+            unset($handles);
+            curl_multi_close($mh);
+        }
     }
 
     // Get the authenticated patient's profile.
@@ -172,7 +472,7 @@ final class PatientService
         $this->cachedProfileLoaded = false;
         $this->cachedProfileIncludesPersonal = false;
         try {
-            $response = $this->client->request('POST', '/rest/v1/rpc/update_patient_profile', [
+            $response = $this->mutationClient()->request('POST', '/rest/v1/rpc/update_patient_profile', [
                 'p_patch' => (object) $validated['values'],
                 'p_expected' => (object) self::getProfileEditSnapshot($expected),
             ], $this->accessToken);
@@ -202,25 +502,32 @@ final class PatientService
             return [];
         }
 
-        $appointments = $this->getAppointmentPages('appointments', [
-            'select' => implode(',', [
-                'id',
-                'appointment_code',
-                'patient_id',
-                'doctor_id',
-                'clinic_id',
-                'clinic_service_id',
-                'slot_id',
-                'appointment_start',
-                'appointment_end',
-                'booking_reason',
-                'status',
-                'version',
-                'cancelled_at',
-                'created_at',
-            ]),
-            'patient_id' => 'eq.' . $profile['id'],
-        ]);
+        if ($this->cachedAppointments !== null) {
+            $appointments = array_values(array_filter(
+                $this->cachedAppointments,
+                static fn(array $row): bool => ($row['patient_id'] ?? null) === $profile['id']
+            ));
+        } else {
+            $appointments = $this->getAppointmentPages('appointments', [
+                'select' => implode(',', [
+                    'id',
+                    'appointment_code',
+                    'patient_id',
+                    'doctor_id',
+                    'clinic_id',
+                    'clinic_service_id',
+                    'slot_id',
+                    'appointment_start',
+                    'appointment_end',
+                    'booking_reason',
+                    'status',
+                    'version',
+                    'cancelled_at',
+                    'created_at',
+                ]),
+                'patient_id' => 'eq.' . $profile['id'],
+            ]);
+        }
 
         usort($appointments, static fn(array $a, array $b): int =>
             new DateTimeImmutable($b['appointment_start']) <=> new DateTimeImmutable($a['appointment_start'])
@@ -237,7 +544,7 @@ final class PatientService
             return [];
         }
 
-        $labels = $this->getAppointmentPages(self::APPOINTMENT_LABELS_RPC, [
+        $labels = $this->cachedAppointmentLabels ?? $this->getAppointmentPages(self::APPOINTMENT_LABELS_RPC, [
             'select' => self::APPOINTMENT_LABELS_COLUMNS,
         ]);
 
@@ -468,7 +775,7 @@ final class PatientService
         }
 
         try {
-            $response = $this->client->request(
+            $response = $this->mutationClient()->request(
                 'POST',
                 '/rest/v1/rpc/respond_to_doctor_appointment_reschedule',
                 ['request' => $proposal['id'], 'accept' => $accept],
@@ -509,7 +816,7 @@ final class PatientService
         }
 
         try {
-            $response = $this->client->request(
+            $response = $this->mutationClient()->request(
                 'POST',
                 '/rest/v1/rpc/cancel_patient_appointment',
                 ['appointment' => $appointment['id'], 'expected_version' => $appointment['version'], 'reason' => $reason],
@@ -553,13 +860,19 @@ final class PatientService
         return $appointment;
     }
 
-    private function requestAppointmentRows(string $resource, array $query): array
-    {
+    private function requestAppointmentRows(
+        string $resource,
+        array $query,
+        ?string $prefer = null,
+        ?string &$contentRange = null
+    ): array {
         $rows = $this->client->request(
             'GET',
             '/rest/v1/' . $resource . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986),
             null,
-            $this->accessToken
+            $this->accessToken,
+            $prefer,
+            $contentRange
         );
         if (!is_array($rows) || !array_is_list($rows)) {
             throw new SupabaseException('Invalid appointment response.');
@@ -572,10 +885,15 @@ final class PatientService
     {
         $query += ['order' => 'appointment_code.asc', 'limit' => 100];
         $rows = [];
+        $totalCount = null;
 
-        // Continue until an empty page, even if PostgREST caps pages below the requested limit.
+        // Continue until Content-Range confirms all rows are fetched or an empty page is returned.
         do {
-            $page = $this->requestAppointmentRows($resource, $query);
+            $range = null;
+            $page = $this->requestAppointmentRows($resource, $query, 'count=exact', $range);
+            if ($totalCount === null && is_string($range) && preg_match('~/([0-9]+)$~D', $range, $matches)) {
+                $totalCount = (int) $matches[1];
+            }
 
             foreach ($page as $row) {
                 $code = $row['appointment_code'] ?? null;
@@ -584,6 +902,9 @@ final class PatientService
                 }
                 $rows[$code] = $row;
                 $query['appointment_code'] = 'gt.' . $code;
+            }
+            if ($totalCount !== null && count($rows) >= $totalCount) {
+                break;
             }
         } while ($page !== []);
 
@@ -594,6 +915,9 @@ final class PatientService
     public function getNotifications(int $limit = 5): array
     {
         $limit = max(1, min($limit, 50));
+        if (isset($this->cachedNotificationsByLimit[$limit])) {
+            return $this->cachedNotificationsByLimit[$limit];
+        }
 
         $query = http_build_query([
             'select' => implode(',', [
@@ -624,6 +948,17 @@ final class PatientService
             );
         }
 
+        if ($this->cachedUnreadCount === null && count($notifications) < $limit) {
+            $unread = 0;
+            foreach ($notifications as $notification) {
+                if (empty($notification['is_read'])) {
+                    $unread++;
+                }
+            }
+            $this->cachedUnreadCount = $unread;
+        }
+        $this->cachedNotificationsByLimit[$limit] = $notifications;
+
         return $notifications;
     }
 
@@ -634,16 +969,27 @@ final class PatientService
 
     public function getConsultationHistory(): array
     {
+        if ($this->cachedConsultationHistory !== null) {
+            return $this->cachedConsultationHistory;
+        }
         $history = [];
         $query = ['order' => 'completed_at.desc,consultation_id.asc', 'limit' => 100, 'offset' => 0];
+        $totalCount = null;
         do {
-            $rows = $this->getConsultationHistoryRows($query);
+            $range = null;
+            $rows = $this->getConsultationHistoryRows($query, 'count=exact', $range);
+            if ($totalCount === null && is_string($range) && preg_match('~/([0-9]+)$~D', $range, $matches)) {
+                $totalCount = (int) $matches[1];
+            }
             foreach ($rows as $row) {
                 $id = $row['consultation_id'];
                 if (isset($history[$id])) {
                     throw new SupabaseException('Invalid consultation pagination.');
                 }
                 $history[$id] = $row;
+            }
+            if ($totalCount !== null && count($history) >= $totalCount) {
+                break;
             }
             $query['offset'] += count($rows);
         } while ($rows !== []);
@@ -657,9 +1003,23 @@ final class PatientService
             throw new InvalidArgumentException('Invalid consultation identifier.');
         }
         $id = strtolower($id);
-        $history = $this->getConsultationHistoryRows(['consultation_id' => 'eq.' . $id, 'limit' => 1]);
-        if ($history === [] || $history[0]['consultation_id'] !== $id) {
-            return null;
+        $matchedRow = null;
+        if ($this->cachedConsultationHistory !== null) {
+            foreach ($this->cachedConsultationHistory as $entry) {
+                if (($entry['consultation_id'] ?? null) === $id) {
+                    $matchedRow = $entry;
+                    break;
+                }
+            }
+            if ($matchedRow === null) {
+                return null;
+            }
+        } else {
+            $history = $this->getConsultationHistoryRows(['consultation_id' => 'eq.' . $id, 'limit' => 1]);
+            if ($history === [] || $history[0]['consultation_id'] !== $id) {
+                return null;
+            }
+            $matchedRow = $history[0];
         }
 
         $summary = $this->client->request(
@@ -671,7 +1031,7 @@ final class PatientService
         if ($summary === null) {
             return null;
         }
-        if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $history[0]['consultation_code']
+        if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $matchedRow['consultation_code']
             || !is_int($summary['version'] ?? null) || $summary['version'] < 1
             || !is_array($summary['prescriptions'] ?? null) || !array_is_list($summary['prescriptions'])) {
             throw new SupabaseException('Invalid published consultation response.');
@@ -702,7 +1062,7 @@ final class PatientService
         }
 
         return [
-            'consultation' => $history[0],
+            'consultation' => $matchedRow,
             'summary' => [
                 'version' => $summary['version'],
                 'published_at' => self::consultationTimestamp($summary['published_at'] ?? null),
@@ -714,10 +1074,13 @@ final class PatientService
         ];
     }
 
-    private function getConsultationHistoryRows(array $query): array
-    {
+    private function getConsultationHistoryRows(
+        array $query,
+        ?string $prefer = null,
+        ?string &$contentRange = null
+    ): array {
         $query['select'] = 'consultation_id,consultation_code,completed_at,published_at';
-        $rows = $this->requestAppointmentRows(self::CONSULTATION_HISTORY_RPC, $query);
+        $rows = $this->requestAppointmentRows(self::CONSULTATION_HISTORY_RPC, $query, $prefer, $contentRange);
         $history = [];
         foreach ($rows as $row) {
             $id = $row['consultation_id'] ?? null;
@@ -779,18 +1142,23 @@ final class PatientService
                 return 'already_read';
             }
 
-            $result = $this->client->request(
+            $result = $this->mutationClient()->request(
                 'POST',
                 '/rest/v1/rpc/mark_doctor_module_notification_read',
                 ['notification' => $id],
                 $this->accessToken
             );
 
+            $this->cachedUnreadCount = null;
+            $this->cachedNotificationsByLimit = [];
+
             // A void response alone cannot distinguish an update from a no-op.
             return $result === null && $this->getOwnedNotificationReadStatus($id) === true
                 ? 'read'
                 : 'unconfirmed';
         } catch (SupabaseException $error) {
+            $this->cachedUnreadCount = null;
+            $this->cachedNotificationsByLimit = [];
             return $error->apiCode === '42501' ? 'unavailable' : 'unconfirmed';
         }
     }
@@ -798,14 +1166,18 @@ final class PatientService
     public function markAllNotificationsAsRead(): int|string
     {
         try {
-            $count = $this->client->request(
+            $count = $this->mutationClient()->request(
                 'POST',
                 '/rest/v1/rpc/mark_patient_notifications_read',
                 new stdClass(),
                 $this->accessToken
             );
+            $this->cachedUnreadCount = null;
+            $this->cachedNotificationsByLimit = [];
             return is_int($count) && $count >= 0 ? $count : 'unconfirmed';
         } catch (SupabaseException $error) {
+            $this->cachedUnreadCount = null;
+            $this->cachedNotificationsByLimit = [];
             // These errors reject execution. Transport failures could follow a commit.
             return in_array($error->apiCode, ['42501', '42883', 'PGRST202'], true)
                 || in_array($error->getCode(), [401, 403], true)
@@ -838,6 +1210,10 @@ final class PatientService
 
     public function getUnreadNotificationCount(): int
     {
+        if ($this->cachedUnreadCount !== null) {
+            return $this->cachedUnreadCount;
+        }
+
         $query = http_build_query([
             'select' => 'id',
             'recipient_id' => 'eq.' . $this->accountId,
@@ -859,12 +1235,17 @@ final class PatientService
             throw new SupabaseException('Unread notification count unavailable.');
         }
 
-        return (int) $matches[1];
+        $this->cachedUnreadCount = (int) $matches[1];
+        return $this->cachedUnreadCount;
     }
 
     // Get doctors available in the patient directory.
     public function getDoctors(): array
     {
+        if ($this->cachedDoctors !== null) {
+            return $this->cachedDoctors;
+        }
+
         $doctors = [];
         $afterCode = '';
         $pageSize = 100;
@@ -914,6 +1295,7 @@ final class PatientService
 
         } while (count($result) === $pageSize);
 
+        $this->cachedDoctors = $doctors;
         return $doctors;
     }
 
@@ -942,6 +1324,10 @@ final class PatientService
     // Get eligible clinic services for patient booking.
     public function getEligibleClinicServices(): array
     {
+        if ($this->cachedEligibleServices !== null) {
+            return $this->cachedEligibleServices;
+        }
+
         $services = $this->client->request(
             'POST',
             '/rest/v1/rpc/list_eligible_clinic_services',
@@ -955,6 +1341,7 @@ final class PatientService
             );
         }
 
+        $this->cachedEligibleServices = $services;
         return $services;
     }
 
@@ -1198,7 +1585,7 @@ final class PatientService
             );
         }
 
-        $appointmentId = $this->client->request(
+        $appointmentId = $this->mutationClient()->request(
             'POST',
             '/rest/v1/rpc/book_doctor_appointment',
             [

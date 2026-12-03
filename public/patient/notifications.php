@@ -136,6 +136,7 @@ $categories = [
 try {
     if ($previewState === null) {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['notifications', 'profile'], ['notifications_limit' => $notificationLimit]);
         $notifications = $patientService->getNotifications($notificationLimit);
     } elseif ($previewState === 'error') {
         $loadError = true;

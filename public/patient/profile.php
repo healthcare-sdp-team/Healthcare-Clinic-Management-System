@@ -126,6 +126,7 @@ if ($previewState === null) {
     $accountStatus = $account['status'] === 'active' ? 'Active' : null;
     try {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['profile_personal', 'unread_count']);
         $profile = $patientService->getProfile(includePersonalDetails: true);
     } catch (RuntimeException $error) {
         error_log('[patient_profile] Unable to load patient profile.');

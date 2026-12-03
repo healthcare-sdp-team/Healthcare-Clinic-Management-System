@@ -9,6 +9,10 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 header('Cache-Control: private, no-store');
 
 $historyUrl = '/patient/consultations.php';
@@ -44,6 +48,7 @@ $loadError = $previewState === 'error';
 if ($previewState === null) {
     try {
         $patientService = new PatientService($account);
+        $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
         $consultations = $patientService->getConsultationHistory();
     } catch (Exception $error) {
         error_log('[patient_consultations] Unable to load consultation history.');

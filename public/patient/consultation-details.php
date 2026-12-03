@@ -8,6 +8,10 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
 $account = requireAccount('patient');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
 header('Cache-Control: private, no-store');
 
 $detailsUrl = '/patient/consultation-details.php';
@@ -96,6 +100,7 @@ if ($previewState !== null) {
     } else {
         try {
             $patientService = new PatientService($account);
+            $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
             $published = $patientService->getPublishedConsultation($id);
             if ($published === null) {
                 http_response_code(404);
