@@ -30,12 +30,26 @@ $step = $step ?? 'error';
 ob_start();
 ?>
 
-<section class="clinic-login__card registration-card" aria-labelledby="callback-heading">
+<?php if ($isRecovery): ?>
+<link rel="stylesheet" href="/assets/css/auth-recovery.css">
+<?php endif; ?>
 
-    <header class="clinic-login__intro">
+<section class="clinic-login__card <?= $isRecovery ? 'clinic-recovery__card' : 'registration-card' ?>" aria-labelledby="callback-heading">
+
+    <?php if ($isRecovery): ?>
+        <div class="clinic-recovery__icon-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round">
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+        </div>
+    <?php endif; ?>
+
+    <header class="<?= $isRecovery ? 'clinic-recovery__intro' : 'clinic-login__intro' ?>">
         <p class="clinic-login__eyebrow"><?= $isRecovery ? 'Account Recovery' : 'Patient Registration' ?></p>
         <h1 id="callback-heading"><?= $isRecovery ? 'Password Recovery' : 'Email Verification' ?></h1>
-        <p><?= $isRecovery ? 'Confirm your password reset request below.' : 'Complete your email confirmation below.' ?></p>
+        <p class="<?= $isRecovery ? 'clinic-recovery__subtitle' : '' ?>"><?= $isRecovery ? 'Confirm your password reset request below.' : 'Complete your email confirmation below.' ?></p>
     </header>
 
     <?php if ($error !== ''): ?>

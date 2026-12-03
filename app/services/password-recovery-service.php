@@ -181,6 +181,7 @@ final class PasswordRecoveryService
 
         $accessToken = is_string($response['access_token'] ?? null) ? $response['access_token'] : '';
         $userId = is_string($response['user']['id'] ?? null) ? strtolower($response['user']['id']) : '';
+        $email = is_string($response['user']['email'] ?? null) ? strtolower(trim($response['user']['email'])) : '';
         if ($accessToken === '' || !preg_match(self::UUID_PATTERN, $userId)) {
             throw new PasswordRecoverySupabaseException('Invalid recovery verification response.', 502);
         }
@@ -188,6 +189,7 @@ final class PasswordRecoveryService
         $now = time();
         return [
             'user_id' => $userId,
+            'email' => $email,
             'access_token' => $accessToken,
             'started_at' => $now,
             'expires_at' => $now + self::RECOVERY_TTL_SECONDS,
@@ -241,8 +243,9 @@ final class PasswordRecoveryService
             } else {
                 $client->request('POST', '/auth/v1/logout?scope=global', null, $accessToken);
             }
-        } catch (SupabaseException) {
-            // Password update already succeeded; local recovery session will still be destroyed.
+        } catch (SupabaseException $revocationError) {
+            // Password update already succeeded; log safe status code only and still destroy local recovery session.
+            error_log('Password reset succeeded, but best-effort global session revocation failed with status ' . $revocationError->getCode() . '.');
         }
     }
 }

@@ -1,0 +1,248 @@
+/* Dedicated recovery UI styles (scoped to Forgot Password, Reset Password, and Recovery Callback) */
+
+.clinic-recovery__card {
+    width: 100%;
+    max-width: 460px;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.clinic-recovery__icon-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 12px;
+    background: #EFF6FF;
+    border: 1px solid #DBEAFE;
+    color: #2563EB;
+}
+
+.clinic-recovery__icon-badge svg {
+    width: 1.375rem;
+    height: 1.375rem;
+}
+
+.clinic-recovery__intro {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.clinic-recovery__intro .clinic-login__eyebrow {
+    margin: 0;
+}
+
+.clinic-recovery__intro h1 {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.3rem + 0.6vw, 1.875rem);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+}
+
+.clinic-recovery__subtitle {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.clinic-recovery__form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.125rem;
+}
+
+.clinic-recovery__field-error {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #DC2626;
+}
+
+.clinic-recovery__requirements {
+    padding: 0.875rem 1rem;
+    border-radius: 12px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.clinic-recovery__req-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.clinic-recovery__strength-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748B;
+}
+
+.clinic-recovery__strength-badge[data-level="strong"] { color: #16A34A; }
+.clinic-recovery__strength-badge[data-level="fair"] { color: #D97706; }
+.clinic-recovery__strength-badge[data-level="weak"] { color: #DC2626; }
+
+.clinic-recovery__req-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.clinic-recovery__req-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: #64748B;
+}
+
+.clinic-recovery__req-item[data-met="true"] {
+    color: #166534;
+    font-weight: 500;
+}
+
+.clinic-recovery__req-item[data-met="false"] {
+    color: #B91C1C;
+}
+
+.clinic-recovery__req-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: #CBD5E1;
+    flex-shrink: 0;
+}
+
+.clinic-recovery__req-item[data-met="true"] .clinic-recovery__req-dot {
+    background: #16A34A;
+}
+
+.clinic-recovery__req-item[data-met="false"] .clinic-recovery__req-dot {
+    background: #DC2626;
+}
+
+.clinic-recovery__submit {
+    width: 100%;
+    min-height: 2.875rem;
+}
+
+.clinic-recovery__back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    align-self: center;
+    padding: 0.4rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #2563EB;
+    text-decoration: none;
+}
+
+.clinic-recovery__back:hover {
+    background: #EFF6FF;
+    text-decoration: underline;
+}
+
+.clinic-recovery__back:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+.clinic-recovery__back svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.clinic-recovery__form .clinic-login__input input {
+    box-sizing: border-box;
+}
+
+.clinic-recovery__form .clinic-login__input--password input {
+    padding-right: 4rem;
+}
+
+.clinic-recovery__form .clinic-login__input input[aria-invalid="true"] {
+    border-color: #DC2626;
+    background: #FEF2F2;
+}
+
+.clinic-recovery__form .clinic-login__input input[aria-invalid="true"]:focus {
+    border-color: #DC2626;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.clinic-recovery__toggle-btn {
+    position: absolute;
+    inset: 0 0.35rem 0 auto;
+    margin: auto 0;
+    height: 2.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #64748B;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.clinic-recovery__toggle-btn:hover,
+.clinic-recovery__toggle-btn:focus-visible {
+    background: #EFF6FF;
+    color: #2563EB;
+    outline: 2px solid #2563EB;
+    outline-offset: 1px;
+}
+
+.clinic-recovery__spinner {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.5rem;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #FFFFFF;
+    border-radius: 9999px;
+    animation: clinicRecSpin 0.7s linear infinite;
+    vertical-align: -0.15em;
+}
+
+@keyframes clinicRecSpin {
+    to { transform: rotate(360deg); }
+}
+
+@media (max-width: 900px) {
+    .clinic-login__main {
+        order: -1;
+        padding: 1.5rem 1.25rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clinic-recovery__spinner {
+        animation: none;
+    }
+}

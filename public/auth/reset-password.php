@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/services/login-limiter.php';
 require_once __DIR__ . '/../../app/services/password-recovery-service.php';
 require_once __DIR__ . '/../../app/views/auth/shell.php';
 
@@ -40,6 +41,13 @@ if ($method === 'POST') {
 
     try {
         $service->resetPassword($recoverySession['access_token'], $password, $confirmPassword);
+        $verifiedEmail = is_string($recoverySession['email'] ?? null) ? trim($recoverySession['email']) : '';
+        $verifiedUid = is_string($recoverySession['user_id'] ?? null) ? $recoverySession['user_id'] : '';
+        if ($verifiedEmail !== '' && filter_var($verifiedEmail, FILTER_VALIDATE_EMAIL)) {
+            if (!LoginLimiter::clear($verifiedEmail)) {
+                error_log('Password reset succeeded for recovery UID prefix ' . substr($verifiedUid, 0, 8) . ', but LoginLimiter::clear() returned false.');
+            }
+        }
         unset($_SESSION['password_recovery']);
         session_regenerate_id(true);
         $_SESSION['password_reset_success'] = true;

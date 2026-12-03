@@ -9,22 +9,40 @@ $cooldownSeconds = $cooldownSeconds ?? 0;
 
 $pageTitle = 'Forgot Password';
 
+$brandHeadline = [
+    'Recover your',
+    'account access.',
+];
+
+$brandDescription = 'Request a secure single-use password reset link for your Healthcare Clinic account.';
+$showBrandPoints = true;
+
 ob_start();
 ?>
 
-<section class="clinic-login" aria-labelledby="forgot-title">
+<link rel="stylesheet" href="/assets/css/auth-recovery.css">
 
-    <header class="clinic-login__header">
+<section class="clinic-login__card clinic-recovery__card" aria-labelledby="forgot-title">
+
+    <div class="clinic-recovery__icon-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+            <rect width="20" height="16" x="2" y="4" rx="2"/>
+            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+        </svg>
+    </div>
+
+    <header class="clinic-recovery__intro">
         <p class="clinic-login__eyebrow">Account Recovery</p>
-        <h2 id="forgot-title">Reset your password</h2>
-        <p class="clinic-login__subtitle">
+        <h1 id="forgot-title">Reset Your Password</h1>
+        <p class="clinic-recovery__subtitle">
             Enter your registered email address and we will send you a secure password reset link.
         </p>
     </header>
 
     <form action="/auth/forgot-password.php"
           method="post"
-          class="clinic-login__form"
+          class="auth-form clinic-login__form clinic-recovery__form"
           id="forgot-password-form"
           novalidate>
 
@@ -58,6 +76,7 @@ ob_start();
                        inputmode="email"
                        maxlength="254"
                        placeholder="name@clinic.lk"
+                       <?= $error !== '' ? 'aria-invalid="true"' : '' ?>
                        required>
             </div>
         </div>
@@ -69,14 +88,20 @@ ob_start();
             'variant' => 'primary',
             'size' => 'large',
             'fullWidth' => true,
+            'className' => 'clinic-recovery__submit',
             'disabled' => $cooldownSeconds > 0,
         ]) ?>
 
     </form>
 
-    <p style="text-align: center; margin-top: 1.25rem;">
-        <a class="clinic-login__link" href="/auth/login.php">Back to Sign In</a>
-    </p>
+    <a class="clinic-recovery__back" href="/auth/login.php">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"/>
+            <polyline points="12 19 5 12 12 5"/>
+        </svg>
+        <span>Back to Sign In</span>
+    </a>
 
 </section>
 
@@ -87,7 +112,7 @@ ob_start();
     if (!form || !submit) return;
     form.addEventListener('submit', () => {
         submit.disabled = true;
-        submit.textContent = 'Sending...';
+        submit.innerHTML = '<span class="clinic-recovery__spinner" aria-hidden="true"></span>Sending...';
     });
     window.addEventListener('pageshow', () => {
         if (!<?= $cooldownSeconds > 0 ? 'true' : 'false' ?>) {

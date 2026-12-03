@@ -48,6 +48,37 @@ final class LoginLimiter
         }
     }
 
+    public static function clear(string $email): bool
+    {
+        $normalized = strtolower(trim($email));
+        if ($normalized === '') {
+            return false;
+        }
+        $directory = getenv('CLINIC_LOGIN_LIMIT_DIR') ?: dirname(__DIR__, 2) . '/var/login-limit';
+        if (!is_dir($directory)) {
+            return true;
+        }
+        $path = $directory . '/' . hash('sha256', $normalized);
+        if (!is_file($path)) {
+            return true;
+        }
+        $file = @fopen($path, 'c+b');
+        if ($file === false) {
+            return false;
+        }
+        try {
+            if (!flock($file, LOCK_EX)) {
+                return false;
+            }
+            self::save($file, []);
+            return true;
+        } catch (RuntimeException) {
+            return false;
+        } finally {
+            fclose($file);
+        }
+    }
+
     private static function save($file, array $state): void
     {
         $data = json_encode($state, JSON_THROW_ON_ERROR);
