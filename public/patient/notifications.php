@@ -127,6 +127,7 @@ if ($previewState === null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
 }
 
 $categories = [
+    'appointment_reminder' => ['Appointment reminder', 'calendar-clock', true],
     'appointment_confirmed' => ['Appointment confirmed', 'calendar-check', true],
     'appointment_cancelled' => ['Appointment cancelled', 'calendar-x', true],
     'reschedule_requested' => ['Reschedule proposed', 'calendar-clock', true],

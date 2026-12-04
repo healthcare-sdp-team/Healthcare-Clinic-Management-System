@@ -12,6 +12,7 @@ const manual = evidence === '--manual';
 const { port, state: stateFile } = JSON.parse(fs.readFileSync(readyFile));
 const originalState = fs.readFileSync(stateFile, 'utf8');
 const state = JSON.parse(originalState);
+const reminderFixture = state.dashboard_bundle.notifications.some(item => item.type === 'appointment_reminder');
 const origin = 'http://127.0.0.1:' + port;
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'm20-chromium-'));
 const chrome = spawn(process.env.PATIENT_TEST_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
@@ -147,6 +148,10 @@ async function run() {
         await until("location.pathname==='/patient/index.php' && " + titleIs('Patient Dashboard'));
     });
     if (manual) {
+        if (reminderFixture) {
+            await click('.dashboard-notification-link');
+            await until("location.pathname==='/patient/notifications.php' && " + body('Appointment reminder'));
+        }
         await send('Page.bringToFront');
         return;
     }
@@ -155,7 +160,7 @@ async function run() {
         assert.deepEqual(await evaluate("[...document.querySelectorAll('.patient-home .ui-stat-card__value')].map(node=>node.textContent.trim())"), ['1', '1', '1']);
         await until(select('[aria-label="Upcoming Appointments"]') + '?.innerText.includes("APT015")');
         await until(select('[aria-label="Recent Appointments"]') + '?.innerText.includes("APT014")');
-        await until(body('Synthetic appointment confirmed') + ' && ' + body('Cardiology Follow-up'));
+        await until(body(reminderFixture ? 'Appointment reminder' : 'Synthetic appointment confirmed') + ' && ' + body('Cardiology Follow-up'));
         await until(select('.dashboard-notification-link') + '?.getAttribute("aria-label").includes("1 unread")');
         assert.equal(await evaluate(body('Unable to load healthcare services')), false);
     });
@@ -294,6 +299,23 @@ async function run() {
         assert.deepEqual(await cards(), ['1', '1', '1']);
         await capture('after-dashboard-persisted');
     });
+    if (reminderFixture) {
+        await check('Patient inbox displays one unread reminder linked to the owned appointment', async () => {
+            await click('.dashboard-notification-link');
+            await until("location.pathname==='/patient/notifications.php' && " + body('Appointment reminder'));
+            assert.equal(await evaluate("document.querySelectorAll('.patient-notification').length"), 1);
+            await until(present('.patient-notification--unread a[href="/patient/appointment-details.php?ref=APT015"]'));
+        });
+        await responsive('reminder-inbox', '.patient-notification');
+        await check('Reminder opens current details after rescheduling', async () => {
+            await click('.patient-notification a[href="/patient/appointment-details.php?ref=APT015"]');
+            const slot = state.booking_slots[1];
+            const day = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Colombo', day: '2-digit', month: 'short', year: 'numeric',
+            }).format(new Date(slot.start_at));
+            await until("location.pathname==='/patient/appointment-details.php' && " + body('APT015') + ' && ' + body(day));
+        });
+    }
 }
 
 if (!manual) fs.mkdirSync(evidence, { recursive: true });

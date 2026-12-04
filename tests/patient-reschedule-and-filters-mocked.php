@@ -100,7 +100,13 @@ if (\$method === 'GET' && \$path === '/rest/v1/appointments') {
     if (isset(\$state['dashboard_bundle'])) {
         foreach (['appointment_code', 'id'] as \$column) {
             if (isset(\$_GET[\$column])) {
-                \$rows = array_values(array_filter(\$rows, static fn(array \$row): bool => 'eq.' . \$row[\$column] === \$_GET[\$column]));
+                \$filter = \$_GET[\$column];
+                \$rows = array_values(array_filter(\$rows, static function (array \$row) use (\$column, \$filter): bool {
+                    if (str_starts_with(\$filter, 'in.(') && str_ends_with(\$filter, ')')) {
+                        return in_array(\$row[\$column], explode(',', substr(\$filter, 4, -1)), true);
+                    }
+                    return 'eq.' . \$row[\$column] === \$filter;
+                }));
             }
         }
     }
@@ -850,6 +856,14 @@ m20Assert(
 $writeState($acceptanceState);
 
 if ($readyFile !== null && $failed === 0) {
+    if (getenv('M21_REMINDER_FIXTURE') === '1') {
+        $acceptanceState['dashboard_bundle']['notifications'] = [array_replace($notification, [
+            'type' => 'appointment_reminder',
+            'title' => 'Appointment reminder',
+            'message' => 'Your appointment APT015 is coming up. Open Appointment Details for the current date and time.',
+        ])];
+        $writeState($acceptanceState);
+    }
     file_put_contents($readyFile, json_encode(['port' => $appPort, 'state' => $stateFile]));
     $deadline = time() + 7200;
     while (time() < $deadline && !is_file($readyFile . '.stop')) {
