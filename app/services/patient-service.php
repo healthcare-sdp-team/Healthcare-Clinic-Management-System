@@ -30,6 +30,10 @@ final class PatientService
 
     private ?array $cachedEligibleServices = null;
 
+    private ?array $cachedPreferenceCatalog = null;
+
+    private bool $preferencesSchemaAvailable = true;
+
     /** @var array<int, array> */
     private array $cachedNotificationsByLimit = [];
 
@@ -100,11 +104,13 @@ final class PatientService
                 $requests['profile'] = ['GET', '/rest/v1/patient_profiles?' . $q, null, null];
             } elseif ($key === 'profile_personal' && (!$this->cachedProfileLoaded || !$this->cachedProfileIncludesPersonal)) {
                 $q = http_build_query([
-                    'select' => 'id,account_id,patient_code,full_name,contact_number,date_of_birth,gender,address',
+                    'select' => 'id,account_id,patient_code,full_name,contact_number,date_of_birth,gender,address,preferred_clinic_id,preferred_service_id,appointment_reminders_enabled,reminder_lead_hours',
                     'account_id' => 'eq.' . $this->accountId,
                     'limit' => 2,
                 ], '', '&', PHP_QUERY_RFC3986);
                 $requests['profile_personal'] = ['GET', '/rest/v1/patient_profiles?' . $q, null, null];
+            } elseif ($key === 'preference_catalog' && $this->cachedPreferenceCatalog === null) {
+                $requests['preference_catalog'] = ['POST', '/rest/v1/rpc/list_eligible_preference_options', new stdClass(), null];
             } elseif ($key === 'unread_count' && $this->cachedUnreadCount === null) {
                 $q = http_build_query([
                     'select' => 'id',
@@ -356,8 +362,9 @@ final class PatientService
             return $this->cachedProfile;
         }
         $columns = ['id', 'account_id', 'patient_code', 'full_name', 'contact_number'];
+        $preferenceColumns = ['preferred_clinic_id', 'preferred_service_id', 'appointment_reminders_enabled', 'reminder_lead_hours'];
         if ($includePersonalDetails) {
-            $columns = array_merge($columns, ['date_of_birth', 'gender', 'address']);
+            $columns = array_merge($columns, ['date_of_birth', 'gender', 'address'], $preferenceColumns);
         }
 
         $query = http_build_query([
@@ -366,12 +373,32 @@ final class PatientService
             'limit' => 2,
         ], '', '&', PHP_QUERY_RFC3986);
 
-        $profiles = $this->client->request(
-            'GET',
-            '/rest/v1/patient_profiles?' . $query,
-            null,
-            $this->accessToken
-        );
+        try {
+            $profiles = $this->client->request(
+                'GET',
+                '/rest/v1/patient_profiles?' . $query,
+                null,
+                $this->accessToken
+            );
+            $this->preferencesSchemaAvailable = true;
+        } catch (SupabaseException $error) {
+            if (!$includePersonalDetails || !in_array($error->apiCode, ['PGRST204', '42703'], true)) {
+                throw $error;
+            }
+            $legacyColumns = ['id', 'account_id', 'patient_code', 'full_name', 'contact_number', 'date_of_birth', 'gender', 'address'];
+            $legacyQuery = http_build_query([
+                'select' => implode(',', $legacyColumns),
+                'account_id' => 'eq.' . $this->accountId,
+                'limit' => 2,
+            ], '', '&', PHP_QUERY_RFC3986);
+            $profiles = $this->client->request(
+                'GET',
+                '/rest/v1/patient_profiles?' . $legacyQuery,
+                null,
+                $this->accessToken
+            );
+            $this->preferencesSchemaAvailable = false;
+        }
 
         if (!is_array($profiles)) {
             throw new SupabaseException(
@@ -385,15 +412,39 @@ final class PatientService
             );
         }
 
-        $this->cachedProfile = $profiles[0] ?? null;
+        $profile = $profiles[0] ?? null;
+        if (is_array($profile) && $includePersonalDetails && !$this->preferencesSchemaAvailable) {
+            $profile += [
+                'preferred_clinic_id' => null,
+                'preferred_service_id' => null,
+                'appointment_reminders_enabled' => true,
+                'reminder_lead_hours' => self::DEFAULT_REMINDER_LEAD_HOURS,
+            ];
+        }
+
+        $this->cachedProfile = $profile;
         $this->cachedProfileLoaded = true;
         $this->cachedProfileIncludesPersonal = $includePersonalDetails;
 
         return $this->cachedProfile;
     }
 
+    public function arePreferencesSchemaAvailable(): bool
+    {
+        return $this->preferencesSchemaAvailable;
+    }
+
     public const PROFILE_EDIT_FIELDS = ['date_of_birth', 'gender', 'contact_number', 'address'];
     public const PROFILE_GENDERS = ['Male', 'Female', 'Other'];
+    public const PREFERENCE_FIELDS = [
+        'preferred_clinic_id',
+        'preferred_service_id',
+        'appointment_reminders_enabled',
+        'reminder_lead_hours',
+    ];
+    public const REMINDER_LEAD_HOURS = [1, 2, 6, 12, 24, 48, 72];
+    public const DEFAULT_REMINDER_LEAD_HOURS = 24;
+    private const PREFERENCE_UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
 
     public static function profileEditingEnabled(): bool
     {
@@ -475,6 +526,237 @@ final class PatientService
             $response = $this->mutationClient()->request('POST', '/rest/v1/rpc/update_patient_profile', [
                 'p_patch' => (object) $validated['values'],
                 'p_expected' => (object) self::getProfileEditSnapshot($expected),
+            ], $this->accessToken);
+        } catch (SupabaseException $error) {
+            return ['status' => match (true) {
+                $error->apiCode === '42501' || in_array($error->getCode(), [401, 403], true) => 'unauthorized',
+                $error->apiCode === '22023' => 'validation',
+                in_array($error->apiCode, ['PGRST202', '42883'], true) => 'backend_unavailable',
+                default => 'uncertain',
+            }];
+        }
+
+        if (!is_array($response) || array_keys($response) !== ['status']
+            || !is_string($response['status'])
+            || !in_array($response['status'], ['updated', 'unchanged', 'profile_unavailable', 'stale'], true)) {
+            return ['status' => 'malformed'];
+        }
+        return ['status' => $response['status']];
+    }
+
+    /**
+     * Fetches active eligible clinics and consultation types (healthcare_services) for preference controls.
+     *
+     * @return array{available: bool, backend_unavailable: bool, clinics: array<string, string>, services: array<string, string>}
+     */
+    public function getPreferenceCatalog(): array
+    {
+        if ($this->cachedPreferenceCatalog !== null) {
+            return $this->cachedPreferenceCatalog;
+        }
+
+        try {
+            $raw = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/list_eligible_preference_options',
+                new stdClass(),
+                $this->accessToken
+            );
+        } catch (SupabaseException $error) {
+            if (in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                return [
+                    'available' => false,
+                    'backend_unavailable' => true,
+                    'clinics' => [],
+                    'services' => [],
+                ];
+            }
+            throw $error;
+        }
+
+        if (!is_array($raw)) {
+            throw new SupabaseException('Invalid preference catalog response.');
+        }
+
+        $normalize = static function (mixed $items): array {
+            if (!is_array($items)) {
+                return [];
+            }
+            $out = [];
+            foreach ($items as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $id = is_string($item['id'] ?? null) ? strtolower(trim($item['id'])) : '';
+                $name = is_string($item['name'] ?? null) ? trim($item['name']) : '';
+                if (preg_match(self::PREFERENCE_UUID_PATTERN, $id) && $name !== '') {
+                    $out[$id] = $name;
+                }
+            }
+            return $out;
+        };
+
+        $this->cachedPreferenceCatalog = [
+            'available' => true,
+            'backend_unavailable' => false,
+            'clinics' => $normalize($raw['clinics'] ?? []),
+            'services' => $normalize($raw['services'] ?? []),
+        ];
+
+        return $this->cachedPreferenceCatalog;
+    }
+
+    public static function defaultPreferencesResetPatch(): array
+    {
+        return [
+            'preferred_clinic_id' => null,
+            'preferred_service_id' => null,
+            'appointment_reminders_enabled' => true,
+            'reminder_lead_hours' => self::DEFAULT_REMINDER_LEAD_HOURS,
+        ];
+    }
+
+    public static function getPreferenceEditSnapshot(array $profile): array
+    {
+        $clinicRaw = $profile['preferred_clinic_id'] ?? null;
+        $serviceRaw = $profile['preferred_service_id'] ?? null;
+        $remindersRaw = $profile['appointment_reminders_enabled'] ?? true;
+        $leadRaw = $profile['reminder_lead_hours'] ?? ($remindersRaw ? self::DEFAULT_REMINDER_LEAD_HOURS : null);
+
+        if ($clinicRaw !== null && (!is_string($clinicRaw) || !preg_match(self::PREFERENCE_UUID_PATTERN, $clinicRaw))) {
+            throw new RuntimeException('Invalid preferred clinic snapshot.');
+        }
+        if ($serviceRaw !== null && (!is_string($serviceRaw) || !preg_match(self::PREFERENCE_UUID_PATTERN, $serviceRaw))) {
+            throw new RuntimeException('Invalid preferred service snapshot.');
+        }
+        if (!is_bool($remindersRaw)) {
+            throw new RuntimeException('Invalid reminder snapshot.');
+        }
+        if ($leadRaw !== null && (!is_int($leadRaw) || !in_array($leadRaw, self::REMINDER_LEAD_HOURS, true))) {
+            throw new RuntimeException('Invalid reminder lead snapshot.');
+        }
+
+        return [
+            'preferred_clinic_id' => $clinicRaw === null ? null : strtolower($clinicRaw),
+            'preferred_service_id' => $serviceRaw === null ? null : strtolower($serviceRaw),
+            'appointment_reminders_enabled' => $remindersRaw,
+            'reminder_lead_hours' => $leadRaw,
+        ];
+    }
+
+    public static function validatePreferencePatch(array $patch, ?array $expected = null, ?array $catalog = null): array
+    {
+        $values = [];
+        $errors = [];
+
+        foreach ($patch as $field => $value) {
+            if (!in_array($field, self::PREFERENCE_FIELDS, true)) {
+                $errors['_form'] = 'The request contains an unsupported preference field.';
+                continue;
+            }
+
+            if ($field === 'preferred_clinic_id' || $field === 'preferred_service_id') {
+                if ($value === null) {
+                    $values[$field] = null;
+                    continue;
+                }
+                if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || str_contains($value, "\0")) {
+                    $errors[$field] = 'Select a valid option.';
+                    continue;
+                }
+                $trimmed = strtolower(trim($value));
+                if ($trimmed === '') {
+                    $values[$field] = null;
+                    continue;
+                }
+                if (!preg_match(self::PREFERENCE_UUID_PATTERN, $trimmed)) {
+                    $errors[$field] = 'Select a valid option.';
+                    continue;
+                }
+                $expectedVal = $expected[$field] ?? null;
+                if ($catalog !== null && ($catalog['available'] ?? false) === true && $trimmed !== $expectedVal) {
+                    $bucket = $field === 'preferred_clinic_id' ? 'clinics' : 'services';
+                    if (!isset($catalog[$bucket][$trimmed])) {
+                        $errors[$field] = $field === 'preferred_clinic_id'
+                            ? 'Selected clinic is invalid or no longer active.'
+                            : 'Selected consultation type is invalid or no longer active.';
+                        continue;
+                    }
+                }
+                $values[$field] = $trimmed;
+                continue;
+            }
+
+            if ($field === 'appointment_reminders_enabled') {
+                if (is_bool($value)) {
+                    $values[$field] = $value;
+                } elseif (is_string($value)) {
+                    $norm = strtolower(trim($value));
+                    if (in_array($norm, ['1', 'true', 'on', 'yes'], true)) {
+                        $values[$field] = true;
+                    } elseif (in_array($norm, ['0', 'false', 'off', 'no'], true)) {
+                        $values[$field] = false;
+                    } else {
+                        $errors[$field] = 'Choose whether appointment reminders are enabled.';
+                    }
+                } else {
+                    $errors[$field] = 'Choose whether appointment reminders are enabled.';
+                }
+                continue;
+            }
+
+            if ($field === 'reminder_lead_hours') {
+                if ($value === null || $value === '') {
+                    $values[$field] = null;
+                    continue;
+                }
+                if (is_int($value) && in_array($value, self::REMINDER_LEAD_HOURS, true)) {
+                    $values[$field] = $value;
+                } elseif (is_string($value) && in_array(trim($value), ['1', '2', '6', '12', '24', '48', '72'], true)) {
+                    $values[$field] = (int) trim($value);
+                } else {
+                    $errors[$field] = 'Select a valid reminder lead time.';
+                }
+            }
+        }
+
+        if ($errors === []) {
+            $nextReminders = array_key_exists('appointment_reminders_enabled', $values)
+                ? $values['appointment_reminders_enabled']
+                : ($expected['appointment_reminders_enabled'] ?? true);
+            $nextLead = array_key_exists('reminder_lead_hours', $values)
+                ? $values['reminder_lead_hours']
+                : ($expected['reminder_lead_hours'] ?? null);
+
+            if ($nextReminders === false && $nextLead !== null) {
+                $errors['reminder_lead_hours'] = 'Reminder lead time must be cleared when reminders are disabled.';
+            } elseif ($nextReminders === true && ($nextLead === null || !in_array($nextLead, self::REMINDER_LEAD_HOURS, true))) {
+                $errors['reminder_lead_hours'] = 'Select a reminder lead time when reminders are enabled.';
+            }
+        }
+
+        return ['values' => $values, 'errors' => $errors];
+    }
+
+    public function updatePreferences(array $patch, array $expected, ?array $catalog = null): array
+    {
+        if (!self::profileEditingEnabled()) {
+            return ['status' => 'unauthorized'];
+        }
+        $snapshot = self::getPreferenceEditSnapshot($expected);
+        $validated = self::validatePreferencePatch($patch, $snapshot, $catalog);
+        if ($validated['errors'] !== []) {
+            return ['status' => 'validation', 'errors' => $validated['errors']];
+        }
+
+        $this->cachedProfile = null;
+        $this->cachedProfileLoaded = false;
+        $this->cachedProfileIncludesPersonal = false;
+
+        try {
+            $response = $this->mutationClient()->request('POST', '/rest/v1/rpc/update_patient_preferences', [
+                'p_patch' => (object) $validated['values'],
+                'p_expected' => (object) $snapshot,
             ], $this->accessToken);
         } catch (SupabaseException $error) {
             return ['status' => match (true) {
