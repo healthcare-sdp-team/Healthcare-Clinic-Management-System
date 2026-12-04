@@ -1,0 +1,9 @@
+/* Support Inbox: thread styling. Form and panel classes (au-*) come from admin_users.css. */
+.as-thread { display: grid; gap: 12px; }
+.as-message { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); }
+.as-message--admin { border-left: 4px solid var(--primary); }
+.as-message header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.as-message header strong { color: var(--text-primary); }
+.as-body { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; white-space: normal; }
+.as-link-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.as-inline { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }

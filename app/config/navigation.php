@@ -9,6 +9,8 @@ return [
         ['id' => 'dashboard', 'label' => 'System Activity', 'url' => '/admin/index.php', 'icon' => 'layout-dashboard'],
         ['id' => 'users', 'label' => 'Manage Users', 'url' => '/admin/users.php', 'icon' => 'users'],
         ['id' => 'insights', 'label' => 'Operational Insights', 'url' => '/admin/reports.php', 'icon' => 'clipboard-list'],
+        ['id' => 'support', 'label' => 'Support Inbox', 'url' => '/admin/support.php', 'icon' => 'inbox'],
+        ['id' => 'notifications', 'label' => 'Notifications', 'url' => '/admin/notifications.php', 'icon' => 'bell'],
         ['id' => 'profile', 'label' => 'My Profile', 'url' => '/admin/profile.php', 'icon' => 'user-round'],
     ],
 
