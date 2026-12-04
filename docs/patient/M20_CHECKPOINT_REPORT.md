@@ -4,6 +4,10 @@
 
 The original M20 application checkpoint was published at `123e221`. Subsequent manual review reopened acceptance for the corrections below. On 2026-12-04, the user confirmed corrected browser acceptance and explicitly approved staging, committing and pushing the Patient corrections. Manual verification covered consistent counts, APT015 rescheduling, success feedback, the updated date and time after refresh and across pages, and responsive form usability.
 
+**M20 application development and manual acceptance are complete.** The user confirmed that all 10 manual checks passed. In the synthetic environment, appointment `APT015` moved from 7 December 2026, 10:33–11:03 AM, to 9 December 2026, 9:30–10:00 AM (Asia/Colombo). The appointment remained Confirmed, and the success notification displayed.
+
+The topbar correction (`48c33d5`) and consistency and persistence corrections (`b4272a5`) were published to `origin/feature/patient` and verified before this documentation update.
+
 - The old loopback mock authenticated correctly. Its request log recorded a Dashboard bundle request followed by the fallback profile, notifications, services and appointment requests. Direct mock probes returned HTTP 404 and `PGRST202` for both the Dashboard bundle and the eligible-services fallback. The fallback loads services as part of assembling the bundle, so its exception occurred before the controller received the profile. This explains the profile notice, both unavailable counts, the unavailable upcoming and recent lists, and the independent healthcare services error. The previous Chromium run checked that the Dashboard route opened and could navigate to appointments. It did not assert the Dashboard's data or topbar after client-side navigation.
 - The old mock explicitly returned an empty notifications array and `Content-Range: */0`. Zero reflected those fixture inputs. The corrected fixture supplies one unread notification, one upcoming appointment (`APT015`), one completed appointment (`APT014`), a synthetic profile, and a healthcare service.
 - The Patient shell lived across client-side navigation and tried to update `.dashboard-topbar-title`, which the rendered topbar does not contain. It now updates the actual heading container, including breadcrumbs and title, using the destination markup. The browser regression traverses Find Doctors and back to the Dashboard in the same document and asserts both titles.
@@ -17,13 +21,13 @@ Chromium reproduced the reported counts on the running manual fixture. Dashboard
 
 A fresh browser submission selected the 9 December 2026, 9:30–10:00 AM slot. The form passed CSRF and single-use token validation, invoked the mock RPC with a slot and expected version 1, and received a 303 redirect to Details with the success message. The old mock returned version 2 without writing the fixture, leaving the original 7 December appointment start on disk. This reproduces the unchanged time with a confirmed submission. The original manual screenshots cannot independently establish the outcome of that earlier submission. The reproduced success message was a one-time session flash. Details fetched the appointment again after the redirect.
 
-The fixture RPC now validates the appointment, selected slot and expected version, updates the stored slot and start/end, increments the version, and makes the former slot available before returning success. The acceptance bundle and detail reads use this stored collection. No application code change was needed for these two issues. The prior Patient topbar correction remains in the working tree.
+The fixture RPC now validates the appointment, selected slot and expected version, updates the stored slot and start/end, increments the version, and makes the former slot available before returning success. The acceptance bundle and detail reads use this stored collection. The Patient topbar correction was published separately.
 
 - The nine PHP suites passed **186/186**, with two new consistency and persistence assertions. Existing CSRF, expiry, replay and pagination cases still pass.
 - Chromium passed **29/29**. It verified the two-row acceptance list, isolated 105-row pagination, 303 and confirmation, the selected date and both times on all three pages, persistence after refresh, one-time flash consumption, and desktop, tablet and mobile layouts. [Before-and-after screenshots and browser results](m20-persistence-evidence/).
 - Final validation reproduced **215/215 automated checks** across the PHP and Chromium runs. PHP and JavaScript syntax and Git whitespace checks passed. The corrective commits build on `123e221e4c6d09ffa98c546dca7fa6927a8dfff4` and preserve the original M20 commits. The pending migration checksum is unchanged.
 
-M20 application closure covers the Patient topbar correction, the shared synthetic fixture state across Patient pages, and the regression runner and evidence. The pending migration remains separate and untracked. M18–M20 ledger reconciliation remains a team-level task, and the verified matching hosted RPC does not require redeployment. M21 awaits review of this closure.
+M20 application closure covers the Patient topbar correction, the shared synthetic fixture state across Patient pages, and the regression runner and evidence. The pending migration remains separate and untracked. M18–M20 ledger reconciliation remains a team-level task, and the verified matching hosted RPC does not require redeployment. The next planned milestone is **M21, Automatic Appointment Reminders**. It awaits user approval before implementation.
 
 - Date: 2026-12-04
 - Branch: `feature/patient`
@@ -31,7 +35,7 @@ M20 application closure covers the Patient topbar correction, the shared synthet
 
 ## Scope
 
-This checkpoint covers Patient-role appointment rescheduling, appointment filters and pagination, related local regression validation, and read-only migration evidence review. No Doctor, Admin or Receptionist implementation was changed. The migration remains pending and is not marked deployed.
+This checkpoint covers Patient-role appointment rescheduling, appointment filters and pagination, related local regression validation, and read-only migration evidence review. No Doctor, Admin or Receptionist implementation was changed. The hosted RPC matches the pending local migration file, which remains untracked.
 
 ## Validation results
 
