@@ -1132,7 +1132,7 @@ final class PatientService
         }
 
         $rows = $this->requestAppointmentRows('appointments', [
-            'select' => 'id,appointment_code,patient_id,appointment_start,appointment_end,status,booking_reason,created_at,version',
+            'select' => 'id,appointment_code,patient_id,doctor_id,clinic_id,clinic_service_id,slot_id,appointment_start,appointment_end,status,booking_reason,created_at,version',
             'patient_id' => 'eq.' . $profile['id'],
             'appointment_code' => 'eq.' . $reference,
             'limit' => 1,
@@ -2403,5 +2403,182 @@ final class PatientService
         }
 
         return $appointmentId;
+    }
+
+    public static function canRescheduleAppointment(array $appointment): bool
+    {
+        return is_int($appointment['version'] ?? null)
+            && in_array($appointment['status'] ?? null, ['pending', 'confirmed'], true)
+            && empty($appointment['reschedule'])
+            && (new DateTimeImmutable((string) $appointment['appointment_start'])) > new DateTimeImmutable('now');
+    }
+
+    public function getRescheduleContext(string $reference): ?array
+    {
+        if (!self::isAppointmentReference($reference)) {
+            throw new InvalidArgumentException('Invalid appointment reference.');
+        }
+
+        return $this->getAppointmentDetails($reference);
+    }
+
+    public function getRescheduleAvailableDates(array $appointment): array
+    {
+        $clinicServiceId = trim((string) ($appointment['clinic_service_id'] ?? ''));
+        $doctorCode = trim((string) ($appointment['doctor_code'] ?? ''));
+        $currentSlotId = strtolower(trim((string) ($appointment['slot_id'] ?? '')));
+        $currentApptId = strtolower(trim((string) ($appointment['id'] ?? '')));
+
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $clinicServiceId)
+            || $doctorCode === '') {
+            return [];
+        }
+
+        $dates = $this->getAvailableBookingDates($clinicServiceId, $doctorCode);
+
+        $activeIntervals = [];
+        try {
+            $bundle = $this->loadAppointmentsBundle(100);
+            foreach ($bundle['appointments'] ?? [] as $other) {
+                if (!is_array($other)) {
+                    continue;
+                }
+                if (strtolower((string) ($other['id'] ?? '')) === $currentApptId) {
+                    continue;
+                }
+                if (!in_array($other['status'] ?? '', ['pending', 'confirmed', 'in_progress'], true)) {
+                    continue;
+                }
+                if (!empty($other['appointment_start']) && !empty($other['appointment_end'])) {
+                    $activeIntervals[] = [
+                        new DateTimeImmutable((string) $other['appointment_start']),
+                        new DateTimeImmutable((string) $other['appointment_end']),
+                    ];
+                }
+            }
+        } catch (Throwable) {
+            // Write RPC independently enforces GiST overlap constraints.
+        }
+
+        $filtered = [];
+        foreach ($dates as $dateKey => $daySlots) {
+            $kept = [];
+            foreach ($daySlots as $slot) {
+                $slotId = strtolower((string) ($slot['slot_id'] ?? ''));
+                if ($slotId === '' || $slotId === $currentSlotId) {
+                    continue;
+                }
+                $slotStart = new DateTimeImmutable((string) $slot['start_at']);
+                $slotEnd = new DateTimeImmutable((string) $slot['end_at']);
+                $overlaps = false;
+                foreach ($activeIntervals as [$aStart, $aEnd]) {
+                    if ($slotStart < $aEnd && $slotEnd > $aStart) {
+                        $overlaps = true;
+                        break;
+                    }
+                }
+                if (!$overlaps) {
+                    $kept[] = $slot;
+                }
+            }
+            if ($kept !== []) {
+                $filtered[$dateKey] = $kept;
+            }
+        }
+
+        return $filtered;
+    }
+
+    public function rescheduleAppointment(
+        string $reference,
+        string $newSlotId,
+        int $expectedVersion,
+        ?string $reason = null
+    ): array {
+        $uuidPattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
+        $newSlotId = trim($newSlotId);
+        if (!preg_match($uuidPattern, $newSlotId) || $expectedVersion <= 0) {
+            return ['outcome' => 'invalid_slot', 'version' => null];
+        }
+
+        $trimmedReason = null;
+        if ($reason !== null) {
+            if (str_contains($reason, "\0")) {
+                return ['outcome' => 'invalid_reason', 'version' => null];
+            }
+            $cleaned = preg_replace('/\A[[:space:]]+|[[:space:]]+\z/u', '', $reason);
+            if ($cleaned === null) {
+                return ['outcome' => 'invalid_reason', 'version' => null];
+            }
+            if ($cleaned !== '') {
+                if (mb_strlen($cleaned, 'UTF-8') > 500) {
+                    return ['outcome' => 'invalid_reason', 'version' => null];
+                }
+                $trimmedReason = $cleaned;
+            }
+        }
+
+        $details = $this->getAppointmentDetails($reference);
+        if ($details === null) {
+            return ['outcome' => 'unavailable', 'version' => null];
+        }
+        if (!empty($details['reschedule'])) {
+            return ['outcome' => 'active_reschedule', 'version' => null];
+        }
+        if (!self::canRescheduleAppointment($details)) {
+            return ['outcome' => 'unavailable', 'version' => null];
+        }
+        if (($details['version'] ?? null) !== $expectedVersion) {
+            return ['outcome' => 'changed', 'version' => null];
+        }
+        if (strcasecmp((string) ($details['slot_id'] ?? ''), $newSlotId) === 0) {
+            return ['outcome' => 'invalid_slot', 'version' => null];
+        }
+
+        try {
+            $response = $this->mutationClient()->request(
+                'POST',
+                '/rest/v1/rpc/reschedule_patient_appointment',
+                [
+                    'appointment' => $details['id'],
+                    'new_slot' => $newSlotId,
+                    'expected_version' => $expectedVersion,
+                    'reason' => $trimmedReason,
+                ],
+                $this->accessToken
+            );
+
+            $this->cachedAppointmentLabels = null;
+            $this->cachedAppointments = null;
+
+            if (!is_int($response) || $response <= $expectedVersion) {
+                return ['outcome' => 'unconfirmed', 'version' => null];
+            }
+
+            return ['outcome' => 'rescheduled', 'version' => $response];
+        } catch (SupabaseException $error) {
+            $this->cachedAppointmentLabels = null;
+            $this->cachedAppointments = null;
+            $code = (string) ($error->apiCode ?? '');
+            if ($code === 'PGRST202' || $code === '42883') {
+                return ['outcome' => 'feature_unavailable', 'version' => null];
+            }
+            if ($code === '23P01') {
+                return ['outcome' => 'overlap', 'version' => null];
+            }
+            if ($code === '40001') {
+                if (stripos($error->getMessage(), 'Active reschedule request') !== false) {
+                    return ['outcome' => 'active_reschedule', 'version' => null];
+                }
+                return ['outcome' => 'changed', 'version' => null];
+            }
+            if ($code === '23505') {
+                return ['outcome' => 'changed', 'version' => null];
+            }
+            if ($code === '42501' || $code === '22023') {
+                return ['outcome' => 'unavailable', 'version' => null];
+            }
+            return ['outcome' => 'unconfirmed', 'version' => null];
+        }
     }
 }

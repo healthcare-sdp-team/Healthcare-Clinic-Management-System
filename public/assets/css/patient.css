@@ -2170,3 +2170,164 @@
         text-align: left;
     }
 }
+
+/* M20 Patient Rescheduling & Enhanced Appointments Filters */
+
+.appointment-detail-top-actions {
+    margin-bottom: 1rem;
+}
+
+.reschedule-layout-grid {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.5fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.reschedule-summary-card h2,
+.reschedule-form-card h2 {
+    margin: 0 0 1rem;
+    font-size: 1.125rem;
+    color: #0f172a;
+}
+
+.reschedule-summary-list {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.reschedule-summary-list div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.5rem;
+}
+
+.reschedule-summary-list dt {
+    color: #64748b;
+    font-size: 0.875rem;
+}
+
+.reschedule-summary-list dd {
+    margin: 0;
+    font-weight: 600;
+    color: #0f172a;
+    text-align: right;
+}
+
+.reschedule-date-fallback,
+.reschedule-submit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.reschedule-submit-form textarea {
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    color: #0f172a;
+    background: #ffffff;
+}
+
+.reschedule-submit-form textarea:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.reschedule-proposed-preview {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+    font-size: 0.9375rem;
+}
+
+.reschedule-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.patient-reschedule-alert {
+    padding: 0.875rem 1rem;
+    border-radius: 10px;
+    margin-bottom: 1rem;
+    font-size: 0.9375rem;
+    border: 1px solid #e2e8f0;
+}
+
+.patient-reschedule-alert--error {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.patient-reschedule-alert--warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.appointment-result-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin: 0.75rem 0 1rem;
+}
+
+.appointment-active-filters {
+    margin: 0;
+    padding: 0.25rem 0.625rem;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.appointment-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+
+.appointment-pagination[hidden] {
+    display: none;
+}
+
+.appointment-pagination a[aria-disabled="true"] {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.appointment-pagination__info {
+    font-size: 0.875rem;
+    color: #475569;
+    font-weight: 500;
+}
+
+@media (max-width: 768px) {
+    .reschedule-layout-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .reschedule-summary-list div {
+        flex-direction: column;
+        gap: 0.2rem;
+    }
+
+    .reschedule-summary-list dd {
+        text-align: left;
+    }
+}

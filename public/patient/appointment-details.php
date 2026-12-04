@@ -148,6 +148,19 @@ if ($previewState !== null) {
             }
         );
     }
+    $directFeedback = $_SESSION['patient_direct_reschedule_feedback'] ?? null;
+    if (is_array($directFeedback)
+        && ($directFeedback['account'] ?? null) === $account['id']
+        && ($directFeedback['reference'] ?? null) === $reference
+        && ($directFeedback['outcome'] ?? null) === 'rescheduled') {
+        unset($_SESSION['patient_direct_reschedule_feedback']);
+        PatientFlash::push(
+            $account['id'],
+            'success',
+            'Appointment Rescheduled',
+            'Your appointment (' . $reference . ') has been moved to the new time slot.'
+        );
+    }
     $feedback = $_SESSION['patient_cancellation_feedback'] ?? null;
     if (($feedback['account'] ?? null) === $account['id'] && ($feedback['reference'] ?? null) === $reference) {
         $cancellationFeedback = $feedback['outcome'];
@@ -585,12 +598,22 @@ ob_start();
             </div>
         <?php endif; ?>
 
+        <?php
+        $canDirectReschedule = PatientService::canRescheduleAppointment($appointment);
+        $hasActiveDoctorProposal = $proposal !== null;
+        ?>
         <section class="appointment-detail-action-panel">
             <div>
                 <h2>Appointment Actions</h2>
-                <p><?= $cancellationToken !== null
-                    ? 'You can request cancellation before your appointment starts.'
-                    : 'Online cancellation is unavailable for this appointment.' ?></p>
+                <p><?php if ($hasActiveDoctorProposal): ?>
+                    Please accept or decline the active doctor rescheduling proposal above before initiating a reschedule.
+                <?php elseif ($canDirectReschedule): ?>
+                    You can reschedule to another available time slot or request cancellation before your appointment starts.
+                <?php elseif ($cancellationToken !== null): ?>
+                    You can request cancellation before your appointment starts.
+                <?php else: ?>
+                    Online rescheduling and cancellation are unavailable for this appointment.
+                <?php endif; ?></p>
             </div>
 
             <div class="appointment-detail-action-buttons">
@@ -599,6 +622,20 @@ ob_start();
                     <i data-lucide="arrow-left"></i>
                     <span class="ui-btn__text">My Appointments</span>
                 </a>
+
+                <?php if ($canDirectReschedule): ?>
+                    <a href="/patient/reschedule-appointment.php?reference=<?= dashboardEscape(rawurlencode($reference)) ?>"
+                       class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                        <i data-lucide="calendar-clock"></i>
+                        <span class="ui-btn__text">Reschedule Appointment</span>
+                    </a>
+                <?php else: ?>
+                    <?= renderButton([
+                        'text' => 'Reschedule Appointment',
+                        'variant' => 'outline',
+                        'disabled' => true,
+                    ]) ?>
+                <?php endif; ?>
 
                 <?php if ($cancellationToken !== null): ?>
                     <button type="button" class="appointment-cancel-button" id="open-cancellation">
