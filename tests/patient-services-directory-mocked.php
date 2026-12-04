@@ -271,7 +271,7 @@ dirAssert($authThrew, 'DIR-08: 403/42501 authorization error fails closed');
 // 8. Navigation order check
 $nav = require __DIR__ . '/../app/config/patient-navigation.php';
 $ids = array_column($nav[0]['children'] ?? [], 'id');
-dirAssert($ids === ['dashboard', 'services', 'doctors', 'appointments', 'notifications', 'consultations', 'profile'], 'DIR-09: Sidebar navigation places services between dashboard and doctors');
+dirAssert($ids === ['dashboard', 'services', 'doctors', 'appointments', 'notifications', 'consultations', 'profile', 'support'], 'DIR-09: Sidebar navigation places services between dashboard and doctors');
 
 // 9. Dashboard Healthcare Services link check (static verification of index.php output markup)
 $indexSrc = (string) file_get_contents(__DIR__ . '/../public/patient/index.php');

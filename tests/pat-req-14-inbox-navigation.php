@@ -250,8 +250,14 @@ try {
         curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/support.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $docCookie, CURLOPT_FOLLOWLOCATION => false]);
+        curl_exec($ch);
+        $supportCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
         @unlink($docCookie);
         assertTrue(in_array($code, [302, 303, 403], true), "Doctor must be rejected from patient notifications, got {$code}");
+        assertTrue(in_array($supportCode, [302, 303, 403], true), "Doctor must be rejected from the Support Centre, got {$supportCode}");
     });
 
     check('PAT14-07: Authenticated Patient sees View Appointment Details for owned ref, safe fallback otherwise, and Mark as Read preserved', function () use ($appPort, $mockDir) {

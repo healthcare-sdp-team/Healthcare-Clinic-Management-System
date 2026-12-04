@@ -8,7 +8,8 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const [readyFile, evidence] = process.argv.slice(2);
-const manual = evidence === '--manual';
+const manual = ['--manual', '--manual-support'].includes(evidence);
+const supportFixture = process.env.M22_SUPPORT_CHECKS === '1';
 const { port, state: stateFile } = JSON.parse(fs.readFileSync(readyFile));
 const originalState = fs.readFileSync(stateFile, 'utf8');
 const state = JSON.parse(originalState);
@@ -140,6 +141,11 @@ async function run() {
 
     await send('Network.enable');
     await send('Network.setBlockedURLs', { urls: ['https://*'] });
+    if (supportFixture && !manual) {
+        await check('Support redirects unauthenticated visitors to login', async () => {
+            await goto('/patient/support.php', "location.pathname==='/auth/login.php' && " + present('[name=email]'));
+        });
+    }
     await check('Login opens the synthetic Patient Dashboard', async () => {
         await goto('/auth/login.php', present('[name=email]'));
         await value('[name=email]', 'patient@example.test');
@@ -148,7 +154,10 @@ async function run() {
         await until("location.pathname==='/patient/index.php' && " + titleIs('Patient Dashboard'));
     });
     if (manual) {
-        if (reminderFixture) {
+        if (evidence === '--manual-support') {
+            await click('.dashboard-sidebar a[href="/patient/support.php"]');
+            await until("location.pathname==='/patient/support.php' && " + titleIs('Support Centre'));
+        } else if (reminderFixture) {
             await click('.dashboard-notification-link');
             await until("location.pathname==='/patient/notifications.php' && " + body('Appointment reminder'));
         }
@@ -314,6 +323,132 @@ async function run() {
                 timeZone: 'Asia/Colombo', day: '2-digit', month: 'short', year: 'numeric',
             }).format(new Date(slot.start_at));
             await until("location.pathname==='/patient/appointment-details.php' && " + body('APT015') + ' && ' + body(day));
+        });
+    }
+    if (supportFixture) {
+        const support = '/patient/support.php';
+        const supportLink = '.dashboard-sidebar a[href="' + support + '"]';
+        const supportCount = n => until(select('#support-count') + '?.textContent.startsWith(' + JSON.stringify(n + ' matching') + ')');
+        await check('Support rejects authenticated POST requests', async () => {
+            const reply = await send('Runtime.evaluate', {
+                expression: "fetch('/patient/support.php',{method:'POST'}).then(response=>response.status)",
+                awaitPromise: true,
+                returnByValue: true,
+            });
+            assert.equal(reply.result.value, 405);
+        });
+        await check('Support sidebar navigation updates heading and active link', async () => {
+            await goto('/patient/index.php', titleIs('Patient Dashboard'));
+            await click(supportLink);
+            await until("location.pathname==='/patient/support.php' && " + titleIs('Support Centre'));
+            await until(present(supportLink + '[aria-current="page"]'));
+            await until(select('.dashboard-main h1') + '?.textContent.trim()==="Support Centre"');
+            await supportCount(18);
+        });
+        await check('Support search is case insensitive and combines with category', async () => {
+            await value('#support-category', 'consultations');
+            await supportCount(3);
+            await value('#support-search', 'PrEsCrIpTiOnS', 'input');
+            await supportCount(1);
+            await value('#support-category', 'account');
+            await supportCount(0);
+            await until(body('No matching FAQs'));
+            await click('#support-clear');
+            await supportCount(18);
+            await until("document.activeElement.id==='support-search' && !document.querySelector('#support-category').value && !document.querySelector('#support-search').value");
+            await value('#support-search', '<script>', 'input');
+            await supportCount(0);
+            await click('#support-clear');
+        });
+        await check('Native FAQ toggles with keyboard and mouse', async () => {
+            const summary = '.patient-support__faq summary';
+            await evaluate(select('#support-clear') + '.focus()');
+            await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+            await until('document.activeElement===' + select(summary));
+            await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', text: ' ', windowsVirtualKeyCode: 32 });
+            await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+            await until(select('.patient-support__faq') + '.open');
+            await click(summary);
+            await until('!' + select('.patient-support__faq') + '.open');
+        });
+        await responsive('support-centre', '#support-search');
+        await check('Support FAQ links to My Appointments', async () => {
+            await value('#support-search', 'existing appointment', 'input');
+            await supportCount(1);
+            await click('.patient-support__topic:not([hidden]) details:not([hidden]) summary');
+            await click('.patient-support__topic:not([hidden]) details[open]:not([hidden]) a');
+            await until("location.pathname==='/patient/appointments.php' && " + present('#appointment-search'));
+        });
+        const destinations = {
+            '/patient/profile.php': '#patient-profile-name',
+            '/patient/appointments.php': '#appointment-search',
+            '/patient/doctors.php': '.dashboard-main h2',
+            '/patient/services.php': '.dashboard-main h2',
+            '/patient/notifications.php': '#notification-inbox-title',
+            '/patient/consultations.php': '#consultation-history-title',
+        };
+        await goto(support, present('#support-search'));
+        const faqLinks = await evaluate(`[...document.querySelectorAll('.patient-support__faq a')]
+            .map(link => link.getAttribute('href'))`);
+        const tapOrClick = async (selector, touch) => {
+            const point = await evaluate(`(() => {
+                const target = ${select(selector)};
+                target.scrollIntoView({block: 'center'});
+                const rect = target.getBoundingClientRect();
+                const x = rect.left + rect.width / 2;
+                const y = rect.top + rect.height / 2;
+                return {x, y, hits: target.contains(document.elementFromPoint(x, y))};
+            })()`);
+            assert(point.hits, 'FAQ interaction target is obscured');
+            if (touch) {
+                await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: point.x, y: point.y }] });
+                await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            } else {
+                const mouse = { x: point.x, y: point.y, button: 'left', clickCount: 1 };
+                await send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' });
+                await send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' });
+            }
+        };
+        for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+            await check('All 15 FAQ links open authenticated destinations at ' + width + 'x' + height, async () => {
+                assert.equal(faqLinks.length, 15);
+                await send('Emulation.setDeviceMetricsOverride', { width, height, mobile: width < 500, deviceScaleFactor: 1 });
+                await send('Emulation.setTouchEmulationEnabled', { enabled: width < 1024, maxTouchPoints: 1 });
+                await until('innerWidth===' + width);
+                for (const [index, destination] of faqLinks.entries()) {
+                    await goto(support, 'location.pathname==="/patient/support.php" && ' + present('#support-search'));
+                    const question = await evaluate(`(() => {
+                        const details = document.querySelectorAll('.patient-support__faq a')[${index}].closest('details');
+                        details.dataset.faqTarget = 'active';
+                        return details.querySelector('summary').textContent.trim();
+                    })()`);
+                    if (question === 'Where do I see prescriptions from a consultation?') {
+                        await value('#support-category', 'consultations');
+                        await value('#support-search', 'PrEsCrIpTiOnS', 'input');
+                        await supportCount(1);
+                    }
+                    await tapOrClick('[data-faq-target] summary', width < 1024);
+                    await until(present('[data-faq-target][open] a'));
+                    assert(destinations[destination], 'Unexpected FAQ destination ' + destination);
+                    await tapOrClick('[data-faq-target] a', width < 1024);
+                    await until('location.pathname===' + JSON.stringify(destination) + ' && ' + present(destinations[destination]));
+                    if (destination === '/patient/consultations.php') {
+                        await until(body('No consultations yet') + ' && !' + body('Unable to load consultations'));
+                        if (width === 390 && question.includes('prescriptions')) await capture('consultations-from-faq-390');
+                    }
+                }
+            });
+        }
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        await check('Support questions and native disclosure remain available without JavaScript', async () => {
+            await send('Emulation.setScriptExecutionDisabled', { value: true });
+            try {
+                await goto(support, "location.pathname==='/patient/support.php' && document.querySelectorAll('.patient-support__faq').length===18");
+                await until(select('#support-filters') + '.hidden && !' + select('.patient-support__faq') + '.hidden');
+            } finally {
+                await send('Emulation.setScriptExecutionDisabled', { value: false });
+            }
         });
     }
 }

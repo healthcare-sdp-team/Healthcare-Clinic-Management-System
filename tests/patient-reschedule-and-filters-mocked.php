@@ -90,6 +90,12 @@ if (\$method === 'POST' && \$path === '/rest/v1/rpc/list_public_doctors' && isse
     exit;
 }
 
+if (\$method === 'GET' && \$path === '/rest/v1/rpc/list_patient_consultations' && isset(\$state['dashboard_bundle'])) {
+    header('Content-Range: */0');
+    echo '[]';
+    exit;
+}
+
 if (\$method === 'GET' && \$path === '/rest/v1/patient_profiles') {
     echo json_encode([\$state['profile']]);
     exit;
