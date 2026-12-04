@@ -274,7 +274,7 @@ function renderPatientLayout(
             const currentTopbar = shell?.querySelector('.dashboard-topbar');
             const nextTopbar = nextShell.querySelector('.dashboard-topbar');
             if (currentTopbar && nextTopbar) {
-                const syncSelectors = ['.dashboard-breadcrumbs', '.dashboard-topbar-title', '.dashboard-notification-link', '.dashboard-topbar-actions'];
+                const syncSelectors = ['.dashboard-topbar-heading', '.dashboard-topbar-actions'];
                 syncSelectors.forEach((sel) => {
                     const curEl = currentTopbar.querySelector(sel);
                     const nxtEl = nextTopbar.querySelector(sel);
