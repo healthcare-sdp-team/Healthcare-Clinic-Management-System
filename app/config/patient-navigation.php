@@ -5,6 +5,7 @@ return [
         'label' => 'Patient Portal',
         'children' => [
             ['id' => 'dashboard', 'label' => 'Dashboard', 'icon' => 'layout-dashboard', 'url' => '/patient/index.php'],
+            ['id' => 'services', 'label' => 'Healthcare Services', 'icon' => 'heart-pulse', 'url' => '/patient/services.php'],
             ['id' => 'doctors', 'label' => 'Find Doctors', 'icon' => 'stethoscope', 'url' => '/patient/doctors.php'],
             ['id' => 'appointments', 'label' => 'My Appointments', 'icon' => 'calendar-days', 'url' => '/patient/appointments.php'],
             ['id' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => '/patient/notifications.php'],

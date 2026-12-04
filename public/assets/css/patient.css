@@ -2060,3 +2060,113 @@
 [data-profile-reminder-lead-group].is-disabled {
     opacity: 0.6;
 }
+
+.patient-directory-notice {
+    margin: 0.75rem 0 0;
+    padding: 0.65rem 0.85rem;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.9rem;
+}
+
+.doctor-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1rem;
+    align-items: end;
+}
+
+.doctor-filter-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.patient-service-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    height: 100%;
+}
+
+.patient-service-card__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.patient-service-card__header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.patient-service-card__code {
+    margin: 0.2rem 0 0;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.patient-service-card__desc {
+    margin: 0;
+    color: #475569;
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+
+.patient-service-card__meta {
+    display: grid;
+    gap: 0.45rem;
+    margin: 0;
+}
+
+.patient-service-card__meta div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.patient-service-card__meta dt {
+    color: #64748b;
+}
+
+.patient-service-card__meta dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: right;
+}
+
+.doctor-availability-meta {
+    margin: 0.25rem 0 0.5rem;
+}
+
+.patient-list-item--link {
+    text-decoration: none;
+    color: inherit;
+    border-radius: 10px;
+    transition: background-color 0.15s ease;
+}
+
+.patient-list-item--link:hover,
+.patient-list-item--link:focus-visible {
+    background-color: #f8fafc;
+}
+
+@media (max-width: 600px) {
+    .doctor-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .patient-service-card__meta div {
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+
+    .patient-service-card__meta dd {
+        text-align: left;
+    }
+}

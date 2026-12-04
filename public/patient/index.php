@@ -369,6 +369,8 @@ ob_start();
 
             <h2>Healthcare Services</h2>
 
+            <a href="/patient/services.php">View All Services</a>
+
         </div>
 
         <?php if ($services === null): ?>
@@ -378,7 +380,11 @@ ob_start();
         <?php endif; ?>
 
         <?php foreach ($services ?? [] as $service): ?>
-            <div class="patient-list-item">
+            <a class="patient-list-item patient-list-item--link"
+               href="/patient/doctors.php?<?= dashboardEscape(http_build_query([
+                   'service' => (string) ($service['service_name'] ?? ''),
+                   'clinic' => (string) ($service['clinic_name'] ?? ''),
+               ])) ?>">
                 <div class="patient-list-icon">
                     <i data-lucide="stethoscope"></i>
                 </div>
@@ -386,7 +392,7 @@ ob_start();
                     <h3><?= dashboardEscape($service['service_name']) ?></h3>
                     <p><?= dashboardEscape($service['clinic_name']) ?></p>
                 </div>
-            </div>
+            </a>
         <?php endforeach; ?>
 
         <?php
