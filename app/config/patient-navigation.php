@@ -11,6 +11,7 @@ return [
             ['id' => 'notifications', 'label' => 'Notifications', 'icon' => 'bell', 'url' => '/patient/notifications.php'],
             ['id' => 'consultations', 'label' => 'Consultations', 'icon' => 'clipboard-list', 'url' => '/patient/consultations.php'],
             ['id' => 'profile', 'label' => 'My Profile', 'icon' => 'user-round', 'url' => '/patient/profile.php'],
+            ['id' => 'support', 'label' => 'Support Centre', 'icon' => 'circle-help', 'url' => '/patient/support.php'],
         ],
     ],
 ];
