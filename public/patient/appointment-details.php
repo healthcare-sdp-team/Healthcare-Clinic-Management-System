@@ -11,9 +11,10 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 
 $account = requireAccount('patient');
 
-$input = $_GET['reference'] ?? null;
-$reference = is_string($input) ? trim($input) : '';
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
+// The Patient inbox uses the legacy ref parameter for read-only details links.
+$input = $_GET['reference'] ?? ($method === 'GET' ? ($_GET['ref'] ?? null) : null);
+$reference = is_string($input) ? trim($input) : '';
 $detailsUrl = '/patient/appointment-details.php?reference=' . rawurlencode($reference);
 $cancellationToken = null;
 $cancellationFeedback = null;
