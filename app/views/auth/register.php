@@ -30,7 +30,11 @@ $values = array_merge([
     'gender' => '',
     'phone' => '',
     'email' => '',
-    'address' => ''
+    'address' => '',
+    'preferred_clinic_id' => '',
+    'preferred_service_id' => '',
+    'appointment_reminders_enabled' => '1',
+    'reminder_lead_hours' => (string) RegistrationService::DEFAULT_REMINDER_LEAD_HOURS,
 ], is_array($values) ? $values : []);
 
 ob_start();
@@ -193,6 +197,8 @@ ob_start();
                       placeholder="Enter your address"><?= authEscape($values['address']) ?></textarea>
 
         </div>
+
+        <?php require __DIR__ . '/registration-preferences-fields.php'; ?>
 
         <!-- Password -->
 

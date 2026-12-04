@@ -2036,3 +2036,27 @@
         transform: none;
     }
 }
+
+.patient-preference-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.patient-preference-checkbox input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--primary, #0f766e);
+}
+
+.patient-preference-hint {
+    margin: 0.3rem 0 0;
+    font-size: 0.85rem;
+    color: var(--text-muted, #64748b);
+}
+
+[data-profile-reminder-lead-group].is-disabled {
+    opacity: 0.6;
+}

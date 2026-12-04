@@ -170,3 +170,26 @@ if (registerForm) {
     validatePassword();
 
 }
+
+function syncRegistrationReminderLeadState() {
+    const toggle = document.querySelector('[data-reminder-toggle]');
+    const lead = document.querySelector('[data-reminder-lead]');
+    const group = document.querySelector('[data-reminder-lead-group]');
+    if (!toggle || !lead) {
+        return;
+    }
+    const enabled = toggle.checked;
+    lead.disabled = !enabled;
+    lead.setAttribute('aria-disabled', enabled ? 'false' : 'true');
+    if (group) {
+        group.classList.toggle('is-disabled', !enabled);
+    }
+}
+
+document.addEventListener('change', (event) => {
+    if (event.target && event.target.matches('[data-reminder-toggle]')) {
+        syncRegistrationReminderLeadState();
+    }
+});
+
+syncRegistrationReminderLeadState();
