@@ -32,6 +32,8 @@ final class PatientService
 
     private ?array $cachedPreferenceCatalog = null;
 
+    private ?array $cachedServicesDirectory = null;
+
     private bool $preferencesSchemaAvailable = true;
 
     /** @var array<int, array> */
@@ -111,6 +113,8 @@ final class PatientService
                 $requests['profile_personal'] = ['GET', '/rest/v1/patient_profiles?' . $q, null, null];
             } elseif ($key === 'preference_catalog' && $this->cachedPreferenceCatalog === null) {
                 $requests['preference_catalog'] = ['POST', '/rest/v1/rpc/list_eligible_preference_options', new stdClass(), null];
+            } elseif ($key === 'services_directory' && $this->cachedServicesDirectory === null) {
+                $requests['services_directory'] = ['POST', '/rest/v1/rpc/list_patient_services_and_availability', new stdClass(), null];
             } elseif ($key === 'unread_count' && $this->cachedUnreadCount === null) {
                 $q = http_build_query([
                     'select' => 'id',
@@ -1946,6 +1950,195 @@ final class PatientService
 
         $this->cachedEligibleServices = $services;
         return $services;
+    }
+
+    public const DIRECTORY_AVAILABILITY_FILTERS = ['', 'has_open_slots', 'today', 'next_7_days'];
+
+    /**
+     * Loads eligible healthcare services, clinics, and per-(doctor, clinic, service) availability.
+     * Falls back strictly on PGRST202/42883 to existing directory RPCs with availability_known=false.
+     */
+    public function getServicesDirectory(): array
+    {
+        if ($this->cachedServicesDirectory !== null) {
+            return $this->cachedServicesDirectory;
+        }
+
+        try {
+            $raw = $this->client->request(
+                'POST',
+                '/rest/v1/rpc/list_patient_services_and_availability',
+                new stdClass(),
+                $this->accessToken
+            );
+            if (!is_array($raw) || !isset($raw['services'], $raw['clinics'], $raw['offerings'])
+                || !is_array($raw['services']) || !is_array($raw['clinics']) || !is_array($raw['offerings'])) {
+                throw new SupabaseException('Invalid services directory response.');
+            }
+            $this->cachedServicesDirectory = [
+                'availability_known' => true,
+                'services' => $raw['services'],
+                'clinics' => $raw['clinics'],
+                'offerings' => $raw['offerings'],
+            ];
+            return $this->cachedServicesDirectory;
+        } catch (SupabaseException $error) {
+            if (!in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                throw $error;
+            }
+        }
+
+        // Strict PGRST202/42883 fallback: build services/clinics/offerings from existing RPCs without fabricating availability.
+        $doctors = $this->getDoctors();
+        $clinicServices = $this->getEligibleClinicServices();
+        $csMap = [];
+        foreach ($clinicServices as $cs) {
+            $cName = (string) ($cs['clinic_name'] ?? '');
+            $sName = (string) ($cs['service_name'] ?? '');
+            $csId = (string) ($cs['clinic_service_id'] ?? '');
+            if ($cName !== '' && $sName !== '' && $csId !== '') {
+                $csMap[$cName . "\0" . $sName] = $csId;
+            }
+        }
+
+        $servicesByKey = [];
+        $clinicsByKey = [];
+        $offerings = [];
+        foreach ($doctors as $doc) {
+            $dCode = (string) ($doc['doctor_code'] ?? '');
+            $dName = (string) ($doc['full_name'] ?? '');
+            foreach ($doc['assignments'] ?? [] as $asgn) {
+                $cCode = (string) ($asgn['clinic_code'] ?? '');
+                $cName = (string) ($asgn['clinic'] ?? '');
+                $sCode = (string) ($asgn['service_code'] ?? '');
+                $sName = (string) ($asgn['service'] ?? '');
+                if ($dCode === '' || $cName === '' || $sName === '') {
+                    continue;
+                }
+                if (!isset($servicesByKey[$sName])) {
+                    $servicesByKey[$sName] = [
+                        'id' => null,
+                        'service_code' => $sCode,
+                        'name' => $sName,
+                        'description' => null,
+                    ];
+                }
+                if (!isset($clinicsByKey[$cName])) {
+                    $clinicsByKey[$cName] = [
+                        'id' => null,
+                        'clinic_code' => $cCode,
+                        'name' => $cName,
+                        'timezone' => 'Asia/Colombo',
+                    ];
+                }
+                $offerings[] = [
+                    'doctor_code' => $dCode,
+                    'doctor_name' => $dName,
+                    'clinic_id' => null,
+                    'clinic_code' => $cCode,
+                    'clinic_name' => $cName,
+                    'clinic_timezone' => 'Asia/Colombo',
+                    'service_id' => null,
+                    'service_code' => $sCode,
+                    'service_name' => $sName,
+                    'clinic_service_id' => $csMap[$cName . "\0" . $sName] ?? null,
+                    'has_open_slots' => null,
+                    'open_slot_count' => null,
+                    'available_today' => null,
+                    'available_next_7_days' => null,
+                    'next_available_at' => null,
+                ];
+            }
+        }
+
+        ksort($servicesByKey, SORT_NATURAL | SORT_FLAG_CASE);
+        ksort($clinicsByKey, SORT_NATURAL | SORT_FLAG_CASE);
+
+        $this->cachedServicesDirectory = [
+            'availability_known' => false,
+            'services' => array_values($servicesByKey),
+            'clinics' => array_values($clinicsByKey),
+            'offerings' => $offerings,
+        ];
+        return $this->cachedServicesDirectory;
+    }
+
+    /**
+     * Resolves M18 preferred_clinic_id / preferred_service_id into canonical directory codes and display names.
+     */
+    public static function resolveDirectoryPreferences(?array $profile, array $directory): array
+    {
+        $prefClinicId = is_string($profile['preferred_clinic_id'] ?? null) ? strtolower(trim($profile['preferred_clinic_id'])) : '';
+        $prefServiceId = is_string($profile['preferred_service_id'] ?? null) ? strtolower(trim($profile['preferred_service_id'])) : '';
+
+        $clinicMatch = null;
+        if ($prefClinicId !== '') {
+            foreach ($directory['clinics'] ?? [] as $c) {
+                if (strtolower((string) ($c['id'] ?? '')) === $prefClinicId) {
+                    $clinicMatch = [
+                        'id' => $prefClinicId,
+                        'code' => (string) ($c['clinic_code'] ?? ''),
+                        'name' => (string) ($c['name'] ?? ''),
+                    ];
+                    break;
+                }
+            }
+        }
+
+        $serviceMatch = null;
+        if ($prefServiceId !== '') {
+            foreach ($directory['services'] ?? [] as $s) {
+                if (strtolower((string) ($s['id'] ?? '')) === $prefServiceId) {
+                    $serviceMatch = [
+                        'id' => $prefServiceId,
+                        'code' => (string) ($s['service_code'] ?? ''),
+                        'name' => (string) ($s['name'] ?? ''),
+                    ];
+                    break;
+                }
+            }
+        }
+
+        return [
+            'has_saved_clinic' => $prefClinicId !== '',
+            'has_saved_service' => $prefServiceId !== '',
+            'clinic' => $clinicMatch,
+            'service' => $serviceMatch,
+            'clinic_unavailable' => $prefClinicId !== '' && $clinicMatch === null,
+            'service_unavailable' => $prefServiceId !== '' && $serviceMatch === null,
+        ];
+    }
+
+    /**
+     * Evaluates whether an offering row matches combined clinic, service, and availability filters.
+     */
+    public static function offeringMatchesFilters(array $offering, string $clinicFilter, string $serviceFilter, string $availabilityFilter, bool $availabilityKnown): bool
+    {
+        if ($clinicFilter !== '') {
+            $cId = strtolower((string) ($offering['clinic_id'] ?? ''));
+            $cCode = (string) ($offering['clinic_code'] ?? '');
+            $cName = (string) ($offering['clinic_name'] ?? '');
+            if ($clinicFilter !== $cCode && $clinicFilter !== $cName && strtolower($clinicFilter) !== $cId) {
+                return false;
+            }
+        }
+        if ($serviceFilter !== '') {
+            $sId = strtolower((string) ($offering['service_id'] ?? ''));
+            $sCode = (string) ($offering['service_code'] ?? '');
+            $sName = (string) ($offering['service_name'] ?? '');
+            if ($serviceFilter !== $sCode && $serviceFilter !== $sName && strtolower($serviceFilter) !== $sId) {
+                return false;
+            }
+        }
+        if ($availabilityFilter !== '' && $availabilityKnown) {
+            return match ($availabilityFilter) {
+                'has_open_slots' => ($offering['has_open_slots'] ?? false) === true,
+                'today' => ($offering['available_today'] ?? false) === true,
+                'next_7_days' => ($offering['available_next_7_days'] ?? false) === true,
+                default => true,
+            };
+        }
+        return true;
     }
 
     // Get available booking slots for a selected doctor.
