@@ -86,6 +86,7 @@ function assertThrows(callable $fn, string $expectedClass, string $message = '')
 
 // Setup: Start session for CSRF
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.save_path', sys_get_temp_dir());
     session_start();
 }
 
@@ -325,7 +326,7 @@ runTest('REG-10: CSRF validation - valid token passes', function() {
 // ============================================================
 runTest('REG-11: CSRF validation - invalid token fails', function() {
     $authServicePath = realpath(__DIR__ . '/../app/services/auth-service.php');
-    $script = "require '" . str_replace("'", "\\'", $authServicePath) . "'; session_start(); \$_SESSION['csrf']='valid-token'; \$_POST['csrf']='invalid-token'; AuthService::verifyCsrf();";
+    $script = "require '" . str_replace("'", "\\'", $authServicePath) . "'; ini_set('session.save_path', sys_get_temp_dir()); session_start(); \$_SESSION['csrf']='valid-token'; \$_POST['csrf']='invalid-token'; AuthService::verifyCsrf();";
     $cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script);
     $output = [];
     $exitCode = 0;

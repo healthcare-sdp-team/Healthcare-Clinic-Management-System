@@ -36,6 +36,8 @@ $deletedAptId = '33333333-3333-4333-8333-333333333333';
 
 $mockDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pat14-suite-' . bin2hex(random_bytes(4));
 mkdir($mockDir, 0777, true);
+$sessionDir = $mockDir . DIRECTORY_SEPARATOR . 'sessions';
+mkdir($sessionDir, 0777, true);
 $router = $mockDir . DIRECTORY_SEPARATOR . 'router.php';
 $logFile = $mockDir . DIRECTORY_SEPARATOR . 'requests.jsonl';
 
@@ -161,7 +163,7 @@ $env = array_merge(getenv(), [
 ]);
 
 $pSup = proc_open([$phpBin, '-S', "127.0.0.1:{$supPort}", $router], $desc, $pipes1, $mockDir, $env);
-$pApp = proc_open([$phpBin, '-S', "127.0.0.1:{$appPort}", '-t', $docRoot], $desc, $pipes2, $docRoot, $env);
+$pApp = proc_open([$phpBin, '-d', "session.save_path={$sessionDir}", '-S', "127.0.0.1:{$appPort}", '-t', $docRoot], $desc, $pipes2, $docRoot, $env);
 
 foreach ([$supPort, $appPort] as $port) {
     $deadline = microtime(true) + 5.0;
