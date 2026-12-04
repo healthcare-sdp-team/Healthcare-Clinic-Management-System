@@ -42,8 +42,24 @@ if (isset(\$state['overrides'][\$path])) {
     exit;
 }
 
+if (\$method === 'POST' && \$path === '/auth/v1/token') {
+    \$credentials = json_decode((string) file_get_contents('php://input'), true);
+    if ((\$credentials['email'] ?? null) !== 'patient@example.test'
+        || (\$credentials['password'] ?? null) !== 'm20-fixture-password') {
+        http_response_code(401);
+        echo '{}';
+        exit;
+    }
+    echo json_encode([
+        'access_token' => 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYXV0aGVudGljYXRlZCJ9.mock',
+        'refresh_token' => 'fixture-refresh',
+        'expires_in' => 3600,
+    ]);
+    exit;
+}
+
 if (\$method === 'GET' && \$path === '/auth/v1/user') {
-    echo json_encode(['id' => '22222222-2222-4222-8222-222222222222', 'email' => 'patient@example.com']);
+    echo json_encode(['id' => '22222222-2222-4222-8222-222222222222', 'email' => 'patient@example.test']);
     exit;
 }
 
@@ -53,8 +69,24 @@ if (\$method === 'POST' && \$path === '/rest/v1/rpc/get_authenticated_account_ac
 }
 
 if (\$method === 'GET' && \$path === '/rest/v1/notifications') {
-    header('Content-Range: */0');
-    echo json_encode([]);
+    \$notifications = \$state['dashboard_bundle']['notifications'] ?? [];
+    header('Content-Range: */' . count(\$notifications));
+    echo json_encode(\$notifications);
+    exit;
+}
+
+if (\$method === 'POST' && \$path === '/rest/v1/rpc/get_patient_dashboard_bundle' && isset(\$state['dashboard_bundle'])) {
+    echo json_encode(\$state['dashboard_bundle'] + ['appointments' => \$state['appointments']]);
+    exit;
+}
+
+if (\$method === 'POST' && \$path === '/rest/v1/rpc/list_eligible_clinic_services' && isset(\$state['dashboard_bundle'])) {
+    echo json_encode(\$state['dashboard_bundle']['services']);
+    exit;
+}
+
+if (\$method === 'POST' && \$path === '/rest/v1/rpc/list_public_doctors' && isset(\$state['dashboard_bundle'])) {
+    echo '[]';
     exit;
 }
 
@@ -64,7 +96,15 @@ if (\$method === 'GET' && \$path === '/rest/v1/patient_profiles') {
 }
 
 if (\$method === 'GET' && \$path === '/rest/v1/appointments') {
-    echo json_encode(\$state['appointments'] ?? []);
+    \$rows = \$state['appointments'] ?? [];
+    if (isset(\$state['dashboard_bundle'])) {
+        foreach (['appointment_code', 'id'] as \$column) {
+            if (isset(\$_GET[\$column])) {
+                \$rows = array_values(array_filter(\$rows, static fn(array \$row): bool => 'eq.' . \$row[\$column] === \$_GET[\$column]));
+            }
+        }
+    }
+    echo json_encode(\$rows);
     exit;
 }
 
@@ -86,7 +126,16 @@ if (\$method === 'POST' && \$path === '/rest/v1/rpc/list_doctor_booking_slots') 
 if (\$method === 'POST' && \$path === '/rest/v1/rpc/get_patient_appointments_bundle') {
     \$raw = json_decode((string) file_get_contents('php://input'), true) ?: [];
     \$after = \$raw['after_appointment_code'] ?? null;
-    if (\$after !== null && isset(\$state['bundle_page_2'])) {
+    if (!empty(\$state['use_stress_pages'])) {
+        echo json_encode(\$state['stress_pages'][\$after === null ? 0 : 1]);
+    } elseif (isset(\$state['dashboard_bundle'])) {
+        echo json_encode([
+            'profile' => \$state['profile'],
+            'unread_count' => \$state['dashboard_bundle']['unread_count'],
+            'appointments' => \$state['appointments'],
+            'has_more_appointments' => false,
+        ]);
+    } elseif (\$after !== null && isset(\$state['bundle_page_2'])) {
         echo json_encode(\$state['bundle_page_2']);
     } else {
         echo json_encode(\$state['bundle_page_1'] ?? []);
@@ -95,7 +144,45 @@ if (\$method === 'POST' && \$path === '/rest/v1/rpc/get_patient_appointments_bun
 }
 
 if (\$method === 'POST' && \$path === '/rest/v1/rpc/reschedule_patient_appointment') {
-    file_put_contents('{$rpcBodyFile}', (string) file_get_contents('php://input'));
+    \$body = (string) file_get_contents('php://input');
+    file_put_contents('{$rpcBodyFile}', \$body);
+    if (isset(\$state['dashboard_bundle'])) {
+        \$input = json_decode(\$body, true);
+        \$appointments = array_column(\$state['appointments'], null, 'id');
+        \$slots = array_column(\$state['booking_slots'], null, 'slot_id');
+        \$appointment = \$appointments[\$input['appointment'] ?? ''] ?? null;
+        \$slot = \$slots[\$input['new_slot'] ?? ''] ?? null;
+        if (\$appointment === null || \$slot === null || \$appointment['version'] !== (\$input['expected_version'] ?? null)
+            || !in_array(\$appointment['status'], ['pending', 'confirmed'], true)
+            || \$slot['slot_id'] === \$appointment['slot_id']
+            || \$slot['doctor_code'] !== \$appointment['doctor_code']) {
+            http_response_code(409);
+            echo json_encode(['code' => '40001', 'message' => 'Fixture appointment or slot changed']);
+            exit;
+        }
+        unset(\$slots[\$slot['slot_id']]);
+        \$slots[\$appointment['slot_id']] = array_replace(\$slot, [
+            'slot_id' => \$appointment['slot_id'],
+            'start_at' => \$appointment['appointment_start'],
+            'end_at' => \$appointment['appointment_end'],
+        ]);
+        \$updated = array_replace(\$appointment, [
+            'slot_id' => \$slot['slot_id'],
+            'appointment_start' => \$slot['start_at'],
+            'appointment_end' => \$slot['end_at'],
+            'version' => \$appointment['version'] + 1,
+        ]);
+        \$appointments[\$updated['id']] = \$updated;
+        \$state['appointments'] = array_values(\$appointments);
+        \$state['booking_slots'] = array_values(\$slots);
+        if (file_put_contents('{$stateFile}', json_encode(\$state, JSON_THROW_ON_ERROR), LOCK_EX) === false) {
+            http_response_code(500);
+            echo json_encode(['code' => '50000', 'message' => 'Unable to persist fixture state']);
+            exit;
+        }
+        echo json_encode(\$updated['version']);
+        exit;
+    }
     echo json_encode(\$state['reschedule_result'] ?? 2);
     exit;
 }
@@ -104,7 +191,8 @@ http_response_code(404);
 echo json_encode(['code' => 'PGRST202', 'message' => 'Not found']);
 PHP);
 
-$port = 19090 + (getmypid() % 100);
+$readyFile = getenv('M20_FIXTURE_READY') ?: null;
+$port = $readyFile === null ? 19200 + (getmypid() % 100) : 19090;
 $cmd = sprintf('%s -S 127.0.0.1:%d %s', escapeshellarg(PHP_BINARY), $port, escapeshellarg($router));
 $devNull = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
 $proc = proc_open(
@@ -136,6 +224,7 @@ register_shutdown_function(static function () use ($proc, $tmpDir): void {
 putenv("SUPABASE_URL=http://127.0.0.1:{$port}");
 putenv('SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock');
 putenv('SUPABASE_ANON_KEY=sb_anon_mock');
+putenv('CLINIC_SUPABASE_EXECUTION_MODE=mock');
 
 $patientId = '11111111-1111-4111-8111-111111111111';
 $account = ['id' => '22222222-2222-4222-8222-222222222222', 'email' => 'patient@example.com', 'role' => 'patient', 'status' => 'active', 'must_change_password' => false];
@@ -496,6 +585,9 @@ $appRouterSrc = <<<'APPPHP'
 require_once '__APP__/services/auth-service.php';
 $uri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($uri, PHP_URL_PATH) ?: '/';
+if (str_starts_with($path, '/assets/')) {
+    return false;
+}
 if ($path === '/__test_login') {
     AuthService::start();
     $uid = $_GET['uid'] ?? '22222222-2222-4222-8222-222222222222';
@@ -532,10 +624,11 @@ $appRouterSrc = str_replace(
 file_put_contents($appRouter, $appRouterSrc);
 $appPort = $port + 1;
 $appCmd = sprintf(
-    '%s -d session.save_path=%s -S 127.0.0.1:%d %s',
+    '%s -d session.save_path=%s -S 127.0.0.1:%d -t %s %s',
     escapeshellarg(PHP_BINARY),
     escapeshellarg($appSessDir),
     $appPort,
+    escapeshellarg($publicDir),
     escapeshellarg($appRouter)
 );
 $appProc = proc_open($appCmd, [0 => ['pipe', 'r'], 1 => ['file', $devNull, 'w'], 2 => ['file', $devNull, 'w']], $appPipes, null, null, ['bypass_shell' => true]);
@@ -567,7 +660,7 @@ $httpReq = static function (string $method, string $urlPath, string $cookie = ''
     return ['status' => $status, 'location' => $location, 'cookies' => $setCookies, 'body' => $body];
 };
 
-$writeState([
+$acceptanceState = [
     'profile' => $profileRow,
     'appointments' => [$baseAppt],
     'appointment_labels' => [$baseLabel],
@@ -576,10 +669,11 @@ $writeState([
         ['slot_id' => $newSlotId, 'doctor_code' => 'DOC007', 'clinic_name' => 'Colombo Central Clinic', 'service_name' => 'Cardiology', 'start_at' => $slot1Start, 'end_at' => $slot1End],
     ],
     'reschedule_result' => 2,
-]);
+];
 
 $loginRes = $httpReq('GET', '/__test_login');
 $cookie = implode('; ', $loginRes['cookies']);
+$writeState($acceptanceState);
 $getResched = $httpReq('GET', '/patient/reschedule-appointment.php?reference=APT015', $cookie);
 preg_match('/name="csrf"\s+value="([^"]+)"/', $getResched['body'], $mCsrf);
 preg_match('/name="reschedule_submit_token"\s+value="([^"]+)"/', $getResched['body'], $mTok);
@@ -649,6 +743,119 @@ m20Assert(
     && str_contains($apptsFiltered['body'], '<span id="appointment-result-count">5</span>'),
     'FLT-03: appointments.php HTTP pagination (10/page over 105 rows), out-of-range clamping, and reversed-date filter work end-to-end'
 );
+
+$labels = [
+    'doctor_name' => $baseLabel['doctor'],
+    'clinic_name' => $baseLabel['clinic'],
+    'service_name' => $baseLabel['service'],
+    'doctor_code' => 'DOC007',
+];
+$recent = array_replace($baseAppt, $labels, [
+    'id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+    'appointment_code' => 'APT014',
+    'appointment_start' => gmdate(DATE_ATOM, time() - 86400),
+    'appointment_end' => gmdate(DATE_ATOM, time() - 84600),
+    'status' => 'completed',
+]);
+$notification = [
+    'id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+    'type' => 'appointment_confirmed',
+    'title' => 'Synthetic appointment confirmed',
+    'message' => 'Your fixture appointment APT015 is confirmed.',
+    'reference_type' => 'appointment',
+    'reference_id' => $apptId,
+    'is_read' => false,
+    'created_at' => gmdate(DATE_ATOM),
+];
+$acceptanceState['appointments'] = [$baseAppt + $labels, $recent];
+$acceptanceState['dashboard_bundle'] = [
+    'profile' => $profileRow,
+    'unread_count' => 1,
+    'notifications' => [$notification],
+    'services' => [[
+        'clinic_service_id' => $clinicServiceId,
+        'clinic_name' => $labels['clinic_name'],
+        'service_name' => $labels['service_name'],
+    ]],
+];
+$acceptanceState['booking_slots'][] = array_replace($acceptanceState['booking_slots'][0], [
+    'slot_id' => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+    'start_at' => (new DateTimeImmutable($slot2Start))->modify('+1 day')->format(DATE_ATOM),
+    'end_at' => (new DateTimeImmutable($slot2End))->modify('+1 day')->format(DATE_ATOM),
+]);
+$page1Appts = array_map(static fn(array $appointment): array => array_replace($appointment, $labels), $page1Appts);
+$page1Appts[14] = $baseAppt + $labels;
+$stressPageOne = [
+    'profile' => $profileRow, 'unread_count' => 1,
+    'appointments' => $page1Appts, 'has_more_appointments' => true,
+];
+$stressPageTwo = [
+    'profile' => $profileRow, 'unread_count' => 1,
+    'appointments' => array_map(static fn(array $appointment): array => array_replace($appointment, [
+        'doctor_name' => 'Zed Fixture', 'clinic_name' => 'Zed Clinic', 'service_name' => 'Zed Service',
+    ]), $page2Appts),
+    'has_more_appointments' => false,
+];
+$acceptanceState['stress_pages'] = [$stressPageOne, $stressPageTwo];
+$writeState($acceptanceState);
+$dashboard = $httpReq('GET', '/patient/index.php', $cookie);
+$dashboardLog = (string) file_get_contents($logFile);
+m20Assert(
+    $dashboard['status'] === 200
+    && str_contains($dashboard['body'], '<strong>Patient Dashboard</strong>')
+    && str_contains($dashboard['body'], 'Test Patient')
+    && str_contains($dashboard['body'], 'APT014')
+    && str_contains($dashboard['body'], 'APT015')
+    && str_contains($dashboard['body'], 'Synthetic appointment confirmed')
+    && str_contains($dashboard['body'], 'Cardiology Follow-up')
+    && !str_contains($dashboard['body'], 'Patient Profile Notice')
+    && substr_count($dashboardLog, 'POST /rest/v1/rpc/get_patient_dashboard_bundle') === 1,
+    'DASH-01: Authenticated Dashboard renders complete synthetic bundle data'
+);
+
+$manualList = $httpReq('GET', '/patient/appointments.php', $cookie);
+m20Assert(
+    $manualList['status'] === 200
+    && str_contains($manualList['body'], '<span id="appointment-result-count">2</span>')
+    && str_contains($manualList['body'], 'data-ref="APT014"')
+    && str_contains($manualList['body'], 'data-ref="APT015"'),
+    'DASH-02: The Dashboard and acceptance list use the same two appointment records'
+);
+
+$freshForm = $httpReq('GET', '/patient/reschedule-appointment.php?reference=APT015', $cookie);
+preg_match('/name="csrf"\s+value="([^"]+)"/', $freshForm['body'], $freshCsrf);
+preg_match('/name="reschedule_submit_token"\s+value="([^"]+)"/', $freshForm['body'], $freshToken);
+$persistedPost = $httpReq('POST', '/patient/reschedule-appointment.php?reference=APT015', $cookie, [
+    'csrf' => $freshCsrf[1] ?? '',
+    'reschedule_submit_token' => $freshToken[1] ?? '',
+    'appointment_date' => $slotDay,
+    'slot_id' => $newSlotId,
+]);
+$saved = json_decode((string) file_get_contents($stateFile), true)['appointments'][0];
+$persistedDetails = $httpReq('GET', '/patient/appointment-details.php?reference=APT015', $cookie);
+$refreshedDetails = $httpReq('GET', '/patient/appointment-details.php?reference=APT015', $cookie);
+$time = (new DateTimeImmutable($slot1Start))->setTimezone(new DateTimeZone('Asia/Colombo'));
+m20Assert(
+    $persistedPost['status'] === 303
+    && str_contains($persistedPost['location'], '/patient/appointment-details.php?reference=APT015')
+    && $saved['slot_id'] === $newSlotId
+    && $saved['appointment_start'] === $slot1Start && $saved['appointment_end'] === $slot1End
+    && $saved['version'] === 2
+    && str_contains($persistedDetails['body'], 'Appointment Rescheduled')
+    && !str_contains($refreshedDetails['body'], 'Appointment Rescheduled')
+    && str_contains($refreshedDetails['body'], $time->format('d M Y'))
+    && str_contains($refreshedDetails['body'], $time->format('g:i A')),
+    'RSCH-26: Mocked reschedule persists the selected slot and details refresh keeps the new time'
+);
+$writeState($acceptanceState);
+
+if ($readyFile !== null && $failed === 0) {
+    file_put_contents($readyFile, json_encode(['port' => $appPort, 'state' => $stateFile]));
+    $deadline = time() + 7200;
+    while (time() < $deadline && !is_file($readyFile . '.stop')) {
+        usleep(500000);
+    }
+}
 
 if (is_resource($appProc)) {
     $st = proc_get_status($appProc);
