@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
+
+$account = requireAccount('patient');
+$service = new PatientService($account);
+
+// Ensure CSRF token exists in session
+AuthService::csrf();
+
+// Handle form submission
+$flashMessage = null;
+$flashType = 'info';
+$formData = [
+    'request_type' => '',
+    'subject' => '',
+    'description' => '',
+    'clinic_id' => '',
+    'appointment_id' => '',
+];
+$errors = [];
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    // Validate CSRF
+    $token = $_POST['csrf'] ?? null;
+    if (!is_string($token) || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
+        $errors['_form'] = 'Invalid request. Please try again.';
+    } else {
+        // Sanitize input
+        $formData['request_type'] = trim($_POST['request_type'] ?? '');
+        $formData['subject'] = trim($_POST['subject'] ?? '');
+        $formData['description'] = trim($_POST['description'] ?? '');
+        $formData['clinic_id'] = trim($_POST['clinic_id'] ?? '');
+        $formData['appointment_id'] = trim($_POST['appointment_id'] ?? '');
+
+        // Validate required fields
+        if ($formData['request_type'] === '') {
+            $errors['request_type'] = 'Please select a request type';
+        } elseif (!in_array($formData['request_type'], ['inquiry', 'complaint', 'feedback', 'appointment_related'], true)) {
+            $errors['request_type'] = 'Invalid request type';
+        }
+
+        if ($formData['subject'] === '') {
+            $errors['subject'] = 'Subject is required';
+        } elseif (mb_strlen($formData['subject'], 'UTF-8') > 200) {
+            $errors['subject'] = 'Subject must be at most 200 characters';
+        }
+
+        if ($formData['description'] === '') {
+            $errors['description'] = 'Description is required';
+        } elseif (mb_strlen($formData['description'], 'UTF-8') > 5000) {
+            $errors['description'] = 'Description must be at most 5000 characters';
+        }
+
+        // Validate optional UUIDs
+        if ($formData['clinic_id'] !== '' && !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $formData['clinic_id'])) {
+            $errors['clinic_id'] = 'Invalid clinic reference';
+        }
+
+        if ($formData['appointment_id'] !== '' && !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $formData['appointment_id'])) {
+            $errors['appointment_id'] = 'Invalid appointment reference';
+        }
+
+        // If no validation errors, submit request
+        if (empty($errors)) {
+            $result = $service->submitSupportRequest(
+                $formData['request_type'],
+                $formData['subject'],
+                $formData['description'],
+                $formData['clinic_id'] !== '' ? $formData['clinic_id'] : null,
+                $formData['appointment_id'] !== '' ? $formData['appointment_id'] : null
+            );
+
+            if ($result['success']) {
+                PatientFlash::push($account['id'], 'success', 'Support Request Submitted', 'Support request submitted successfully. Your reference is: ' . $result['reference']);
+                header('Location: /patient/my-support-requests.php');
+                exit();
+            } else {
+                $errors['_form'] = $result['error'] ?? 'Failed to submit request. Please try again.';
+            }
+        }
+    }
+}
+
+// Fetch clinics for dropdown
+$clinics = [];
+try {
+    $clinics = $service->getClinics();
+} catch (Exception) {
+    // Silently fail, clinics dropdown will be empty
+}
+
+// Fetch patient's appointments for dropdown (only upcoming/past eligible ones)
+$appointments = [];
+try {
+    $appointments = $service->getAppointmentsForSelection();
+} catch (Exception) {
+    // Silently fail
+}
+
+ob_start();
+?>
+<section class="patient-support-request" aria-labelledby="submit-request-heading">
+    <header class="patient-support-request__header">
+        <h1 id="submit-request-heading">Submit Support Request</h1>
+        <p class="patient-support-request__lead">Send us your inquiry, complaint, feedback, or appointment-related request.</p>
+    </header>
+
+    <form method="post" action="/patient/submit-support-request.php" class="patient-support-request__form" novalidate>
+        <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+
+        <div class="patient-support-request__field">
+            <label for="request_type">Request Type <span class="required" aria-hidden="true">*</span></label>
+            <select id="request_type" name="request_type" required aria-required="true" <?= isset($errors['request_type']) ? 'aria-invalid="true"' : '' ?>>
+                <option value="">Select a request type</option>
+                <option value="inquiry" <?= $formData['request_type'] === 'inquiry' ? 'selected' : '' ?>>General Inquiry</option>
+                <option value="complaint" <?= $formData['request_type'] === 'complaint' ? 'selected' : '' ?>>Complaint</option>
+                <option value="feedback" <?= $formData['request_type'] === 'feedback' ? 'selected' : '' ?>>Feedback</option>
+                <option value="appointment_related" <?= $formData['request_type'] === 'appointment_related' ? 'selected' : '' ?>>Appointment-related Request</option>
+            </select>
+            <?php if (isset($errors['request_type'])): ?>
+                <p class="field-error" role="alert"><?= dashboardEscape($errors['request_type']) ?></p>
+            <?php endif; ?>
+        </div>
+
+        <div class="patient-support-request__field">
+            <label for="subject">Subject <span class="required" aria-hidden="true">*</span></label>
+            <input type="text" id="subject" name="subject" maxlength="200" required aria-required="true" value="<?= dashboardEscape($formData['subject']) ?>" <?= isset($errors['subject']) ? 'aria-invalid="true"' : '' ?>>
+            <?php if (isset($errors['subject'])): ?>
+                <p class="field-error" role="alert"><?= dashboardEscape($errors['subject']) ?></p>
+            <?php else: ?>
+                <p class="field-hint">Maximum 200 characters</p>
+            <?php endif; ?>
+        </div>
+
+        <div class="patient-support-request__field">
+            <label for="description">Description <span class="required" aria-hidden="true">*</span></label>
+            <textarea id="description" name="description" rows="6" maxlength="5000" required aria-required="true" <?= isset($errors['description']) ? 'aria-invalid="true"' : '' ?>><?= dashboardEscape($formData['description']) ?></textarea>
+            <?php if (isset($errors['description'])): ?>
+                <p class="field-error" role="alert"><?= dashboardEscape($errors['description']) ?></p>
+            <?php else: ?>
+                <p class="field-hint">Maximum 5000 characters. Please provide as much detail as possible.</p>
+            <?php endif; ?>
+        </div>
+
+        <div class="patient-support-request__field">
+            <label for="clinic_id">Relevant Clinic (optional)</label>
+            <select id="clinic_id" name="clinic_id" <?= isset($errors['clinic_id']) ? 'aria-invalid="true"' : '' ?>>
+                <option value="">Select a clinic (optional)</option>
+                <?php foreach ($clinics as $clinic): ?>
+                    <option value="<?= dashboardEscape($clinic['id']) ?>" <?= $formData['clinic_id'] === $clinic['id'] ? 'selected' : '' ?>>
+                        <?= dashboardEscape($clinic['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (isset($errors['clinic_id'])): ?>
+                <p class="field-error" role="alert"><?= dashboardEscape($errors['clinic_id']) ?></p>
+            <?php else: ?>
+                <p class="field-hint">Only select if your request is about a specific clinic</p>
+            <?php endif; ?>
+        </div>
+
+        <div class="patient-support-request__field">
+            <label for="appointment_id">Related Appointment (optional)</label>
+            <select id="appointment_id" name="appointment_id" <?= isset($errors['appointment_id']) ? 'aria-invalid="true"' : '' ?>>
+                <option value="">Select an appointment (optional)</option>
+                <?php foreach ($appointments as $appt): ?>
+                    <option value="<?= dashboardEscape($appt['id']) ?>" <?= $formData['appointment_id'] === $appt['id'] ? 'selected' : '' ?>>
+                        <?= dashboardEscape($appt['reference']) ?> - <?= dashboardEscape($appt['doctor_name']) ?> on <?= dashboardEscape($appt['date']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (isset($errors['appointment_id'])): ?>
+                <p class="field-error" role="alert"><?= dashboardEscape($errors['appointment_id']) ?></p>
+            <?php else: ?>
+                <p class="field-hint">Only select if your request relates to a specific appointment</p>
+            <?php endif; ?>
+        </div>
+
+        <?php if (isset($errors['_form'])): ?>
+            <div class="form-error" role="alert">
+                <i data-lucide="alert-circle" aria-hidden="true"></i>
+                <?= dashboardEscape($errors['_form']) ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="patient-support-request__actions">
+            <button type="submit" class="ui-btn ui-btn--primary ui-btn--large ui-btn--rounded-md" id="submit-btn">
+                <i data-lucide="send" aria-hidden="true"></i>
+                <span>Submit Request</span>
+            </button>
+            <a href="/patient/support.php" class="ui-btn ui-btn--outline ui-btn--large ui-btn--rounded-md">
+                <i data-lucide="arrow-left" aria-hidden="true"></i>
+                <span>Back to Support Centre</span>
+            </a>
+        </div>
+    </form>
+</section>
+<?php $content = ob_get_clean(); ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Submit Support Request | Healthcare Clinic</title>
+    <link rel="stylesheet" href="/assets/css/theme.css">
+    <link rel="stylesheet" href="/assets/css/components.css">
+    <link rel="stylesheet" href="/assets/css/layout.css">
+    <link rel="stylesheet" href="/assets/css/patient.css">
+    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script defer src="/assets/js/layout.js"></script>
+</head>
+<body>
+<?= renderPatientLayout($account, [
+    'activePage' => 'support',
+    'pageTitle' => 'Submit Support Request',
+    'pageDescription' => 'Send a support request to the clinic.',
+    'breadcrumbs' => [
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'Support Centre', 'url' => '/patient/support.php'],
+        ['label' => 'Submit Request'],
+    ],
+    'content' => $content,
+]) ?>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    window.lucide?.createIcons();
+
+    // Disable submit button after click to prevent double submission
+    const form = document.querySelector('.patient-support-request__form');
+    const submitBtn = document.getElementById('submit-btn');
+    if (form && submitBtn) {
+        form.addEventListener('submit', () => {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" aria-hidden="true"></i><span>Submitting...</span>';
+            window.lucide?.createIcons();
+        });
+    }
+});
+</script>
+</body>
+</html>

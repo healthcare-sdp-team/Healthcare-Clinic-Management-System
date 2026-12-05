@@ -150,7 +150,10 @@ function renderPatientLayout(
                     || (pathname === '/patient/doctor-profile.php' && navUrl.pathname === '/patient/doctors.php')
                     || (pathname === '/patient/book-appointment.php' && navUrl.pathname === '/patient/doctors.php')
                     || (pathname === '/patient/appointment-details.php' && navUrl.pathname === '/patient/appointments.php')
-                    || (pathname === '/patient/consultation-details.php' && navUrl.pathname === '/patient/consultations.php');
+                    || (pathname === '/patient/consultation-details.php' && navUrl.pathname === '/patient/consultations.php')
+                    || (pathname === '/patient/submit-support-request.php' && navUrl.pathname === '/patient/support.php')
+                    || (pathname === '/patient/my-support-requests.php' && navUrl.pathname === '/patient/support.php')
+                    || (pathname === '/patient/support-request-details.php' && navUrl.pathname === '/patient/support.php');
                 navLink.classList.toggle('is-active', isMatch);
                 navLink.classList.toggle('active', isMatch);
                 if (isMatch) {

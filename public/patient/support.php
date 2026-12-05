@@ -17,6 +17,11 @@ if (session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash
 
 // Each answer can link to an existing Patient workflow.
 $topics = [
+    'support' => ['Support & Contact', [
+        ['How do I submit a support request?', 'Use the Submit Support Request page to send a general inquiry, complaint, feedback, or appointment-related request. You will receive a unique reference number.', 'Submit Support Request', '/patient/submit-support-request.php'],
+        ['How do I view my support requests?', 'Open My Support Requests to see all your submitted requests, their status, and any clinic responses.', 'My Support Requests', '/patient/my-support-requests.php'],
+        ['What types of support requests can I submit?', 'You can submit General Inquiries, Complaints, Feedback, and Appointment-related Requests. Select the appropriate type when submitting.', 'Submit Support Request', '/patient/submit-support-request.php'],
+    ]],
     'account' => ['Account & Profile', [
         ['Where can I see my profile?', 'Open My Profile to view your personal details and appointment preferences.', 'My Profile', '/patient/profile.php'],
         ['How do I change my contact details?', 'If profile editing is available, use Edit Profile to update supported fields such as your phone number and address. Your account identity is managed separately.', 'My Profile', '/patient/profile.php'],
@@ -51,7 +56,25 @@ $topics = [
 
 ob_start();
 ?>
-<section class="patient-support" aria-labelledby="support-faq-heading">
+<section class="patient-support" aria-labelledby="support-heading">
+    <header class="patient-support__header">
+        <h1 id="support-heading">Support Centre</h1>
+        <p class="patient-support__lead">Find answers, submit requests, or view your support history.</p>
+    </header>
+
+    <nav class="patient-support__actions" aria-label="Support actions">
+        <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+            <i data-lucide="message-square-plus" aria-hidden="true"></i>
+            <span>Submit Support Request</span>
+        </a>
+        <a href="/patient/my-support-requests.php" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+            <i data-lucide="folder-open" aria-hidden="true"></i>
+            <span>My Support Requests</span>
+        </a>
+    </nav>
+
+    <hr class="patient-support__divider">
+
     <h2 id="support-faq-heading">Frequently Asked Questions</h2>
     <div id="support-filters" class="patient-support__filters" hidden>
         <label for="support-search">Search FAQs

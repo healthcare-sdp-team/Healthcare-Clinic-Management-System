@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/middleware/auth-guard.php';
+require_once __DIR__ . '/../../app/views/patient/shell.php';
+require_once __DIR__ . '/../../app/services/patient-service.php';
+require_once __DIR__ . '/../../app/services/patient-flash.php';
+
+$account = requireAccount('patient');
+$service = new PatientService($account);
+
+// Ensure CSRF token exists in session
+AuthService::csrf();
+
+// Get query parameters
+$page = max(1, (int) ($_GET['page'] ?? 1));
+$requestType = $_GET['request_type'] ?? '';
+$status = $_GET['status'] ?? '';
+$search = trim($_GET['search'] ?? '');
+if (mb_strlen($search, 'UTF-8') > 100) {
+    $search = mb_substr($search, 0, 100, 'UTF-8');
+}
+
+// Fetch support requests
+$result = $service->getSupportRequests($page, 20, $requestType !== '' ? $requestType : null, $status !== '' ? $status : null, $search !== '' ? $search : null);
+$requests = $result['requests'] ?? [];
+$total = $result['total'] ?? 0;
+$totalPages = $result['total_pages'] ?? 0;
+
+ob_start();
+?>
+<section class="patient-support-requests" aria-labelledby="my-requests-heading">
+    <header class="patient-support-requests__header">
+        <h1 id="my-requests-heading">My Support Requests</h1>
+        <p class="patient-support-requests__lead">View and track all your submitted support requests.</p>
+    </header>
+
+    <div class="patient-support-requests__toolbar">
+        <form method="get" action="/patient/my-support-requests.php" class="patient-support-requests__filters">
+            <div class="filter-group filter-group--search">
+                <label for="search">Search</label>
+                <div class="search-input-wrapper">
+                    <i data-lucide="search" aria-hidden="true" class="search-icon"></i>
+                    <input type="search" id="search" name="search" placeholder="Search subject, description, reference..." value="<?= dashboardEscape($search) ?>" aria-label="Search support requests">
+                </div>
+            </div>
+            <div class="filter-group">
+                <label for="request_type">Request Type</label>
+                <select id="request_type" name="request_type">
+                    <option value="">All Types</option>
+                    <option value="inquiry" <?= $requestType === 'inquiry' ? 'selected' : '' ?>>General Inquiry</option>
+                    <option value="complaint" <?= $requestType === 'complaint' ? 'selected' : '' ?>>Complaint</option>
+                    <option value="feedback" <?= $requestType === 'feedback' ? 'selected' : '' ?>>Feedback</option>
+                    <option value="appointment_related" <?= $requestType === 'appointment_related' ? 'selected' : '' ?>>Appointment-related</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="status">Status</label>
+                <select id="status" name="status">
+                    <option value="">All Statuses</option>
+                    <option value="submitted" <?= $status === 'submitted' ? 'selected' : '' ?>>Submitted</option>
+                    <option value="in_review" <?= $status === 'in_review' ? 'selected' : '' ?>>In Review</option>
+                    <option value="responded" <?= $status === 'responded' ? 'selected' : '' ?>>Responded</option>
+                    <option value="resolved" <?= $status === 'resolved' ? 'selected' : '' ?>>Resolved</option>
+                    <option value="closed" <?= $status === 'closed' ? 'selected' : '' ?>>Closed</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <button type="submit" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                    <i data-lucide="filter" aria-hidden="true"></i>
+                    <span>Filter</span>
+                </button>
+                <a href="/patient/my-support-requests.php" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+                    <i data-lucide="x" aria-hidden="true"></i>
+                    <span>Clear</span>
+                </a>
+            </div>
+        </form>
+
+        <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md patient-support-requests__new-btn">
+            <i data-lucide="message-square-plus" aria-hidden="true"></i>
+            <span>New Request</span>
+        </a>
+    </div>
+
+    <?php if (empty($requests)): ?>
+        <div class="patient-support-requests__empty" role="status">
+            <i data-lucide="folder-open" aria-hidden="true"></i>
+            <h2>No support requests found</h2>
+            <p>You haven't submitted any support requests yet.</p>
+            <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                <i data-lucide="message-square-plus" aria-hidden="true"></i>
+                <span>Submit Your First Request</span>
+            </a>
+        </div>
+    <?php else: ?>
+        <div class="patient-support-requests__table-wrapper" role="region" aria-label="Support requests" tabindex="0">
+            <table class="patient-support-requests__table">
+                <thead>
+                    <tr>
+                        <th scope="col">Reference</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Subject</th>
+                        <th scope="col">Submitted</th>
+                        <th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($requests as $request): ?>
+                        <tr>
+                            <td data-label="Reference">
+                                <code class="support-ref"><?= dashboardEscape($request['reference']) ?></code>
+                            </td>
+                            <td data-label="Type">
+                                <span class="support-type support-type--<?= dashboardEscape($request['request_type']) ?>">
+                                    <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['request_type']))) ?>
+                                </span>
+                            </td>
+                            <td data-label="Subject">
+                                <a href="/patient/support-request-details.php?id=<?= dashboardEscape($request['id']) ?>" class="support-subject-link">
+                                    <?= dashboardEscape($request['subject']) ?>
+                                </a>
+                            </td>
+                            <td data-label="Submitted">
+                                <time datetime="<?= dashboardEscape($request['created_at']) ?>">
+                                    <?= dashboardEscape((new DateTime($request['created_at']))->format('d M Y H:i')) ?>
+                                </time>
+                            </td>
+                            <td data-label="Status">
+                                <span class="support-status support-status--<?= dashboardEscape($request['status']) ?>">
+                                    <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['status']))) ?>
+                                </span>
+                            </td>
+                            <td data-label="Actions">
+                                <a href="/patient/support-request-details.php?id=<?= dashboardEscape($request['id']) ?>" class="ui-btn ui-btn--ghost ui-btn--small ui-btn--rounded-md" aria-label="View details for <?= dashboardEscape($request['reference']) ?>">
+                                    <i data-lucide="eye" aria-hidden="true"></i>
+                                    <span class="visually-hidden">View</span>
+                                </a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <?php if ($totalPages > 1): ?>
+            <nav class="patient-support-requests__pagination" aria-label="Pagination">
+                <?php
+                $queryParams = $_GET;
+                unset($queryParams['page']);
+                $baseQuery = $queryParams ? '?' . http_build_query($queryParams) : '';
+                $sep = $baseQuery ? '&' : '?';
+                ?>
+                <?php if ($page > 1): ?>
+                    <a href="/patient/my-support-requests.php<?= $baseQuery ?><?= $sep ?>page=<?= $page - 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Previous page">
+                        <i data-lucide="chevron-left" aria-hidden="true"></i>
+                        <span>Previous</span>
+                    </a>
+                <?php endif; ?>
+
+                <span class="pagination-info" aria-live="polite">
+                    Page <?= $page ?> of <?= $totalPages ?> (<?= $total ?> total)
+                </span>
+
+                <?php if ($page < $totalPages): ?>
+                    <a href="/patient/my-support-requests.php<?= $baseQuery ?><?= $sep ?>page=<?= $page + 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Next page">
+                        <span>Next</span>
+                        <i data-lucide="chevron-right" aria-hidden="true"></i>
+                    </a>
+                <?php endif; ?>
+            </nav>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>
+<?php $content = ob_get_clean(); ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Support Requests | Healthcare Clinic</title>
+    <link rel="stylesheet" href="/assets/css/theme.css">
+    <link rel="stylesheet" href="/assets/css/components.css">
+    <link rel="stylesheet" href="/assets/css/layout.css">
+    <link rel="stylesheet" href="/assets/css/patient.css">
+    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+    <script defer src="/assets/js/layout.js"></script>
+</head>
+<body>
+<?= renderPatientLayout($account, [
+    'activePage' => 'support',
+    'pageTitle' => 'My Support Requests',
+    'pageDescription' => 'View and track your support requests.',
+    'breadcrumbs' => [
+        ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
+        ['label' => 'Support Centre', 'url' => '/patient/support.php'],
+        ['label' => 'My Requests'],
+    ],
+    'content' => $content,
+]) ?>
+<script>
+document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
+</script>
+</body>
+</html>
