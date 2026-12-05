@@ -3062,6 +3062,7 @@
 }
 
 .patient-support-requests__table-wrapper {
+    position: relative;
     overflow-x: auto;
 }
 
@@ -3440,7 +3441,6 @@
     .search-input-wrapper input[type="search"] {
         min-width: 0;
     }
-}
 
     .patient-support-requests__new-btn {
         width: 100%;

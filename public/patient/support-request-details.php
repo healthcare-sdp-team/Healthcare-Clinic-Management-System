@@ -15,13 +15,19 @@ AuthService::csrf();
 
 $requestId = $_GET['id'] ?? '';
 
-if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $requestId)) {
+if (!is_string($requestId) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $requestId)) {
     PatientFlash::push($account['id'], 'error', 'Invalid Reference', 'Invalid support request reference.');
     header('Location: /patient/my-support-requests.php');
     exit();
 }
 
-$request = $service->getSupportRequest($requestId);
+try {
+    $request = $service->getSupportRequest($requestId);
+} catch (RuntimeException) {
+    PatientFlash::push($account['id'], 'error', 'Request Unavailable', 'Support request details are temporarily unavailable. Please try again.');
+    header('Location: /patient/my-support-requests.php', true, 303);
+    exit();
+}
 
 if ($request === null) {
     PatientFlash::push($account['id'], 'error', 'Not Found', 'Support request not found.');

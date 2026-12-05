@@ -2601,7 +2601,8 @@ final class PatientService
         string $subject,
         string $description,
         ?string $clinicId = null,
-        ?string $appointmentId = null
+        ?string $appointmentId = null,
+        ?string $submissionId = null
     ): array {
         $allowedTypes = ['inquiry', 'complaint', 'feedback', 'appointment_related'];
         if (!in_array($requestType, $allowedTypes, true)) {
@@ -2638,6 +2639,7 @@ final class PatientService
                     'p_description' => $description,
                     'p_clinic_id' => $clinicId,
                     'p_appointment_id' => $appointmentId,
+                    'p_submission_id' => $submissionId,
                 ],
                 $this->accessToken
             );
@@ -2654,15 +2656,18 @@ final class PatientService
             return ['success' => false, 'error' => 'Unexpected response from server'];
         } catch (SupabaseException $error) {
             $code = (string) ($error->apiCode ?? '');
-            $message = $error->getMessage();
+            $message = $error->apiMessage ?? '';
 
-            if ($code === '22023' || stripos($message, 'required') !== false) {
-                return ['success' => false, 'error' => 'Subject and description are required'];
+            if ($code === '22023') {
+                $feedback = in_array($message, ['Clinic must match the appointment', 'Invalid clinic reference'], true)
+                    ? $message : 'Check the request fields and try again.';
+                return ['success' => false, 'error' => $feedback];
             }
-            if ($code === '42501' || stripos($message, 'does not belong') !== false) {
-                return ['success' => false, 'error' => 'Invalid appointment reference'];
+            if ($code === '42501') {
+                return ['success' => false, 'error' => $message === 'Invalid appointment reference'
+                    ? $message : 'Patient access is required. Please sign in again.'];
             }
-            if ($code === '23505' || stripos($message, 'duplicate') !== false) {
+            if ($code === '23505') {
                 return ['success' => false, 'error' => 'Request already submitted'];
             }
 
@@ -2687,9 +2692,8 @@ final class PatientService
         ?string $status = null,
         ?string $search = null
     ): array {
-        $page = max(1, $page);
         $limit = min(50, max(1, $limit));
-        $offset = ($page - 1) * $limit;
+        $page = max(1, $page);
 
         $allowedTypes = ['inquiry', 'complaint', 'feedback', 'appointment_related'];
         if ($requestType !== null && !in_array($requestType, $allowedTypes, true)) {
@@ -2711,50 +2715,39 @@ final class PatientService
             }
         }
 
-        try {
-            $requests = $this->client->request(
-                'POST',
-                '/rest/v1/rpc/get_patient_support_requests',
-                [
-                    'p_limit' => $limit,
-                    'p_offset' => $offset,
-                    'p_request_type' => $requestType,
-                    'p_status' => $status,
-                    'p_search' => $search,
-                ],
-                $this->accessToken
-            );
-
-            $total = $this->client->request(
-                'POST',
-                '/rest/v1/rpc/count_patient_support_requests',
-                [
-                    'p_request_type' => $requestType,
-                    'p_status' => $status,
-                    'p_search' => $search,
-                ],
-                $this->accessToken
-            );
-
-            $total = is_int($total) ? $total : (is_array($total) ? ($total[0]['count'] ?? 0) : 0);
-            $totalPages = (int) ceil($total / $limit);
-
-            return [
-                'requests' => is_array($requests) ? $requests : [],
-                'total' => $total,
-                'page' => $page,
-                'limit' => $limit,
-                'total_pages' => $totalPages,
-            ];
-        } catch (SupabaseException) {
-            return [
-                'requests' => [],
-                'total' => 0,
-                'page' => $page,
-                'limit' => $limit,
-                'total_pages' => 0,
-            ];
+        $filters = [
+            'p_request_type' => $requestType,
+            'p_status' => $status,
+            'p_search' => $search,
+        ];
+        $total = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/count_patient_support_requests',
+            $filters,
+            $this->accessToken
+        );
+        if (!is_int($total) || $total < 0) {
+            throw new RuntimeException('Invalid support request count response.');
         }
+        $totalPages = (int) ceil($total / $limit);
+        $page = min($page, max(1, $totalPages));
+        $requests = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/get_patient_support_requests',
+            $filters + ['p_limit' => $limit, 'p_offset' => ($page - 1) * $limit],
+            $this->accessToken
+        );
+        if (!is_array($requests) || !array_is_list($requests)) {
+            throw new RuntimeException('Invalid support requests response.');
+        }
+
+        return [
+            'requests' => $requests,
+            'total' => $total,
+            'page' => $page,
+            'limit' => $limit,
+            'total_pages' => $totalPages,
+        ];
     }
 
     /**
@@ -2769,20 +2762,16 @@ final class PatientService
             return null;
         }
 
-        try {
-            $response = $this->client->request(
-                'POST',
-                '/rest/v1/rpc/get_patient_support_request',
-                [
-                    'p_id' => $requestId,
-                ],
-                $this->accessToken
-            );
-
-            return is_array($response) ? $response : null;
-        } catch (SupabaseException) {
-            return null;
+        $response = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/get_patient_support_request',
+            ['p_id' => $requestId],
+            $this->accessToken
+        );
+        if ($response !== null && (!is_array($response) || !isset($response['id']))) {
+            throw new RuntimeException('Invalid support request response.');
         }
+        return $response;
     }
 
     /**
@@ -2794,9 +2783,9 @@ final class PatientService
     {
         try {
             $response = $this->client->request(
-                'GET',
-                '/rest/v1/clinics?select=id,name&status=eq.active&order=name.asc',
-                null,
+                'POST',
+                '/rest/v1/rpc/list_patient_support_clinics',
+                new stdClass(),
                 $this->accessToken
             );
 
@@ -2814,33 +2803,13 @@ final class PatientService
      */
     public function getAppointmentsForSelection(): array
     {
-        try {
-            // Use the appointment labels RPC to get formatted appointment data
-            $response = $this->client->request(
-                'POST',
-                '/rest/v1/rpc/list_scheduling_patient_appointments',
-                ['p_limit' => 100, 'p_offset' => 0],
-                $this->accessToken
-            );
-
-            if (!is_array($response)) {
-                return [];
-            }
-
-            $appointments = [];
-            foreach ($response as $row) {
-                $appointments[] = [
-                    'id' => $row['appointment_id'] ?? null,
-                    'reference' => $row['appointment_code'] ?? '',
-                    'doctor_name' => $row['doctor_name'] ?? 'Unknown Doctor',
-                    'date' => $row['appointment_start'] ? (new DateTime($row['appointment_start']))->format('d M Y') : 'Unknown Date',
-                ];
-            }
-
-            return array_filter($appointments, fn($a) => $a['id'] !== null);
-        } catch (SupabaseException) {
-            return [];
-        }
+        $timezone = new DateTimeZone('Asia/Colombo');
+        return array_map(static fn(array $appointment): array => [
+            'id' => $appointment['id'],
+            'reference' => $appointment['appointment_code'],
+            'doctor_name' => $appointment['doctor_name'] ?? 'Doctor unavailable',
+            'date' => (new DateTimeImmutable($appointment['appointment_start']))->setTimezone($timezone)->format('d M Y'),
+        ], $this->getAppointmentHistory());
     }
 
     /**

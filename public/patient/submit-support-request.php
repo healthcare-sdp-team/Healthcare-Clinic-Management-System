@@ -13,9 +13,7 @@ $service = new PatientService($account);
 // Ensure CSRF token exists in session
 AuthService::csrf();
 
-// Handle form submission
-$flashMessage = null;
-$flashType = 'info';
+$submissionId = vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex(random_bytes(16)), 4));
 $formData = [
     'request_type' => '',
     'subject' => '',
@@ -30,13 +28,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $token = $_POST['csrf'] ?? null;
     if (!is_string($token) || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
         $errors['_form'] = 'Invalid request. Please try again.';
+    } elseif (!is_string($_POST['submission_id'] ?? null)
+        || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $_POST['submission_id'])) {
+        $errors['_form'] = 'Invalid submission. Please try again.';
     } else {
-        // Sanitize input
-        $formData['request_type'] = trim($_POST['request_type'] ?? '');
-        $formData['subject'] = trim($_POST['subject'] ?? '');
-        $formData['description'] = trim($_POST['description'] ?? '');
-        $formData['clinic_id'] = trim($_POST['clinic_id'] ?? '');
-        $formData['appointment_id'] = trim($_POST['appointment_id'] ?? '');
+        $submissionId = $_POST['submission_id'];
+        foreach ($formData as $name => $value) {
+            $input = $_POST[$name] ?? '';
+            if (!is_string($input) || !mb_check_encoding($input, 'UTF-8')) {
+                $errors['_form'] = 'Invalid request fields. Please try again.';
+                continue;
+            }
+            $formData[$name] = trim($input);
+        }
 
         // Validate required fields
         if ($formData['request_type'] === '') {
@@ -73,12 +77,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $formData['subject'],
                 $formData['description'],
                 $formData['clinic_id'] !== '' ? $formData['clinic_id'] : null,
-                $formData['appointment_id'] !== '' ? $formData['appointment_id'] : null
+                $formData['appointment_id'] !== '' ? $formData['appointment_id'] : null,
+                $submissionId
             );
 
             if ($result['success']) {
                 PatientFlash::push($account['id'], 'success', 'Support Request Submitted', 'Support request submitted successfully. Your reference is: ' . $result['reference']);
-                header('Location: /patient/my-support-requests.php');
+                header('Location: /patient/my-support-requests.php', true, 303);
                 exit();
             } else {
                 $errors['_form'] = $result['error'] ?? 'Failed to submit request. Please try again.';
@@ -113,6 +118,7 @@ ob_start();
 
     <form method="post" action="/patient/submit-support-request.php" class="patient-support-request__form" novalidate>
         <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
+        <input type="hidden" name="submission_id" value="<?= dashboardEscape($submissionId) ?>">
 
         <div class="patient-support-request__field">
             <label for="request_type">Request Type <span class="required" aria-hidden="true">*</span></label>

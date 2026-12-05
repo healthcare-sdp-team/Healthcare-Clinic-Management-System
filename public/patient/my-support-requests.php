@@ -14,19 +14,22 @@ $service = new PatientService($account);
 AuthService::csrf();
 
 // Get query parameters
-$page = max(1, (int) ($_GET['page'] ?? 1));
-$requestType = $_GET['request_type'] ?? '';
-$status = $_GET['status'] ?? '';
-$search = trim($_GET['search'] ?? '');
+$page = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT) ?: 1;
+$requestType = is_string($_GET['request_type'] ?? null) ? $_GET['request_type'] : '';
+$status = is_string($_GET['status'] ?? null) ? $_GET['status'] : '';
+$search = is_string($_GET['search'] ?? null) && mb_check_encoding($_GET['search'], 'UTF-8') ? trim($_GET['search']) : '';
 if (mb_strlen($search, 'UTF-8') > 100) {
     $search = mb_substr($search, 0, 100, 'UTF-8');
 }
 
 // Fetch support requests
-$result = $service->getSupportRequests($page, 20, $requestType !== '' ? $requestType : null, $status !== '' ? $status : null, $search !== '' ? $search : null);
-$requests = $result['requests'] ?? [];
-$total = $result['total'] ?? 0;
-$totalPages = $result['total_pages'] ?? 0;
+$result = null;
+try {
+    $result = $service->getSupportRequests($page, 20, $requestType ?: null, $status ?: null, $search);
+    ['requests' => $requests, 'total' => $total, 'total_pages' => $totalPages, 'page' => $page] = $result;
+} catch (RuntimeException) {
+    http_response_code(503);
+}
 
 ob_start();
 ?>
@@ -84,15 +87,21 @@ ob_start();
         </a>
     </div>
 
-    <?php if (empty($requests)): ?>
+    <?php if ($result === null): ?>
+        <p role="alert">Support requests are temporarily unavailable. Please try again.</p>
+    <?php elseif ($requests === []): ?>
         <div class="patient-support-requests__empty" role="status">
             <i data-lucide="folder-open" aria-hidden="true"></i>
             <h2>No support requests found</h2>
-            <p>You haven't submitted any support requests yet.</p>
-            <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
-                <i data-lucide="message-square-plus" aria-hidden="true"></i>
-                <span>Submit Your First Request</span>
-            </a>
+            <?php if ($search !== '' || $requestType !== '' || $status !== ''): ?>
+                <p>Try a different search or clear the filters.</p>
+            <?php else: ?>
+                <p>You haven't submitted any support requests yet.</p>
+                <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                    <i data-lucide="message-square-plus" aria-hidden="true"></i>
+                    <span>Submit Your First Request</span>
+                </a>
+            <?php endif; ?>
         </div>
     <?php else: ?>
         <div class="patient-support-requests__table-wrapper" role="region" aria-label="Support requests" tabindex="0">
