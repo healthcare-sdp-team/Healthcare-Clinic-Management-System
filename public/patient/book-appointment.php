@@ -701,6 +701,7 @@ ob_start();
 
                             <select id="clinic-service"
                                     name="clinic_service"
+                                    class="patient-form-select"
                                     required>
 
                                 <option value="">
