@@ -69,6 +69,7 @@
     transition: transform 250ms ease;
 }
 
+.dashboard.patient-shell.is-drawer-open .dashboard-sidebar,
 .dashboard.patient-shell .dashboard-sidebar.is-drawer-open,
 .dashboard.patient-shell[data-drawer="open"] .dashboard-sidebar {
     transform: translateX(0);
@@ -213,7 +214,12 @@
     transition: margin-left 250ms ease;
 }
 
-@media (min-width: 768px) {
+@media (width > 760px) {
+    .dashboard.patient-shell .dashboard-sidebar {
+        visibility: visible;
+        transform: none;
+    }
+
     .dashboard.patient-shell .dashboard-workspace {
         margin-left: 260px;
     }
@@ -259,7 +265,7 @@
     height: 24px;
 }
 
-@media (min-width: 768px) {
+@media (width > 760px) {
     .dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"] {
         display: none;
     }
