@@ -675,6 +675,12 @@ $httpReq = static function (string $method, string $urlPath, string $cookie = ''
 $acceptanceState = [
     'profile' => $profileRow,
     'appointments' => [$baseAppt],
+    'bundle_page_1' => [
+        'profile' => $profileRow,
+        'unread_count' => 0,
+        'appointments' => [$baseAppt],
+        'has_more_appointments' => false,
+    ],
     'appointment_labels' => [$baseLabel],
     'doctor_codes' => [['appointment_id' => $apptId, 'doctor_code' => 'DOC007']],
     'booking_slots' => [
@@ -685,6 +691,10 @@ $acceptanceState = [
 
 $loginRes = $httpReq('GET', '/__test_login');
 $cookie = implode('; ', $loginRes['cookies']);
+$writeState(array_replace($acceptanceState, ['bundle_page_1' => []]));
+$failedRescheduleRead = $httpReq('GET', '/patient/reschedule-appointment.php?reference=APT015', $cookie);
+m20Assert($failedRescheduleRead['status'] === 503 && !str_contains($failedRescheduleRead['body'], 'name="reschedule_submit_token"'),
+    'RSCH: unavailable conflict data prevents rescheduling options from being offered');
 $writeState($acceptanceState);
 $getResched = $httpReq('GET', '/patient/reschedule-appointment.php?reference=APT015', $cookie);
 preg_match('/name="csrf"\s+value="([^"]+)"/', $getResched['body'], $mCsrf);

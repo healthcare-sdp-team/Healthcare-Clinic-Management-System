@@ -251,7 +251,7 @@ try {
                     $account['id'],
                     'success',
                     'Appointment Booked',
-                    'Your appointment' . ($appointmentId !== '' ? ' (' . $appointmentId . ')' : '') . ' has been confirmed.'
+                    'Your appointment request was submitted and is pending confirmation.'
                 );
 
                 header('Location: ' . $bookingUrl, true, 303);
@@ -324,6 +324,7 @@ try {
 
 } catch (InvalidArgumentException $exception) {
 
+    http_response_code($isPost ? 422 : 400);
     $error = $exception->getMessage();
 
 } catch (SupabaseException $exception) {
@@ -332,11 +333,14 @@ try {
 
     if ($exception->apiCode === '40001') {
 
+        http_response_code(409);
         $error = 'This appointment slot is no longer available. '
             . 'Please select another slot.';
 
     } else {
 
+        $status = $exception->getCode();
+        http_response_code(in_array($status, [401, 403], true) ? $status : 503);
         $error = 'Unable to complete the request. '
             . 'Please try again.';
 
@@ -365,6 +369,7 @@ try {
 
 } catch (Throwable $exception) {
 
+    http_response_code(503);
     error_log('Patient appointment booking failed.');
 
     $error = 'Unable to process your request. '
@@ -480,7 +485,7 @@ ob_start();
 
             <h2>Appointment Created Successfully</h2>
 
-            <p>Your appointment has been saved.</p>
+            <p>Your appointment request is pending confirmation.</p>
 
             <?php if ($appointmentReference === null): ?>
                 <p>Your appointment details could not be loaded. You can find your booking in My Appointments.</p>

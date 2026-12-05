@@ -24,10 +24,12 @@ $formData = [
 $errors = [];
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    $errorStatus = 422;
     // Validate CSRF
     $token = $_POST['csrf'] ?? null;
     if (!is_string($token) || !isset($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $token)) {
         $errors['_form'] = 'Invalid request. Please try again.';
+        $errorStatus = 403;
     } elseif (!is_string($_POST['submission_id'] ?? null)
         || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $_POST['submission_id'])) {
         $errors['_form'] = 'Invalid submission. Please try again.';
@@ -35,7 +37,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $submissionId = $_POST['submission_id'];
         foreach ($formData as $name => $value) {
             $input = $_POST[$name] ?? '';
-            if (!is_string($input) || !mb_check_encoding($input, 'UTF-8')) {
+            if (!is_string($input) || !mb_check_encoding($input, 'UTF-8') || str_contains($input, "\0")) {
                 $errors['_form'] = 'Invalid request fields. Please try again.';
                 continue;
             }
@@ -87,25 +89,33 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 exit();
             } else {
                 $errors['_form'] = $result['error'] ?? 'Failed to submit request. Please try again.';
+                $errorStatus = $result['http_status'] ?? 422;
             }
         }
+    }
+    if ($errors !== []) {
+        http_response_code($errorStatus);
     }
 }
 
 // Fetch clinics for dropdown
 $clinics = [];
+$clinicOptionsUnavailable = false;
 try {
     $clinics = $service->getClinics();
-} catch (Exception) {
-    // Silently fail, clinics dropdown will be empty
+} catch (RuntimeException) {
+    $clinicOptionsUnavailable = true;
+    error_log('[patient_support] Clinic options unavailable.');
 }
 
 // Fetch patient's appointments for dropdown (only upcoming/past eligible ones)
 $appointments = [];
+$appointmentOptionsUnavailable = false;
 try {
     $appointments = $service->getAppointmentsForSelection();
 } catch (Exception) {
-    // Silently fail
+    $appointmentOptionsUnavailable = true;
+    error_log('[patient_support] Appointment options unavailable.');
 }
 
 ob_start();
@@ -166,6 +176,8 @@ ob_start();
             </select>
             <?php if (isset($errors['clinic_id'])): ?>
                 <p class="field-error" role="alert"><?= dashboardEscape($errors['clinic_id']) ?></p>
+            <?php elseif ($clinicOptionsUnavailable): ?>
+                <p class="field-hint" role="status">Clinic options could not be loaded. Reload this page if you need to link a clinic.</p>
             <?php else: ?>
                 <p class="field-hint">Only select if your request is about a specific clinic</p>
             <?php endif; ?>
@@ -183,6 +195,8 @@ ob_start();
             </select>
             <?php if (isset($errors['appointment_id'])): ?>
                 <p class="field-error" role="alert"><?= dashboardEscape($errors['appointment_id']) ?></p>
+            <?php elseif ($appointmentOptionsUnavailable): ?>
+                <p class="field-hint" role="status">Appointment options could not be loaded. Reload this page if you need to link an appointment.</p>
             <?php else: ?>
                 <p class="field-hint">Only select if your request relates to a specific appointment</p>
             <?php endif; ?>

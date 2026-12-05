@@ -35,6 +35,7 @@ try {
         $patientName = trim($patientProfile['full_name']) ?: $patientName;
     }
 } catch (RuntimeException $error) {
+    http_response_code(503);
     error_log('[patient_dashboard] Unable to load patient profile.');
     $profileError = 'Unable to load your patient profile. Please try again later.';
 }
@@ -100,6 +101,7 @@ if ($patientProfile !== null) {
         $upcomingAppointments = count($upcoming);
         $completedAppointments = $completed;
     } catch (Exception $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load appointment history.');
         $appointmentError = 'Unable to load your appointments. Please try again later.';
         $upcoming = [];
@@ -120,6 +122,7 @@ if ($patientService !== null) {
         }
         unset($notification);
     } catch (Exception $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load recent notifications.');
         $notifications = null;
     }
@@ -127,12 +130,14 @@ if ($patientService !== null) {
     try {
         $unreadNotifications = $dashboardBundle['unread_count'] ?? $patientService->getUnreadNotificationCount();
     } catch (RuntimeException $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load the unread notification count.');
     }
 
     try {
         $services = $dashboardBundle['services'] ?? $patientService->getEligibleClinicServices();
     } catch (RuntimeException $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load healthcare services.');
     }
 }

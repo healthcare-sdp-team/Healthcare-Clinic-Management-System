@@ -23,13 +23,19 @@ try {
     $patientService = new PatientService($account);
     $patientService->prefetch(['services_directory', 'profile_personal', 'unread_count']);
     $directory = $patientService->getServicesDirectory();
-    $profile = $patientService->getProfile(includePersonalDetails: true);
-    if (!empty($profile['full_name'])) {
-        $patientName = (string) $profile['full_name'];
-    }
 } catch (Throwable $exception) {
     $directoryError = true;
+    http_response_code(503);
     error_log('Patient healthcare services directory could not be loaded.');
+}
+
+if (!$directoryError) {
+    try {
+        $profile = $patientService->getProfile(includePersonalDetails: true);
+        $patientName = trim($profile['full_name'] ?? '') ?: $patientName;
+    } catch (RuntimeException) {
+        error_log('[patient_services] Patient personalization unavailable.');
+    }
 }
 
 $search = is_string($_GET['search'] ?? null) ? mb_substr(trim($_GET['search']), 0, 100, 'UTF-8') : '';

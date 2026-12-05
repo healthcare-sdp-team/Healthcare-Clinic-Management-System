@@ -578,14 +578,13 @@ final class PatientService
             throw $error;
         }
 
-        if (!is_array($raw)) {
+        if (!is_array($raw)
+            || !is_array($raw['clinics'] ?? null) || !array_is_list($raw['clinics'])
+            || !is_array($raw['services'] ?? null) || !array_is_list($raw['services'])) {
             throw new SupabaseException('Invalid preference catalog response.');
         }
 
-        $normalize = static function (mixed $items): array {
-            if (!is_array($items)) {
-                return [];
-            }
+        $normalize = static function (array $items): array {
             $out = [];
             foreach ($items as $item) {
                 if (!is_array($item)) {
@@ -603,8 +602,8 @@ final class PatientService
         $this->cachedPreferenceCatalog = [
             'available' => true,
             'backend_unavailable' => false,
-            'clinics' => $normalize($raw['clinics'] ?? []),
-            'services' => $normalize($raw['services'] ?? []),
+            'clinics' => $normalize($raw['clinics']),
+            'services' => $normalize($raw['services']),
         ];
 
         return $this->cachedPreferenceCatalog;
@@ -1443,8 +1442,11 @@ final class PatientService
                 $allAppointments[$code] = $row;
                 $lastCode = $code;
             }
-            if (!$hasMore || $lastCode === null) {
+            if (!$hasMore) {
                 break;
+            }
+            if ($lastCode === null) {
+                throw new SupabaseException('Dashboard appointment page is missing its cursor.');
             }
             $nextPage = $this->callReadBundleRpc('get_patient_dashboard_bundle', [
                 'notifications_limit' => $limit,
@@ -1455,8 +1457,8 @@ final class PatientService
                 throw new SupabaseException('Dashboard bundle pagination RPC unavailable.');
             }
             $pageRows = $nextPage['appointments'] ?? null;
-            if (!is_array($pageRows) || !array_is_list($pageRows) || $pageRows === []) {
-                break;
+            if (!is_array($pageRows) || !array_is_list($pageRows)) {
+                throw new SupabaseException('Invalid dashboard appointment page.');
             }
             $hasMore = !empty($nextPage['has_more_appointments']);
         }
@@ -1514,8 +1516,11 @@ final class PatientService
                     $doctorCodes[$row['id']] = $code;
                 }
             }
-            if (!$hasMore || $lastCode === null) {
+            if (!$hasMore) {
                 break;
+            }
+            if ($lastCode === null) {
+                throw new SupabaseException('Appointment history page is missing its cursor.');
             }
             $nextPage = $this->callReadBundleRpc('get_patient_appointments_bundle', [
                 'appointments_limit' => $limit,
@@ -1525,8 +1530,8 @@ final class PatientService
                 throw new SupabaseException('Appointments bundle pagination RPC unavailable.');
             }
             $pageRows = $nextPage['appointments'] ?? null;
-            if (!is_array($pageRows) || !array_is_list($pageRows) || $pageRows === []) {
-                break;
+            if (!is_array($pageRows) || !array_is_list($pageRows)) {
+                throw new SupabaseException('Invalid appointment history page.');
             }
             $hasMore = !empty($nextPage['has_more_appointments']);
         }
@@ -2431,33 +2436,28 @@ final class PatientService
 
         if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD', $clinicServiceId)
             || $doctorCode === '') {
-            return [];
+            throw new SupabaseException('Appointment availability context is incomplete.');
         }
 
         $dates = $this->getAvailableBookingDates($clinicServiceId, $doctorCode);
+        if ($dates === []) {
+            return [];
+        }
 
         $activeIntervals = [];
-        try {
-            $bundle = $this->loadAppointmentsBundle(100);
-            foreach ($bundle['appointments'] ?? [] as $other) {
-                if (!is_array($other)) {
-                    continue;
-                }
-                if (strtolower((string) ($other['id'] ?? '')) === $currentApptId) {
-                    continue;
-                }
-                if (!in_array($other['status'] ?? '', ['pending', 'confirmed', 'in_progress'], true)) {
-                    continue;
-                }
-                if (!empty($other['appointment_start']) && !empty($other['appointment_end'])) {
-                    $activeIntervals[] = [
-                        new DateTimeImmutable((string) $other['appointment_start']),
-                        new DateTimeImmutable((string) $other['appointment_end']),
-                    ];
-                }
+        $bundle = $this->loadAppointmentsBundle(100);
+        foreach ($bundle['appointments'] as $other) {
+            if (strtolower($other['id']) === $currentApptId
+                || !in_array($other['status'] ?? '', ['pending', 'confirmed', 'in_progress'], true)) {
+                continue;
             }
-        } catch (Throwable) {
-            // Write RPC independently enforces GiST overlap constraints.
+            if (empty($other['appointment_start']) || empty($other['appointment_end'])) {
+                throw new SupabaseException('Invalid appointment interval.');
+            }
+            $activeIntervals[] = [
+                new DateTimeImmutable($other['appointment_start']),
+                new DateTimeImmutable($other['appointment_end']),
+            ];
         }
 
         $filtered = [];
@@ -2653,7 +2653,7 @@ final class PatientService
                 ];
             }
 
-            return ['success' => false, 'error' => 'Unexpected response from server'];
+            return ['success' => false, 'error' => 'Unable to confirm the submission. Try again.', 'http_status' => 503];
         } catch (SupabaseException $error) {
             $code = (string) ($error->apiCode ?? '');
             $message = $error->apiMessage ?? '';
@@ -2661,17 +2661,20 @@ final class PatientService
             if ($code === '22023') {
                 $feedback = in_array($message, ['Clinic must match the appointment', 'Invalid clinic reference'], true)
                     ? $message : 'Check the request fields and try again.';
-                return ['success' => false, 'error' => $feedback];
+                return ['success' => false, 'error' => $feedback, 'http_status' => 422];
             }
             if ($code === '42501') {
                 return ['success' => false, 'error' => $message === 'Invalid appointment reference'
-                    ? $message : 'Patient access is required. Please sign in again.'];
+                    ? $message : 'Patient access is required. Please sign in again.', 'http_status' => 403];
+            }
+            if ($error->getCode() === 401) {
+                return ['success' => false, 'error' => 'Please sign in again before submitting your request.', 'http_status' => 401];
             }
             if ($code === '23505') {
-                return ['success' => false, 'error' => 'Request already submitted'];
+                return ['success' => false, 'error' => 'Request already submitted', 'http_status' => 409];
             }
 
-            return ['success' => false, 'error' => 'Failed to submit request'];
+            return ['success' => false, 'error' => 'Unable to confirm the submission. Try again.', 'http_status' => 503];
         }
     }
 
@@ -2781,18 +2784,16 @@ final class PatientService
      */
     public function getClinics(): array
     {
-        try {
-            $response = $this->client->request(
-                'POST',
-                '/rest/v1/rpc/list_patient_support_clinics',
-                new stdClass(),
-                $this->accessToken
-            );
-
-            return is_array($response) ? $response : [];
-        } catch (SupabaseException) {
-            return [];
+        $response = $this->client->request(
+            'POST',
+            '/rest/v1/rpc/list_patient_support_clinics',
+            new stdClass(),
+            $this->accessToken
+        );
+        if (!is_array($response) || !array_is_list($response)) {
+            throw new SupabaseException('Invalid support clinics response.');
         }
+        return $response;
     }
 
     /**

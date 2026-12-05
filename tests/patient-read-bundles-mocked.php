@@ -37,6 +37,10 @@ header('Content-Type: application/json');
 
 if (isset(\$state['overrides'][\$path])) {
     \$ov = \$state['overrides'][\$path];
+    \$body = json_decode((string) file_get_contents('php://input'), true);
+    if (isset(\$body['after_appointment_code'], \$ov['continuation'])) {
+        \$ov = \$ov['continuation'];
+    }
     http_response_code(\$ov['status'] ?? 200);
     echo json_encode(\$ov['body']);
     exit;
@@ -260,16 +264,35 @@ try {
     }
     bundleAssert($guardOk, 'BUNDLE-12: Non-patient role, inactive status, and must_change_password=true rejected before network calls');
 
-    // 8. Keyset pagination (> 100 appointments) without silent truncation
-    $setState([
-        '/rest/v1/rpc/get_patient_appointments_bundle' => ['status' => 200, 'body' => [
-            'profile' => $profile, 'unread_count' => 0,
-            'appointments' => [['id' => $apptId, 'appointment_code' => 'APT001', 'patient_id' => $patId, 'doctor_code' => 'DOC007', 'appointment_start' => '2026-12-10T09:00:00Z', 'appointment_end' => '2026-12-10T09:30:00Z', 'status' => 'confirmed']],
-            'has_more_appointments' => true,
-        ]],
-    ]);
-    // Override router behavior dynamically for 2nd page is tested via distinct appointment_code check when has_more=false on single page;
-    // verify has_more_appointments=false returns exact rows and malformed/null notification references are filtered cleanly:
+    $appointment = ['id' => $apptId, 'appointment_code' => 'APT001', 'patient_id' => $patId,
+        'appointment_start' => '2026-12-10T09:00:00Z', 'appointment_end' => '2026-12-10T09:30:00Z',
+        'status' => 'confirmed'];
+    $first = ['profile' => $profile, 'unread_count' => 0, 'notifications' => [], 'services' => [],
+        'appointments' => [$appointment], 'has_more_appointments' => true];
+    $second = ['appointments' => [array_replace($appointment, ['id' => $consultId, 'appointment_code' => 'APT002'])],
+        'has_more_appointments' => false];
+    foreach (['dashboard' => 'loadDashboardBundle', 'appointments' => 'loadAppointmentsBundle'] as $resource => $method) {
+        $path = "/rest/v1/rpc/get_patient_{$resource}_bundle";
+        $setState([$path => ['body' => $first, 'continuation' => ['body' => $second]]]);
+        $result = (new PatientService($account, SupabaseClient::fromEnvironment()))->$method();
+        bundleAssert(count($result['appointments']) === 2 && $getCalls() === [$path, $path],
+            "{$resource} returns both valid appointment pages");
+
+        foreach ([
+            ['first' => $first, 'next' => ['appointments' => 'invalid'], 'label' => 'malformed continuation'],
+            ['first' => array_replace($first, ['appointments' => []]), 'next' => $second, 'label' => 'missing cursor'],
+        ] as $case) {
+            $setState([$path => ['body' => $case['first'], 'continuation' => ['body' => $case['next']]]]);
+            $rejected = false;
+            try {
+                (new PatientService($account, SupabaseClient::fromEnvironment()))->$method();
+            } catch (SupabaseException) {
+                $rejected = true;
+            }
+            bundleAssert($rejected, "{$resource} rejects {$case['label']}");
+        }
+    }
+
     $setState([
         '/rest/v1/rpc/get_patient_notifications_bundle' => ['status' => 200, 'body' => [
             'profile' => $profile, 'unread_count' => 1,

@@ -82,14 +82,12 @@ if ($isPost) {
         if ($postAction === 'reset_preferences') {
             $prefPatch = PatientService::defaultPreferencesResetPatch();
         } else {
-            $remindersChecked = isset($_POST['appointment_reminders_enabled']);
+            $remindersInput = $_POST['appointment_reminders_enabled'] ?? false;
             $prefPatch = [
-                'preferred_clinic_id' => is_string($_POST['preferred_clinic_id'] ?? null) ? $_POST['preferred_clinic_id'] : '',
-                'preferred_service_id' => is_string($_POST['preferred_service_id'] ?? null) ? $_POST['preferred_service_id'] : '',
-                'appointment_reminders_enabled' => $remindersChecked,
-                'reminder_lead_hours' => $remindersChecked
-                    ? (is_string($_POST['reminder_lead_hours'] ?? null) ? $_POST['reminder_lead_hours'] : '')
-                    : null,
+                'preferred_clinic_id' => $_POST['preferred_clinic_id'] ?? '',
+                'preferred_service_id' => $_POST['preferred_service_id'] ?? '',
+                'appointment_reminders_enabled' => $remindersInput,
+                'reminder_lead_hours' => $remindersInput === false ? null : ($_POST['reminder_lead_hours'] ?? ''),
             ];
         }
 
@@ -98,8 +96,9 @@ if ($isPost) {
             $editingPreferences = true;
             $prefExpected = $prefForm['expected'];
             $prefErrors = $prefResult['errors'];
-            $prefValues = $prefPatch;
-            $prefValues['appointment_reminders_enabled'] = (bool) ($prefPatch['appointment_reminders_enabled'] ?? true);
+            $prefValues = array_filter($prefPatch, static fn(mixed $value): bool =>
+                is_bool($value) || $value === null || (is_string($value) && mb_check_encoding($value, 'UTF-8'))
+            ) + $prefExpected;
             http_response_code(422);
         } else {
             $_SESSION['patient_preferences_feedback'] = $postAction === 'reset_preferences' && $prefResult['status'] === 'updated'

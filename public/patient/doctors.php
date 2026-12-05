@@ -29,18 +29,24 @@ try {
 
     $doctors = $patientService->getDoctors();
     $directory = $patientService->getServicesDirectory();
-    $profile = $patientService->getProfile(includePersonalDetails: true);
-    if (!empty($profile['full_name'])) {
-        $patientName = (string) $profile['full_name'];
-    }
 
 } catch (Throwable $exception) {
 
     $directoryError = true;
+    http_response_code(503);
 
     error_log(
         'Patient doctor directory could not be loaded.'
     );
+}
+
+if (!$directoryError) {
+    try {
+        $profile = $patientService->getProfile(includePersonalDetails: true);
+        $patientName = trim($profile['full_name'] ?? '') ?: $patientName;
+    } catch (RuntimeException) {
+        error_log('[patient_doctors] Patient personalization unavailable.');
+    }
 }
 
 $availabilityKnown = (bool) ($directory['availability_known'] ?? false);
