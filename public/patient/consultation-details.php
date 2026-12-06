@@ -18,6 +18,7 @@ $detailsUrl = '/patient/consultation-details.php';
 $historyUrl = '/patient/consultations.php';
 $consultation = null;
 $summary = null;
+$appointmentContext = null;
 $emptyTitle = 'Consultation unavailable';
 $emptyMessage = 'This consultation could not be opened. Return to Consultation History.';
 $loadError = false;
@@ -47,6 +48,23 @@ if (!is_string($id) || !PatientService::isConsultationId($id)) {
     }
 }
 
+if ($consultation !== null) {
+    try {
+        $appointmentId = $consultation['appointment_id']
+            ?? $patientService->findPublishedConsultationAppointmentId($consultation['consultation_id']);
+        if ($appointmentId !== null) {
+            $appointments = $patientService->loadAppointmentsBundle();
+            foreach ($appointments['appointments'] as $appointment) {
+                if (($appointment['id'] ?? null) === $appointmentId) {
+                    $appointmentContext = $appointment;
+                    break;
+                }
+            }
+        }
+    } catch (RuntimeException $error) {
+        error_log('[patient_consultations] Unable to load owned appointment context.');
+    }
+}
 
 $backUrl = $historyUrl;
 
@@ -82,6 +100,31 @@ ob_start();
             </div>
             <span class="appointment-status appointment-status--completed">Completed</span>
         </section>
+
+        <?php if ($appointmentContext !== null): ?>
+            <section class="appointment-panel" aria-labelledby="consultation-appointment-title">
+                <div class="appointment-panel-header"><h2 id="consultation-appointment-title">Appointment Information</h2></div>
+                <div class="appointment-detail-grid">
+                    <?php foreach ([
+                        'appointment_code' => 'Appointment reference',
+                        'doctor_name' => 'Doctor',
+                        'clinic_name' => 'Clinic',
+                        'service_name' => 'Healthcare service',
+                    ] as $field => $label): ?>
+                        <?php if (is_string($appointmentContext[$field] ?? null) && trim($appointmentContext[$field]) !== ''): ?>
+                            <div class="appointment-detail"><div>
+                                <span><?= dashboardEscape($label) ?></span>
+                                <strong><?= dashboardEscape($appointmentContext[$field]) ?></strong>
+                            </div></div>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </div>
+                <?php if (PatientService::isAppointmentReference($appointmentContext['appointment_code'] ?? '')): ?>
+                    <a class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md"
+                       href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointmentContext['appointment_code'])) ?>">View Appointment Details</a>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
 
         <section class="appointment-panel" aria-labelledby="consultation-dates-title">
             <div class="appointment-panel-header">

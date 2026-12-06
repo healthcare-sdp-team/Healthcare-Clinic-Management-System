@@ -21,6 +21,7 @@ $cancellationFeedback = null;
 $rescheduleToken = null;
 $rescheduleFeedback = null;
 $appointment = null;
+$publishedConsultationId = null;
 $patientName = 'Patient';
 $pageTitle = 'Appointment Details';
 $pageDescription = 'View your appointment information and consultation details.';
@@ -173,6 +174,13 @@ if ($input === null || (is_string($input) && $reference === '')) {
 
             $patientName = $appointment['patient_name'];
             $status = $appointment['status'];
+            if ($status === 'completed') {
+                try {
+                    $publishedConsultationId = $patientService->findPublishedConsultationIdForAppointment($appointment['id']);
+                } catch (RuntimeException $error) {
+                    error_log('[patient_appointment_details] Unable to load the published consultation link.');
+                }
+            }
             $statusLabel = match ($status) {
                 'pending' => 'Pending',
                 'confirmed' => 'Confirmed',
@@ -478,6 +486,10 @@ ob_start();
             </div>
 
             <div class="appointment-detail-action-buttons">
+                <?php if ($publishedConsultationId !== null): ?>
+                    <a href="/patient/consultation-details.php?id=<?= dashboardEscape(rawurlencode($publishedConsultationId)) ?>"
+                       class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">View Consultation</a>
+                <?php endif; ?>
                 <a href="/patient/appointments.php"
                    class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
                     <i data-lucide="arrow-left"></i>

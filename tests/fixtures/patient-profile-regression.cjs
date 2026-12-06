@@ -111,6 +111,18 @@ async function api(request, response) {
         case '/rest/v1/rpc/mark_patient_notifications_read':
             bulkCalls++;
             return json(response, 1);
+        case '/rest/v1/rpc/get_patient_appointments_bundle':
+            if (!finalReview) return json(response, { code: 'PGRST202' }, 404);
+            return json(response, {
+                profile: { ...identity, account_id: currentId }, unread_count: notificationRead ? 0 : 1,
+                appointments: other ? [] : [{
+                    id: appointmentId, patient_id: identity.id, appointment_code: 'APT001',
+                    doctor_name: 'Dr. Fixture <Clinic>', clinic_name: 'Synthetic Clinic',
+                    service_name: 'Fixture Service', appointment_start: dateIn(2),
+                    appointment_end: dateIn(2.025), status: 'confirmed',
+                }],
+                has_more_appointments: false,
+            });
         case '/rest/v1/rpc/list_scheduling_patient_appointments':
             return json(response, url.searchParams.has('appointment_code') ? [{
                 reschedule_id: rescheduleId, proposed_start: dateIn(4), expires_at: dateIn(1),
@@ -142,7 +154,8 @@ async function api(request, response) {
             const offset = Number(url.searchParams.get('offset') ?? '0');
             const owned = finalReview && !other && (filter === null || filter === 'eq.' + consultation);
             const rows = owned && offset === 0
-                ? [{ consultation_id: consultation, consultation_code: 'CON901', completed_at: dateIn(-3), published_at: dateIn(-2) }]
+                ? [{ consultation_id: consultation, consultation_code: 'CON901', appointment_id: appointmentId,
+                    completed_at: dateIn(-3), published_at: dateIn(-2) }]
                 : [];
             return json(response, rows, 200, { 'Content-Range': owned ? '0-0/1' : '*/0' });
         }
@@ -658,6 +671,12 @@ async function runFinalReview(origin) {
     });
 
     await check('REG-19', async () => {
+        const history = await request('/patient/consultations.php');
+        assert(history.status === 200 && history.html.includes('APT001')
+            && history.html.includes('Dr. Fixture &lt;Clinic&gt;')
+            && history.html.includes('Synthetic Clinic') && history.html.includes('Fixture Service'));
+        const otherHistory = await other('/patient/consultations.php');
+        assert(otherHistory.status === 200 && !otherHistory.html.includes('APT001'));
         const page = await request(consultationUrl + consultation);
         assert(page.status === 200 && page.html.includes('CON901'));
     });

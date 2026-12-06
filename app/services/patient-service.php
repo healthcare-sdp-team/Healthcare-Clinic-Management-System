@@ -10,6 +10,7 @@ final class PatientService
     private const APPOINTMENT_LABELS_COLUMNS = 'appointment_code,doctor_name,clinic_name,service_name';
     private const RESCHEDULE_COLUMNS = 'reschedule_id,proposed_start,expires_at,reschedule_reason';
     private const CONSULTATION_HISTORY_RPC = 'rpc/list_patient_consultations';
+    private const CONSULTATION_HISTORY_COLUMNS = 'consultation_id,consultation_code,appointment_id,completed_at,published_at';
     private const DOCTOR_CODE_BATCH_SIZE = 100;
 
     private SupabaseClient $client;
@@ -147,7 +148,7 @@ final class PatientService
                 $requests['appointment_labels'] = ['GET', '/rest/v1/' . self::APPOINTMENT_LABELS_RPC . '?' . $q, null, 'count=exact'];
             } elseif ($key === 'consultation_history' && $this->cachedConsultationHistory === null) {
                 $q = http_build_query([
-                    'select' => 'consultation_id,consultation_code,completed_at,published_at',
+                    'select' => self::CONSULTATION_HISTORY_COLUMNS,
                     'order' => 'completed_at.desc,consultation_id.asc',
                     'limit' => 100,
                     'offset' => 0,
@@ -316,6 +317,7 @@ final class PatientService
                                 $history[strtolower($cid)] = [
                                     'consultation_id' => strtolower($cid),
                                     'consultation_code' => $ccode,
+                                    'appointment_id' => self::consultationAppointmentId($row),
                                     'completed_at' => self::consultationTimestamp($row['completed_at'] ?? null),
                                     'published_at' => self::consultationTimestamp($row['published_at'] ?? null),
                                 ];
@@ -1337,6 +1339,29 @@ final class PatientService
         ];
     }
 
+    public function findPublishedConsultationIdForAppointment(string $appointmentId): ?string
+    {
+        if (!self::isConsultationId($appointmentId)) {
+            return null;
+        }
+
+        $rows = $this->getConsultationHistoryRows(['appointment_id' => 'eq.' . strtolower($appointmentId), 'limit' => 1]);
+        return ($rows[0]['appointment_id'] ?? null) === strtolower($appointmentId)
+            ? $rows[0]['consultation_id']
+            : null;
+    }
+
+    public function findPublishedConsultationAppointmentId(string $consultationId): ?string
+    {
+        if (!self::isConsultationId($consultationId)) {
+            return null;
+        }
+
+        $id = strtolower($consultationId);
+        $rows = $this->getConsultationHistoryRows(['consultation_id' => 'eq.' . $id, 'limit' => 1]);
+        return ($rows[0]['consultation_id'] ?? null) === $id ? $rows[0]['appointment_id'] : null;
+    }
+
     private function parsePublishedConsultationSummary(mixed $summary, string $expectedCode): array
     {
         if (!is_array($summary) || ($summary['consultation_code'] ?? null) !== $expectedCode
@@ -1658,7 +1683,7 @@ final class PatientService
         $id = strtolower($id);
         $bundle = $this->callReadBundleRpc('get_patient_consultation_detail_bundle', ['consultation_id' => $id]);
         if ($bundle === null) {
-            $this->prefetch(['profile', 'unread_count', 'consultation_history']);
+            $this->prefetch(['profile', 'unread_count']);
             return [
                 'profile' => $this->getProfile(),
                 'unread_count' => $this->getUnreadNotificationCount(),
@@ -1688,6 +1713,7 @@ final class PatientService
         $consultation = [
             'consultation_id' => $id,
             'consultation_code' => $rawConsultation['consultation_code'],
+            'appointment_id' => self::consultationAppointmentId($rawConsultation),
             'completed_at' => self::consultationTimestamp($rawConsultation['completed_at'] ?? null),
             'published_at' => self::consultationTimestamp($rawConsultation['published_at'] ?? null),
         ];
@@ -1706,7 +1732,7 @@ final class PatientService
         ?string $prefer = null,
         ?string &$contentRange = null
     ): array {
-        $query['select'] = 'consultation_id,consultation_code,completed_at,published_at';
+        $query['select'] = self::CONSULTATION_HISTORY_COLUMNS;
         $rows = $this->requestAppointmentRows(self::CONSULTATION_HISTORY_RPC, $query, $prefer, $contentRange);
         $history = [];
         foreach ($rows as $row) {
@@ -1718,12 +1744,19 @@ final class PatientService
             $history[] = [
                 'consultation_id' => strtolower($id),
                 'consultation_code' => $code,
+                'appointment_id' => self::consultationAppointmentId($row),
                 'completed_at' => self::consultationTimestamp($row['completed_at'] ?? null),
                 'published_at' => self::consultationTimestamp($row['published_at'] ?? null),
             ];
         }
 
         return $history;
+    }
+
+    private static function consultationAppointmentId(array $row): ?string
+    {
+        $id = $row['appointment_id'] ?? null;
+        return is_string($id) && self::isConsultationId($id) ? strtolower($id) : null;
     }
 
     private static function consultationText(array $record, string $field): ?string

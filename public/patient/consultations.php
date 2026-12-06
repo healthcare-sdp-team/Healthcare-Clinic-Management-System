@@ -42,6 +42,19 @@ $visibleConsultations = array_filter($consultations, static function (array $con
         && ($search === '' || stripos($consultation['consultation_code'], $search) !== false);
 });
 
+$appointmentsById = [];
+$appointmentContextUnavailable = false;
+if (array_filter(array_column($visibleConsultations, 'appointment_id')) !== []) {
+    try {
+        $appointmentBundle = $patientService->loadAppointmentsBundle();
+        if ($appointmentBundle['profile'] !== null) {
+            $appointmentsById = array_column($appointmentBundle['appointments'], null, 'id');
+        }
+    } catch (RuntimeException $error) {
+        error_log('[patient_consultations] Unable to load appointment context.');
+        $appointmentContextUnavailable = true;
+    }
+}
 
 ob_start();
 ?>
@@ -99,6 +112,9 @@ ob_start();
             </form>
 
             <p class="appointment-result-count">Showing <?= count($visibleConsultations) ?> of <?= count($consultations) ?> consultations</p>
+            <?php if ($appointmentContextUnavailable): ?>
+                <p role="status">Appointment details are temporarily unavailable. Refresh to try again.</p>
+            <?php endif; ?>
             <?php if ($visibleConsultations === []): ?>
                 <div class="appointment-empty">
                     <i data-lucide="filter" aria-hidden="true"></i>
@@ -109,6 +125,7 @@ ob_start();
             <?php else: ?>
                 <div class="appointment-list">
                     <?php foreach ($visibleConsultations as $consultation): ?>
+                        <?php $appointment = $appointmentsById[$consultation['appointment_id'] ?? ''] ?? null; ?>
                         <article class="appointment-card">
                             <div class="appointment-card-header">
                                 <div class="appointment-doctor">
@@ -118,6 +135,22 @@ ob_start();
                                 <span class="appointment-status appointment-status--completed">Completed</span>
                             </div>
                             <div class="appointment-card-details">
+                                <?php foreach ([
+                                    'doctor_name' => 'Doctor',
+                                    'clinic_name' => 'Clinic',
+                                    'service_name' => 'Healthcare service',
+                                    'appointment_code' => 'Appointment reference',
+                                ] as $field => $label): ?>
+                                    <?php $value = $appointment[$field] ?? null; ?>
+                                    <?php if (is_string($value) && trim($value) !== ''): ?>
+                                        <div class="appointment-detail">
+                                            <div>
+                                                <span><?= dashboardEscape($label) ?></span>
+                                                <strong><?= dashboardEscape($value) ?></strong>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
                                 <div class="appointment-detail">
                                     <i data-lucide="clock" aria-hidden="true"></i>
                                     <div>
