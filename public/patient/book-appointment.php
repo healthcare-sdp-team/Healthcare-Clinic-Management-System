@@ -166,21 +166,17 @@ try {
 
     if ($selectedDoctor !== null && $profile !== null) {
 
-        $doctorClinics = array_column(
-            $selectedDoctor['assignments'] ?? [],
-            'clinic'
-        );
+        $assignedServices = [];
+        foreach ($selectedDoctor['assignments'] ?? [] as $assignment) {
+            $assignedServices[$assignment['clinic']][$assignment['service']] = true;
+        }
 
         $allServices =
             $patientService->getEligibleClinicServices();
 
         foreach ($allServices as $service) {
 
-            if (in_array(
-                $service['clinic_name'] ?? '',
-                $doctorClinics,
-                true
-            )) {
+            if (isset($assignedServices[$service['clinic_name'] ?? ''][$service['service_name'] ?? ''])) {
                 $services[] = $service;
             }
         }

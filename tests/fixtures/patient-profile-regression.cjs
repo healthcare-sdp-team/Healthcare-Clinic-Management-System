@@ -52,7 +52,7 @@ let doctorCalls = 0;
 let bookingFailure = false;
 const doctor = {
     doctor_code: doctorCode, full_name: 'Dr. Fixture <Clinic>', designation: 'Consultant',
-    specialisations: ['Cardiology'], assignments: [{ clinic: 'Synthetic Clinic' }],
+    specialisations: ['Cardiology'], assignments: [{ clinic: 'Synthetic Clinic', service: 'Fixture Service' }],
 };
 const appointmentId = '04000000-0000-0000-0000-000000000001';
 const rescheduleId = '05000000-0000-0000-0000-000000000001';
@@ -168,6 +168,8 @@ async function api(request, response) {
                 { clinic_service_id: clinicService, clinic_name: 'Synthetic Clinic', service_name: 'Fixture Service' },
                 { clinic_service_id: '06000000-0000-0000-0000-000000000002',
                     clinic_name: 'Unassigned Clinic', service_name: 'Unassigned Fixture Service' },
+                { clinic_service_id: '06000000-0000-0000-0000-000000000003',
+                    clinic_name: 'Synthetic Clinic', service_name: 'Unassigned Fixture Service' },
             ]);
         case '/rest/v1/rpc/list_doctor_booking_slots':
             return json(response, [{ slot_id: bookingSlot, doctor_code: doctorCode, start_at: dateIn(2), end_at: dateIn(2.025) }]);

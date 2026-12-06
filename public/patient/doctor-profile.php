@@ -98,6 +98,10 @@ $designation = '';
 $specialisations = '';
 $clinicNames = [];
 $assignments = [];
+$servicesByClinic = [];
+$biography = '';
+$qualifications = [];
+$languages = [];
 $bookingUrl = '';
 
 if ($selectedDoctor !== null) {
@@ -119,6 +123,14 @@ if ($selectedDoctor !== null) {
     $assignments = $selectedDoctor['assignments']
         ?? [];
 
+    foreach ($assignments as $assignment) {
+        if (!empty($assignment['clinic']) && !empty($assignment['service'])) {
+            $servicesByClinic[$assignment['clinic']][$assignment['service']] = true;
+        }
+    }
+    $biography = trim($selectedDoctor['biography'] ?? '');
+    $qualifications = $selectedDoctor['qualifications'] ?? [];
+    $languages = $selectedDoctor['languages'] ?? [];
     $clinicNames = array_unique(
         array_filter(
             array_column($assignments, 'clinic')
@@ -299,7 +311,30 @@ ob_start();
 
             </div>
 
+            <?php if ($biography !== ''): ?>
+                <p><?= nl2br(dashboardEscape($biography)) ?></p>
+            <?php endif; ?>
             <div class="doctor-info-list">
+                <?php foreach ($qualifications as $qualification): ?>
+                    <?php if (!empty($qualification['title'])): ?>
+                        <div class="doctor-info-item">
+                            <div class="patient-list-icon"><i data-lucide="graduation-cap"></i></div>
+                            <div>
+                                <span><?= dashboardEscape($qualification['institution'] ?? 'Qualification') ?></span>
+                                <strong><?= dashboardEscape($qualification['title']) ?></strong>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <?php if ($languages !== []): ?>
+                    <div class="doctor-info-item">
+                        <div class="patient-list-icon"><i data-lucide="languages"></i></div>
+                        <div>
+                            <span>Languages</span>
+                            <strong><?= dashboardEscape(implode(', ', $languages)) ?></strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <div class="doctor-info-item">
 
@@ -461,7 +496,7 @@ ob_start();
 
                             <span>
 
-                                Assigned Clinic
+                                <?= dashboardEscape(implode(', ', array_keys($servicesByClinic[$clinicName] ?? [])) ?: 'Assigned Clinic') ?>
 
                             </span>
 

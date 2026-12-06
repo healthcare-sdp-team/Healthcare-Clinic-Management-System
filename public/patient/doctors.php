@@ -437,6 +437,7 @@ ob_start();
 
                 $doctorNameValue = (string) ($doctor['full_name'] ?? '');
                 $doctorSpecList = $doctor['specialisations'] ?? [];
+                $doctorServices = array_unique(array_column($doctor['assignments'] ?? [], 'service'));
                 $doctorClinicList = array_values(array_unique(array_column(
                     $doctor['assignments'] ?? [],
                     'clinic'
@@ -487,7 +488,7 @@ ob_start();
                      data-doctor-name="<?= dashboardEscape(strtolower($doctorNameValue)) ?>"
                      data-doctor-specialisations="<?= dashboardEscape((string) json_encode(array_values($doctorSpecList))) ?>"
                      data-doctor-offerings="<?= dashboardEscape((string) json_encode($docOfferingsJson)) ?>"
-                     data-initial-match="<?= $isInitialMatch ? '1' : '0' ?>">
+                     data-initial-match="<?= $isInitialMatch ? '1' : '0' ?>"<?= $isInitialMatch ? '' : ' style="display: none"' ?>>
 
                     <div class="doctor-avatar">
 
@@ -535,6 +536,9 @@ ob_start();
 
                     </p>
 
+                    <?php if ($doctorServices !== []): ?>
+                        <p><?= dashboardEscape(implode(', ', $doctorServices)) ?></p>
+                    <?php endif; ?>
                     <p class="doctor-availability-meta">
                         <?php if (!$availabilityKnown): ?>
                             <span class="patient-status patient-status-pending">Availability unavailable</span>
