@@ -116,7 +116,7 @@ ob_start();
         </div>
     <?php endif; ?>
 
-    <section class="appointment-panel" aria-labelledby="consultation-history-title">
+    <section class="appointment-panel patient-consultation-history" aria-labelledby="consultation-history-title">
         <div class="appointment-panel-header">
             <h2 id="consultation-history-title">Consultation History</h2>
             <p>Review completed consultations and see when a summary was published.</p>

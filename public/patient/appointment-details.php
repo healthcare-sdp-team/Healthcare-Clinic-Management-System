@@ -429,7 +429,7 @@ ob_start();
             </span>
         </section>
 
-        <div class="appointment-detail-grid">
+        <div class="appointment-detail-grid appointment-information-grid">
             <?php foreach ($informationCards as $heading => $fields): ?>
                 <?php ob_start(); ?>
 
@@ -471,9 +471,9 @@ ob_start();
 
                 <?= renderCard([
                     'content' => ob_get_clean(),
-                    'padding' => 'medium',
+                    'padding' => 'small',
                     'rounded' => 'xl',
-                    'shadow' => 'md',
+                    'shadow' => 'none',
                     'glow' => false,
                     'hover' => false,
                 ]) ?>
@@ -639,7 +639,7 @@ ob_start();
                 <?php endif; ?>
 
                 <?php if ($cancellationToken !== null): ?>
-                    <button type="button" class="appointment-cancel-button" id="open-cancellation">
+                    <button type="button" class="ui-btn ui-btn--danger ui-btn--medium ui-btn--rounded-md" id="open-cancellation">
                         Cancel Appointment
                     </button>
                 <?php else: ?>

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
-require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
@@ -343,7 +342,7 @@ ob_start();
                    data-pref-service="<?= dashboardEscape($prefServiceParam) ?>">Apply My Preferences</a>
             <?php endif; ?>
 
-            <a href="/patient/doctors.php">
+            <a href="/patient/doctors.php" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
                 Clear Filters
             </a>
 
@@ -482,8 +481,6 @@ ob_start();
 
                 $doctorClinics = $doctorClinicList;
 
-                ob_start();
-
                 ?>
 
                 <div class="doctor-profile"
@@ -608,19 +605,6 @@ ob_start();
 
                 </div>
 
-                <?php
-
-                echo renderCard([
-                    'content' => ob_get_clean(),
-                    'padding' => 'medium',
-                    'rounded' => 'xl',
-                    'shadow' => 'md',
-                    'glow' => false,
-                    'hover' => false,
-                ]);
-
-                ?>
-
             <?php endforeach; ?>
 
         </div>
@@ -651,7 +635,7 @@ ob_start();
             let offerings = [];
             try { specs = JSON.parse(profile.dataset.doctorSpecialisations || '[]'); } catch (_) {}
             try { offerings = JSON.parse(profile.dataset.doctorOfferings || '[]'); } catch (_) {}
-            const card = profile.closest('.ui-card') || profile.parentElement;
+            const card = profile;
             if (profile.dataset.initialMatch === '0' && card) {
                 card.style.display = 'none';
             }

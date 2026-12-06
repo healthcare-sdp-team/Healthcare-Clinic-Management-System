@@ -470,16 +470,6 @@ ob_start();
             </div>
 
             <div class="appointment-filter-field">
-                <label for="appointment-date-from">Date From</label>
-                <input type="date" id="appointment-date-from" name="date_from" value="<?= dashboardEscape($dateFrom) ?>">
-            </div>
-
-            <div class="appointment-filter-field">
-                <label for="appointment-date-to">Date To</label>
-                <input type="date" id="appointment-date-to" name="date_to" value="<?= dashboardEscape($dateTo) ?>">
-            </div>
-
-            <div class="appointment-filter-field">
                 <label for="appointment-doctor">Doctor</label>
                 <select id="appointment-doctor" name="doctor">
                     <option value="">All Doctors</option>
@@ -513,6 +503,16 @@ ob_start();
                         </option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-date-from">Date From</label>
+                <input type="date" id="appointment-date-from" name="date_from" value="<?= dashboardEscape($dateFrom) ?>">
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-date-to">Date To</label>
+                <input type="date" id="appointment-date-to" name="date_to" value="<?= dashboardEscape($dateTo) ?>">
             </div>
 
             <div class="appointment-filter-field">

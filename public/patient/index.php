@@ -268,7 +268,7 @@ ob_start();
             </div>
         <?php else: ?>
         <div class="patient-table-wrapper" role="region" aria-label="<?= dashboardEscape($heading) ?>" tabindex="0">
-            <table class="patient-table">
+            <table class="patient-table" role="table">
                 <thead>
                     <tr>
                         <th scope="col">Reference</th>
@@ -281,21 +281,21 @@ ob_start();
                         <th scope="col">Details</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     <?php foreach ($rows as $appointment): ?>
-                        <tr>
-                            <td><?= dashboardEscape($appointment['reference']) ?></td>
-                            <td><?= dashboardEscape($appointment['doctor']) ?></td>
-                            <td><?= dashboardEscape($appointment['service']) ?></td>
-                            <td><?= dashboardEscape($appointment['clinic']) ?></td>
-                            <td><?= dashboardEscape($appointment['date']) ?></td>
-                            <td><?= dashboardEscape($appointment['time']) ?></td>
-                            <td>
+                        <tr role="row">
+                            <td role="cell" data-label="Reference"><?= dashboardEscape($appointment['reference']) ?></td>
+                            <td role="cell" data-label="Doctor"><?= dashboardEscape($appointment['doctor']) ?></td>
+                            <td role="cell" data-label="Healthcare service"><?= dashboardEscape($appointment['service']) ?></td>
+                            <td role="cell" data-label="Clinic"><?= dashboardEscape($appointment['clinic']) ?></td>
+                            <td role="cell" data-label="Date"><?= dashboardEscape($appointment['date']) ?></td>
+                            <td role="cell" data-label="Time"><?= dashboardEscape($appointment['time']) ?></td>
+                            <td role="cell" data-label="Status">
                                 <span class="appointment-status appointment-status--<?= dashboardEscape($appointment['status']) ?>">
                                     <?= dashboardEscape($statusLabels[$appointment['status']] ?? 'Status unavailable') ?>
                                 </span>
                             </td>
-                            <td>
+                            <td role="cell" data-label="Details">
                                 <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
                                    aria-label="<?= dashboardEscape('View details for ' . $appointment['reference']) ?>"
                                    class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">

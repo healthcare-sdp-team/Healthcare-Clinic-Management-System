@@ -227,7 +227,7 @@ ob_start();
                     <div><dt>Status</dt><dd><span class="patient-status patient-status-<?= dashboardEscape((string) $appointment['status']) ?>"><?= dashboardEscape(ucfirst(str_replace('_', ' ', (string) $appointment['status']))) ?></span></dd></div>
                 </dl>
             </div>
-            <?php echo renderCard(['content' => ob_get_clean()]); ?>
+            <?php echo renderCard(['content' => ob_get_clean(), 'padding' => 'medium', 'rounded' => 'lg', 'shadow' => 'none']); ?>
 
             <?php ob_start(); ?>
             <div class="reschedule-form-card">
@@ -302,7 +302,7 @@ ob_start();
                     </form>
                 <?php endif; ?>
             </div>
-            <?php echo renderCard(['content' => ob_get_clean()]); ?>
+            <?php echo renderCard(['content' => ob_get_clean(), 'padding' => 'medium', 'rounded' => 'lg', 'shadow' => 'none']); ?>
         </div>
     <?php endif; ?>
 </div>

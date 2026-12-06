@@ -53,10 +53,9 @@ $typeLabels = [
 
 ob_start();
 ?>
-<section class="patient-support-detail" aria-labelledby="detail-heading">
+<section class="patient-support-detail" aria-label="Support request information">
     <header class="patient-support-detail__header">
         <div class="patient-support-detail__header-main">
-            <h1 id="detail-heading">Support Request Details</h1>
             <p class="patient-support-detail__reference">Reference: <code><?= dashboardEscape($request['reference']) ?></code></p>
         </div>
         <div class="patient-support-detail__header-actions">
@@ -201,7 +200,7 @@ ob_start();
 </head>
 <body>
 <?= renderPatientLayout($account, [
-    'activePage' => 'support',
+    'activePage' => 'my-support-requests',
     'pageTitle' => 'Support Request Details',
     'pageDescription' => 'View details of your support request.',
     'breadcrumbs' => [

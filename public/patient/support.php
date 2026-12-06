@@ -56,24 +56,21 @@ $topics = [
 
 ob_start();
 ?>
-<section class="patient-support" aria-labelledby="support-heading">
-    <header class="patient-support__header">
-        <h1 id="support-heading">Support Centre</h1>
+<section class="patient-support" aria-label="Patient support resources">
+    <div class="patient-support__header">
         <p class="patient-support__lead">Find answers, submit requests, or view your support history.</p>
-    </header>
 
-    <nav class="patient-support__actions" aria-label="Support actions">
-        <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
-            <i data-lucide="message-square-plus" aria-hidden="true"></i>
-            <span>Submit Support Request</span>
-        </a>
-        <a href="/patient/my-support-requests.php" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
-            <i data-lucide="folder-open" aria-hidden="true"></i>
-            <span>My Support Requests</span>
-        </a>
-    </nav>
-
-    <hr class="patient-support__divider">
+        <nav class="patient-support__actions" aria-label="Support actions">
+            <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
+                <i data-lucide="message-square-plus" aria-hidden="true"></i>
+                <span>Submit Support Request</span>
+            </a>
+            <a href="/patient/my-support-requests.php" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
+                <i data-lucide="folder-open" aria-hidden="true"></i>
+                <span>My Support Requests</span>
+            </a>
+        </nav>
+    </div>
 
     <h2 id="support-faq-heading">Frequently Asked Questions</h2>
     <div id="support-filters" class="patient-support__filters" hidden>

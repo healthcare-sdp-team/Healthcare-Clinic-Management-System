@@ -150,10 +150,9 @@ function renderPatientLayout(
                     || (pathname === '/patient/doctor-profile.php' && navUrl.pathname === '/patient/doctors.php')
                     || (pathname === '/patient/book-appointment.php' && navUrl.pathname === '/patient/doctors.php')
                     || (pathname === '/patient/appointment-details.php' && navUrl.pathname === '/patient/appointments.php')
+                    || (pathname === '/patient/reschedule-appointment.php' && navUrl.pathname === '/patient/appointments.php')
                     || (pathname === '/patient/consultation-details.php' && navUrl.pathname === '/patient/consultations.php')
-                    || (pathname === '/patient/submit-support-request.php' && navUrl.pathname === '/patient/support.php')
-                    || (pathname === '/patient/my-support-requests.php' && navUrl.pathname === '/patient/support.php')
-                    || (pathname === '/patient/support-request-details.php' && navUrl.pathname === '/patient/support.php');
+                    || (pathname === '/patient/support-request-details.php' && navUrl.pathname === '/patient/my-support-requests.php');
                 navLink.classList.toggle('is-active', isMatch);
                 navLink.classList.toggle('active', isMatch);
                 if (isMatch) {
@@ -163,16 +162,8 @@ function renderPatientLayout(
                 }
             } catch {}
         });
-        const dashboardRoot = shell.querySelector('[data-dashboard]');
-        if (dashboardRoot?.classList.contains('is-drawer-open')) {
-            const closeBtn = shell.querySelector('[data-dashboard-close]');
-            if (closeBtn instanceof HTMLElement) {
-                closeBtn.click();
-            } else {
-                dashboardRoot.classList.remove('is-drawer-open');
-                const backdrop = shell.querySelector('[data-dashboard-backdrop]');
-                if (backdrop instanceof HTMLElement) backdrop.hidden = true;
-            }
+        if (shell.classList.contains('is-drawer-open')) {
+            shell.querySelector('[data-dashboard-close]')?.click();
         }
     };
     const runInlineScripts = (container) => {
@@ -344,6 +335,22 @@ function renderPatientLayout(
     });
     shell?.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (event.target instanceof Element && event.target.closest('[data-dashboard-toggle]')) {
+            if (shell.classList.contains('is-drawer-open')) {
+                const sidebar = shell.querySelector('.dashboard-sidebar');
+                const closeButton = sidebar?.querySelector('[data-dashboard-close]');
+                const focusDrawer = () => {
+                    if (shell.classList.contains('is-drawer-open') && !sidebar?.contains(document.activeElement)) {
+                        closeButton?.focus();
+                    }
+                };
+                requestAnimationFrame(focusDrawer);
+                if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    sidebar?.addEventListener('transitionend', focusDrawer, { once: true });
+                }
+            }
+            return;
+        }
         const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
         if (!link || link.target === '_blank' || link.hasAttribute('download') || link.hasAttribute('data-no-pjax')) return;
         const href = link.getAttribute('href') || '';

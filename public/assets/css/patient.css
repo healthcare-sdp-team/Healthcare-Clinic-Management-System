@@ -3,27 +3,31 @@
    ========================================================================== */
 
 /* CSS Variables (Theme Tokens) */
-:root {
-    --pat-bg-primary: #ffffff;
-    --pat-bg-secondary: #f8fafc;
+.patient-shell {
+    --pat-sidebar: #102a43;
+    --pat-sidebar-muted: #bcccdc;
+    --pat-sidebar-hover: #243b53;
+    --pat-action-hover: #1e40af;
+    --pat-bg-primary: var(--surface);
+    --pat-bg-secondary: #f4f7fb;
     --pat-bg-tertiary: #f1f5f9;
-    --pat-text-primary: #0f172a;
+    --pat-text-primary: var(--text-primary);
     --pat-text-secondary: #334155;
-    --pat-text-muted: #64748b;
-    --pat-border: #e2e8f0;
+    --pat-text-muted: #58697e;
+    --pat-border: var(--border);
     --pat-border-strong: #cbd5e1;
-    --pat-primary: #2563eb;
-    --pat-primary-hover: #1d4ed8;
+    --pat-primary: var(--primary);
+    --pat-primary-hover: var(--pat-action-hover);
     --pat-primary-light: #eff6ff;
     --pat-success: #16a34a;
     --pat-success-light: #dcfce7;
-    --pat-warning: #f59e0b;
+    --pat-warning: #d97706;
     --pat-warning-light: #fef3c7;
     --pat-error: #dc2626;
     --pat-error-light: #fef2f2;
     --pat-radius-sm: 6px;
-    --pat-radius-md: 8px;
-    --pat-radius-lg: 12px;
+    --pat-radius-md: var(--radius-md);
+    --pat-radius-lg: var(--radius-lg);
     --pat-radius-xl: 16px;
     --pat-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --pat-shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.1), 0 2px 4px -1px rgba(15, 23, 42, 0.06);
@@ -34,474 +38,96 @@
     --pat-space-md: 1rem;
     --pat-space-lg: 1.5rem;
     --pat-space-xl: 2rem;
-    --pat-font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --pat-font-sans: var(--font-sans);
 }
 
-/* ==========================================================================
-   Backward Compatibility: Shared Dashboard Layout Classes
-   Maps shared .dashboard-* classes to new Patient design system
-   ========================================================================== */
-
-/* Root container - shared layout adds 'patient-shell' class to .dashboard */
-.dashboard.patient-shell,
-.dashboard.patient-shell > .dashboard-workspace {
-    min-height: 100vh;
+.dashboard.patient-shell {
     background: var(--pat-bg-secondary);
-    font-family: var(--pat-font-sans);
-    color: var(--pat-text-primary);
-    display: flex;
-    flex-direction: column;
 }
 
-/* Sidebar - fixed 260px on desktop, drawer on mobile */
-.dashboard.patient-shell .dashboard-sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 260px;
-    background: var(--pat-bg-primary);
-    border-right: 1px solid var(--pat-border);
-    padding: var(--pat-space-lg);
-    overflow-y: auto;
-    z-index: 50;
-    transform: translateX(-100%);
-    transition: transform 250ms ease;
+.patient-shell .dashboard-sidebar {
+    background: var(--pat-sidebar);
+    border-inline-end-color: var(--pat-sidebar-hover);
+    color: #fff;
 }
 
-.dashboard.patient-shell.is-drawer-open .dashboard-sidebar,
-.dashboard.patient-shell .dashboard-sidebar.is-drawer-open,
-.dashboard.patient-shell[data-drawer="open"] .dashboard-sidebar {
-    transform: translateX(0);
+.patient-shell .dashboard-sidebar :is(.dashboard-nav-link, .dashboard-drawer-close) {
+    min-height: 44px;
+    color: #fff;
 }
 
-/* Sidebar brand/header */
-.dashboard.patient-shell .dashboard-brand {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    padding: var(--pat-space-md) 0;
-    border-bottom: 1px solid var(--pat-border);
-    margin-bottom: var(--pat-space-md);
+.patient-shell .dashboard-sidebar .dashboard-drawer-close {
+    width: 44px;
+    flex-basis: 44px;
+    background: var(--pat-sidebar-hover);
+    border-color: var(--pat-sidebar-muted);
 }
 
-.dashboard.patient-shell .dashboard-logo {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--pat-radius-md);
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
+.patient-shell .dashboard-sidebar .dashboard-nav-heading {
+    color: var(--pat-sidebar-muted);
 }
 
-.dashboard.patient-shell .dashboard-logo [data-lucide] {
-    width: 22px;
-    height: 22px;
+.patient-shell .dashboard-sidebar .dashboard-brand > .dashboard-nav-label {
+    color: #fff;
 }
 
-.dashboard.patient-shell .dashboard-nav-label {
-    font-weight: 700;
-    font-size: 1.125rem;
-    color: var(--pat-text-primary);
+.patient-shell .dashboard-sidebar :is(.dashboard-nav-link, .dashboard-drawer-close):hover {
+    background: var(--pat-sidebar-hover);
+    color: #fff;
 }
 
-/* Sidebar navigation */
-.dashboard.patient-shell .dashboard-nav-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pat-space-xs);
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.dashboard.patient-shell .dashboard-nav-link {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    padding: var(--pat-space-sm) var(--pat-space-md);
-    border-radius: var(--pat-radius-md);
-    color: var(--pat-text-secondary);
-    text-decoration: none;
-    font-weight: 500;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.dashboard.patient-shell .dashboard-nav-link:hover,
-.dashboard.patient-shell .dashboard-nav-link:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-nav-link.is-active,
-.dashboard.patient-shell .dashboard-nav-link.active,
-.dashboard.patient-shell .dashboard-nav-link[aria-current="page"] {
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
-}
-
-.dashboard.patient-shell .dashboard-nav-link [data-lucide] {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-.dashboard.patient-shell .dashboard-nav-heading {
-    padding: var(--pat-space-sm) var(--pat-space-md);
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--pat-text-muted);
-}
-
-/* Sidebar utility section (logout, settings) */
-.dashboard.patient-shell .dashboard-sidebar-utility {
-    margin-top: var(--pat-space-lg);
-    padding-top: var(--pat-space-md);
-    border-top: 1px solid var(--pat-border);
-}
-
-.dashboard.patient-shell .dashboard-logout {
-    width: 100%;
-    justify-content: flex-start;
-}
-
-/* Sidebar user info */
-.dashboard.patient-shell .dashboard-sidebar-user {
-    margin-top: var(--pat-space-lg);
-    padding-top: var(--pat-space-md);
-    border-top: 1px solid var(--pat-border);
-    display: flex;
-    flex-direction: column;
-    gap: var(--pat-space-xs);
-}
-
-.dashboard.patient-shell .dashboard-sidebar-user strong {
-    font-size: 0.875rem;
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-sidebar-user span:last-child {
-    font-size: 0.75rem;
-    color: var(--pat-text-muted);
-}
-
-/* Mobile sidebar overlay */
-.dashboard.patient-shell .dashboard-backdrop {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.5);
-    z-index: 40;
-    opacity: 0;
-    transition: opacity 250ms ease;
-}
-
-.dashboard.patient-shell .dashboard-backdrop:not([hidden]) {
-    display: block;
-    opacity: 1;
-}
-
-/* Workspace area (topbar + main) */
-.dashboard.patient-shell .dashboard-workspace {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    margin-left: 0;
-    transition: margin-left 250ms ease;
-}
-
-@media (width > 760px) {
-    .dashboard.patient-shell .dashboard-sidebar {
-        visibility: visible;
-        transform: none;
-    }
-
-    .dashboard.patient-shell .dashboard-workspace {
-        margin-left: 260px;
-    }
-}
-
-/* Topbar */
-.dashboard.patient-shell .dashboard-topbar {
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    background: var(--pat-bg-primary);
-    border-bottom: 1px solid var(--pat-border);
-    padding: var(--pat-space-md) var(--pat-space-lg);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--pat-space-md);
-    flex-wrap: wrap;
-}
-
-.dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"] {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border: none;
-    background: transparent;
-    border-radius: var(--pat-radius-md);
-    color: var(--pat-text-muted);
-    cursor: pointer;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"]:hover,
-.dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"]:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"] [data-lucide] {
-    width: 24px;
-    height: 24px;
-}
-
-@media (width > 760px) {
-    .dashboard.patient-shell .dashboard-topbar > button[aria-label="Toggle sidebar"] {
-        display: none;
-    }
-}
-
-/* Topbar heading/brand */
-.dashboard.patient-shell .dashboard-topbar-heading {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pat-space-xs);
-    flex: 1;
-    min-width: 0;
-}
-
-.dashboard.patient-shell .dashboard-breadcrumbs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    font-size: 0.875rem;
-    color: var(--pat-text-muted);
-}
-
-.dashboard.patient-shell .dashboard-breadcrumbs a {
-    color: var(--pat-primary);
-    text-decoration: none;
-}
-
-.dashboard.patient-shell .dashboard-breadcrumbs a:hover {
-    text-decoration: underline;
-}
-
-.dashboard.patient-shell .dashboard-topbar-heading strong {
-    font-size: 1.125rem;
-    font-weight: 700;
-    color: var(--pat-text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Topbar notifications */
-.dashboard.patient-shell .dashboard-notification-link {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border: none;
-    background: transparent;
-    border-radius: var(--pat-radius-md);
-    color: var(--pat-text-muted);
-    cursor: pointer;
-    text-decoration: none;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.dashboard.patient-shell .dashboard-notification-link:hover,
-.dashboard.patient-shell .dashboard-notification-link:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-notification-link [data-lucide] {
-    width: 22px;
-    height: 22px;
-}
-
-.dashboard.patient-shell .dashboard-notification-link small {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    background: var(--pat-error);
-    color: white;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-/* Topbar profile menu */
-.dashboard.patient-shell .dashboard-profile {
-    position: relative;
-}
-
-.dashboard.patient-shell .dashboard-profile-trigger {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    padding: var(--pat-space-xs) var(--pat-space-sm);
-    border-radius: var(--pat-radius-md);
-    cursor: pointer;
-    transition: background-color var(--pat-transition);
-}
-
-.dashboard.patient-shell .dashboard-profile-trigger:hover {
-    background: var(--pat-bg-tertiary);
-}
-
-.dashboard.patient-shell .dashboard-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: 1rem;
-}
-
-.dashboard.patient-shell .dashboard-profile-text {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
-
-.dashboard.patient-shell .dashboard-profile-text strong {
-    font-size: 0.875rem;
-    color: var(--pat-text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.dashboard.patient-shell .dashboard-profile-text small {
-    font-size: 0.75rem;
-    color: var(--pat-text-muted);
-}
-
-.dashboard.patient-shell .dashboard-profile-links {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    margin-top: var(--pat-space-xs);
-    min-width: 180px;
-    padding: var(--pat-space-sm);
-    background: var(--pat-bg-primary);
-    border: 1px solid var(--pat-border);
-    border-radius: var(--pat-radius-lg);
-    box-shadow: var(--pat-shadow-lg);
-    list-style: none;
-    z-index: 200;
-}
-
-.dashboard.patient-shell .dashboard-profile-links a {
-    display: block;
-    padding: var(--pat-space-sm) var(--pat-space-md);
-    border-radius: var(--pat-radius-sm);
-    color: var(--pat-text-secondary);
-    text-decoration: none;
-    font-size: 0.875rem;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.dashboard.patient-shell .dashboard-profile-links a:hover {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-profile-links .dashboard-logout {
-    width: 100%;
-    text-align: left;
-    background: none;
-    border: none;
-    padding: var(--pat-space-sm) var(--pat-space-md);
-    font: inherit;
-    color: var(--pat-error);
-    cursor: pointer;
-}
-
-.dashboard.patient-shell .dashboard-profile-links .dashboard-logout:hover {
-    background: var(--pat-error-light);
-}
-
-/* Main content area */
-.dashboard.patient-shell .dashboard-main {
-    flex: 1;
-    padding: var(--pat-space-xl) var(--pat-space-lg);
-    max-width: 1200px;
-    width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
-}
-
-/* Page heading */
-.dashboard.patient-shell .dashboard-page-heading {
-    margin-bottom: var(--pat-space-xl);
-}
-
-.dashboard.patient-shell .dashboard-page-heading h1 {
-    margin: 0 0 var(--pat-space-xs);
-    font-size: 1.875rem;
-    font-weight: 700;
-    color: var(--pat-text-primary);
-}
-
-.dashboard.patient-shell .dashboard-page-heading p {
-    margin: 0;
-    color: var(--pat-text-muted);
-    font-size: 1rem;
-}
-
-.dashboard.patient-shell .dashboard-actions {
-    margin-top: var(--pat-space-md);
-}
-
-/* Footer */
-.dashboard.patient-shell .dashboard-footer {
-    padding: var(--pat-space-lg);
-    border-top: 1px solid var(--pat-border);
-    background: var(--pat-bg-primary);
-}
-
-/* Skip link */
-.dashboard.patient-shell .dashboard-skip {
-    position: absolute;
-    top: -100%;
-    left: var(--pat-space-md);
-    padding: var(--pat-space-sm) var(--pat-space-md);
+.patient-shell .dashboard-sidebar .dashboard-nav-link[aria-current="page"] {
     background: var(--pat-primary);
-    color: white;
-    border-radius: var(--pat-radius-md);
-    z-index: 1000;
-    text-decoration: none;
+    color: #fff;
 }
 
-.dashboard.patient-shell .dashboard-skip:focus {
-    top: var(--pat-space-md);
+.patient-shell .dashboard-sidebar .dashboard-nav-link[aria-current="page"]::before {
+    background: #bfdbfe;
+    box-shadow: none;
+}
+
+.patient-shell .dashboard-sidebar li:has(> ul [aria-current="page"]) > .dashboard-nav-link {
+    background: var(--pat-sidebar-hover);
+}
+
+.patient-shell .dashboard-sidebar :focus-visible {
+    outline: 2px solid #bfdbfe;
+    outline-offset: 2px;
+}
+
+.patient-shell .dashboard-topbar {
+    background: var(--surface);
+    border-bottom-color: var(--border);
+}
+
+.patient-shell .dashboard-topbar :is(.dashboard-icon-button, .dashboard-profile-trigger) {
+    min-height: 44px;
+}
+
+.patient-shell .dashboard-topbar .dashboard-icon-button {
+    width: 44px;
+    min-width: 44px;
+    color: var(--primary-dark);
+}
+
+.patient-shell .dashboard-avatar {
+    background: var(--primary-dark);
+}
+
+.patient-shell .dashboard-main {
+    width: 100%;
+    max-width: 100rem;
+    margin-inline: auto;
+}
+
+.patient-shell :is(.dashboard-page-heading p, .dashboard-breadcrumbs, .dashboard-profile-text small) {
+    color: var(--pat-text-muted);
+}
+
+.patient-shell .dashboard-main :focus-visible,
+.patient-shell .dashboard-topbar :focus-visible {
+    outline: 2px solid var(--primary-dark);
+    outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -514,14 +140,15 @@
 .patient-home {
     display: flex;
     flex-direction: column;
-    gap: var(--pat-space-xl);
+    gap: var(--pat-space-lg);
 }
 
 /* Dashboard grid for stat cards */
-.dashboard-grid {
+.patient-home .dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: var(--pat-space-lg);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: 14px;
+    margin-bottom: 0;
 }
 
 /* Quick actions section */
@@ -539,7 +166,7 @@
 
 .patient-quick-actions > div:first-child {
     flex: 1;
-    min-width: 200px;
+    min-width: min(100%, 200px);
 }
 
 .patient-quick-actions h2 {
@@ -1107,7 +734,7 @@
 
 .filter-group--search {
     flex: 1;
-    min-width: 200px;
+    min-width: min(100%, 200px);
 }
 
 .search-input-wrapper {
@@ -1235,243 +862,6 @@
     align-items: center;
     font-size: 0.875rem;
     color: var(--pat-text-secondary);
-}
-
-/* ==========================================================================
-   Patient Shell Layout (New Design System Classes)
-   ========================================================================== */
-
-.patient-shell {
-    min-height: 100vh;
-    background: var(--pat-bg-secondary);
-    font-family: var(--pat-font-sans);
-    color: var(--pat-text-primary);
-    display: flex;
-    flex-direction: column;
-}
-
-.patient-shell main {
-    flex: 1;
-    padding: var(--pat-space-xl) var(--pat-space-lg);
-    max-width: 1200px;
-    width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
-}
-
-/* Patient Topbar */
-.patient-topbar {
-    position: sticky;
-    top: 0;
-    z-index: 100;
-    background: var(--pat-bg-primary);
-    border-bottom: 1px solid var(--pat-border);
-    padding: var(--pat-space-md) var(--pat-space-lg);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--pat-space-md);
-    flex-wrap: wrap;
-}
-
-.patient-topbar__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    font-weight: 700;
-    font-size: 1.125rem;
-    color: var(--pat-text-primary);
-    text-decoration: none;
-}
-
-.patient-topbar__brand [data-lucide] {
-    width: 28px;
-    height: 28px;
-    color: var(--pat-primary);
-}
-
-.patient-topbar__nav {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-}
-
-.patient-topbar__link {
-    padding: var(--pat-space-xs) var(--pat-space-md);
-    border-radius: var(--pat-radius-md);
-    font-weight: 500;
-    color: var(--pat-text-secondary);
-    text-decoration: none;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.patient-topbar__link:hover,
-.patient-topbar__link:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.patient-topbar__link--active {
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
-}
-
-.patient-topbar__user {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-md);
-    margin-left: auto;
-}
-
-.patient-topbar__notifications {
-    position: relative;
-}
-
-.patient-topbar__notification-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border: none;
-    background: transparent;
-    border-radius: var(--pat-radius-md);
-    color: var(--pat-text-muted);
-    cursor: pointer;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.patient-topbar__notification-btn:hover,
-.patient-topbar__notification-btn:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.patient-topbar__notification-badge {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
-    background: var(--pat-error);
-    color: white;
-    border-radius: 999px;
-    font-size: 0.6875rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.patient-topbar__avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: 1rem;
-}
-
-/* Patient Sidebar */
-.patient-sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: 260px;
-    background: var(--pat-bg-primary);
-    border-right: 1px solid var(--pat-border);
-    padding: var(--pat-space-lg);
-    overflow-y: auto;
-    z-index: 50;
-    transform: translateX(-100%);
-    transition: transform 250ms ease;
-}
-
-.patient-sidebar--open {
-    transform: translateX(0);
-}
-
-.patient-sidebar__header {
-    padding: var(--pat-space-md) 0;
-    border-bottom: 1px solid var(--pat-border);
-    margin-bottom: var(--pat-space-md);
-}
-
-.patient-sidebar__title {
-    margin: 0;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--pat-text-muted);
-}
-
-.patient-sidebar__nav {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pat-space-xs);
-}
-
-.patient-sidebar__link {
-    display: flex;
-    align-items: center;
-    gap: var(--pat-space-sm);
-    padding: var(--pat-space-sm) var(--pat-space-md);
-    border-radius: var(--pat-radius-md);
-    color: var(--pat-text-secondary);
-    text-decoration: none;
-    font-weight: 500;
-    transition: background-color var(--pat-transition), color var(--pat-transition);
-}
-
-.patient-sidebar__link:hover,
-.patient-sidebar__link:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.patient-sidebar__link--active {
-    background: var(--pat-primary-light);
-    color: var(--pat-primary);
-}
-
-.patient-sidebar__link [data-lucide] {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-.patient-sidebar__divider {
-    margin: var(--pat-space-md) 0;
-    border-top: 1px solid var(--pat-border);
-}
-
-.patient-sidebar__footer {
-    margin-top: auto;
-    padding-top: var(--pat-space-md);
-    border-top: 1px solid var(--pat-border);
-}
-
-/* Mobile sidebar overlay */
-.patient-sidebar-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.5);
-    z-index: 40;
-    opacity: 0;
-    transition: opacity 250ms ease;
-}
-
-.patient-sidebar-overlay--visible {
-    display: block;
-    opacity: 1;
 }
 
 /* Page Header */
@@ -3474,5 +2864,1002 @@
     .patient-support-detail__header-actions .ui-btn {
         width: 100%;
         justify-content: center;
+    }
+}
+
+
+/* The shared drawer CSS starts at 900px while layout.js switches at 760px.
+   Keep the desktop rail available in the interval between them. */
+@media (760px < width <= 900px) {
+    .dashboard.patient-shell {
+        display: grid;
+    }
+
+    .patient-shell .dashboard-sidebar {
+        position: sticky;
+        inset: 0 auto auto;
+        width: auto;
+        visibility: visible;
+        transform: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .patient-shell .dashboard-drawer-close {
+        display: none;
+    }
+}
+
+.patient-shell .dashboard-notification-link {
+    position: relative;
+    text-decoration: none;
+}
+
+.patient-shell .dashboard-notification-link small {
+    position: absolute;
+    inset: -5px -6px auto auto;
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    padding: 0 4px;
+    background: var(--primary);
+    color: white;
+    font-size: .65rem;
+    font-weight: 700;
+}
+
+.patient-shell .dashboard-main:has(> .patient-home) > .dashboard-page-heading {
+    padding: clamp(20px, 3vw, 32px);
+    border: 1px solid #c7dcf1;
+    border-radius: var(--radius-lg);
+    background: #edf5ff;
+    color: #173959;
+    margin-bottom: 22px;
+}
+
+.patient-home {
+    gap: 22px;
+}
+
+.patient-home .ui-stat-card {
+    min-width: 0;
+    padding: 12px;
+}
+
+.patient-home .ui-stat-card__layout {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.patient-home .ui-stat-card__icon {
+    width: 32px;
+    height: 32px;
+}
+
+.patient-home .ui-stat-card__label {
+    font-size: var(--font-size-xs);
+}
+
+.patient-home .ui-stat-card__value {
+    font-size: 1.4rem;
+}
+
+.patient-home .patient-quick-actions {
+    padding: clamp(12px, 1.6vw, 20px);
+    background: var(--surface);
+}
+
+.patient-shell :is(.patient-form-input, .patient-form-select, .patient-form-textarea,
+    .booking-field :is(select, textarea),
+    .reschedule-date-fallback select, .reschedule-submit-form select,
+    .patient-profile-edit-control,
+    .patient-support__filters :is(input, select),
+    .patient-support-request__field :is(input, select, textarea)) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: var(--font-size-sm);
+    border-radius: var(--radius-md);
+}
+
+.patient-shell :is(.booking-card, .booking-doctor-card, .booking-preview) {
+    min-width: 0;
+    padding: clamp(14px, 2vw, 24px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--dashboard-shadow-sm);
+}
+
+.patient-shell .booking-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.patient-shell .booking-field:not([hidden]) {
+    display: grid;
+    gap: 8px;
+    margin-block: 14px;
+}
+
+.patient-shell :is(.booking-field :is(select, textarea),
+    .reschedule-date-fallback select, .reschedule-submit-form select) {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--pat-border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+}
+
+@media (max-width: 1000px) {
+    .patient-shell .booking-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.patient-shell .patient-table th {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.patient-shell .patient-table :is(.appointment-status, .patient-badge) {
+    white-space: nowrap;
+}
+
+.patient-shell :is(.patient-empty, .appointment-empty) {
+    border-radius: var(--radius-md);
+    background: var(--background);
+}
+
+/* Directory, appointment and support views use the same Patient form and
+   surface rules while retaining their existing page and script hooks. */
+.patient-shell :is(.doctor-filter, .doctor-filters, .appointment-filter-form,
+    .patient-support__filters, .patient-support-requests__filters) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+    align-items: end;
+    gap: 12px;
+    margin: 0;
+}
+
+.patient-shell :is(.doctor-filter, .doctor-filters, .appointment-panel,
+    .appointment-detail-hero, .appointment-detail-action-panel,
+    .doctor-profile, .patient-service-card, .patient-support__header,
+    .patient-support__filters, .patient-support-request__form,
+    .patient-support-requests__toolbar) {
+    min-width: 0;
+    padding: clamp(14px, 2vw, 24px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--dashboard-shadow-sm);
+}
+
+.patient-shell :is(.doctor-filter-field, .appointment-filter-field) {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+}
+
+.patient-shell :is(.doctor-filter-field, .appointment-filter-field) label {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+}
+
+.patient-shell :is(.doctor-filter-field, .appointment-filter-field) :is(input, select),
+.patient-shell .patient-support-requests__filters :is(input, select) {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--pat-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--surface);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.patient-shell :is(.doctor-filter-field, .appointment-filter-field) :is(input, select) {
+    padding: 8px 10px;
+}
+
+.patient-shell :is(.doctor-filter-actions, .appointment-filter-actions) {
+    grid-column: 1 / -1;
+}
+
+.patient-shell :is(.doctor-filter-actions, .appointment-filter-actions, .doctor-actions,
+    .doctor-card-actions, .appointment-card-actions, .appointment-detail-action-buttons,
+    .doctor-detail-header-actions, .appointment-cancel-dialog-actions,
+    .patient-support-requests__filter-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.patient-shell .dashboard-main .ui-btn {
+    min-height: 44px;
+    padding-inline: 16px;
+    gap: 8px;
+    border-radius: 8px;
+    font-size: var(--font-size-sm);
+}
+
+.patient-shell .dashboard-main .ui-btn--primary:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--pat-primary-hover);
+}
+
+.patient-shell .dashboard-main .ui-btn :is(svg, .ui-btn__icon) {
+    width: 16px;
+    height: 16px;
+    flex: none;
+}
+
+@media (width > 760px) {
+    .patient-shell .dashboard-main :is(td, .patient-section-header) .ui-btn--small {
+        min-height: 36px;
+        padding-inline: 12px;
+    }
+}
+
+.patient-shell :is(.doctor-grid, .appointment-summary-grid, .appointment-list,
+    .appointment-detail-grid, .doctor-detail-grid, .doctor-session-list,
+    .booking-preview-details) {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+}
+
+.patient-shell .doctor-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.patient-shell #services-grid,
+.patient-shell :is(.appointment-detail-grid, .doctor-detail-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.patient-shell .doctor-grid[hidden] {
+    display: none;
+}
+
+.patient-shell :is(.doctor-profile, .patient-service-card) {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.patient-shell :is(.doctor-profile, .patient-service-card) h3 {
+    font-size: var(--font-size-card);
+    line-height: var(--line-height-heading);
+}
+
+.patient-shell .patient-service-card {
+    height: 100%;
+}
+
+.patient-shell :is(.doctor-profile, .patient-service-card) :is(h2, h3, p, dl),
+.patient-shell :is(.appointment-panel-header, .appointment-detail-identity,
+    .doctor-detail-identity, .booking-doctor-info) :is(h2, h3, p) {
+    margin: 0;
+}
+
+.patient-shell :is(.doctor-card-actions, .doctor-actions) {
+    margin-top: auto;
+    padding-top: 6px;
+}
+
+.patient-shell .doctor-card-actions .ui-btn--full {
+    width: auto;
+}
+
+.patient-shell :is(.doctor-avatar, .appointment-doctor-icon, .booking-preview-icon) {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--primary-light);
+    color: var(--primary-dark);
+    font-weight: var(--font-weight-bold);
+}
+
+.patient-shell .doctor-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.patient-shell .doctor-avatar-large {
+    width: 64px;
+    height: 64px;
+}
+
+.patient-shell :is(.appointment-summary-grid, .patient-notification-summary) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.patient-shell .patient-notification-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.patient-shell :is(.appointment-summary-grid, .patient-notification-summary) .ui-stat-card {
+    min-width: 0;
+    padding: 12px;
+}
+
+.patient-shell :is(.appointment-summary-grid, .patient-notification-summary) .ui-stat-card__layout {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.patient-shell :is(.appointment-panel, .appointment-detail-action-panel) {
+    display: grid;
+    gap: 16px;
+}
+
+.patient-shell :is(.appointment-detail-hero, .booking-doctor-card,
+    .ui-card__body:has(> .doctor-detail-header)) {
+    background-color: var(--pat-primary-light);
+    border-color: #c7d9f2;
+}
+
+.patient-shell :is(.appointment-panel, .appointment-detail-action-panel) > :is(h2, p) {
+    margin: 0;
+}
+
+.patient-shell .appointment-detail-action-panel > .ui-btn {
+    justify-self: start;
+}
+
+.patient-shell .appointment-doctor :is(h3, p) {
+    margin: 0 0 4px;
+}
+
+.patient-shell :is(.appointment-card, .doctor-session-item, .appointment-detail-info-item,
+    .doctor-info-item, .appointment-reason-box, .booking-summary-item) {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+}
+
+.patient-shell .appointment-card {
+    display: grid;
+    gap: 12px;
+}
+
+.patient-shell .patient-notification--unread {
+    background: #f1f7ff;
+    border-inline-start: 3px solid var(--primary);
+}
+
+.patient-shell :is(.appointment-card-header, .appointment-detail-hero, .doctor-detail-header,
+    .appointment-panel-header, .patient-support-detail__header) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.patient-shell :is(.appointment-doctor, .appointment-detail-identity, .doctor-detail-identity,
+    .booking-doctor-card, .doctor-back-link) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.patient-shell .doctor-back-link {
+    width: fit-content;
+    color: var(--primary-dark);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.patient-shell :is(.appointment-card-details, .appointment-detail-info-list,
+    .doctor-info-list, .booking-preview-details) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: 10px;
+    margin: 0;
+}
+
+.patient-shell :is(.appointment-card-details, .doctor-info-list, .appointment-detail-info-list,
+    .booking-preview-details) :is(p, dd) {
+    margin: 0;
+}
+
+.patient-shell :is(.appointment-reference, .appointment-detail-label, .appointment-result-count,
+    .doctor-specialisation, .doctor-clinic, .doctor-availability-meta, .booking-description) {
+    color: var(--pat-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.patient-shell :is(.doctor-empty, .reschedule-feedback, .appointment-proposal-notice, .booking-notice) {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--background);
+}
+
+.patient-shell :is(.reschedule-feedback--error, .booking-error-text) {
+    color: var(--text-error);
+}
+
+.patient-shell .reschedule-feedback--success {
+    color: var(--text-success);
+}
+
+.patient-shell :is(.reschedule-dialog, .appointment-cancel-dialog) {
+    width: min(32rem, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: clamp(16px, 4vw, 24px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: var(--dashboard-shadow-lg);
+}
+
+.patient-shell :is(.reschedule-dialog, .appointment-cancel-dialog) h2 {
+    margin: 0 0 12px;
+}
+
+.patient-shell :is(.reschedule-dialog, .appointment-cancel-dialog)::backdrop {
+    background: rgb(16 42 67 / 58%);
+}
+
+.patient-shell .patient-profile-fields dd {
+    overflow-wrap: anywhere;
+}
+
+@media (width >= 1200px) {
+    .patient-shell .patient-bottom-grid:has(.patient-profile-fields) {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .patient-shell .booking-card .ui-btn--full {
+        width: auto;
+    }
+}
+
+.patient-shell .booking-summary-item + .booking-summary-item,
+.patient-shell .booking-summary .booking-notice {
+    margin-top: 8px;
+}
+
+.patient-shell .patient-section-header > a:not(.ui-btn) {
+    color: var(--primary-dark);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    text-underline-offset: 3px;
+}
+
+.patient-shell .patient-support {
+    gap: 16px;
+}
+
+.patient-shell .patient-support__actions {
+    margin-bottom: 0;
+}
+
+.patient-shell .patient-support__header p {
+    margin: 0 0 12px;
+}
+
+.patient-shell .patient-support__faq[open] {
+    border-color: #93b5eb;
+    background: var(--pat-primary-light);
+}
+
+.patient-shell .dashboard-main :is(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--pat-primary);
+}
+
+.patient-shell .dashboard-main :is(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--pat-error);
+}
+
+.patient-shell .patient-support-requests__toolbar > form {
+    flex: 1 1 34rem;
+    min-width: 0;
+}
+
+.patient-shell .patient-support-requests__filters .filter-group {
+    min-width: 0;
+}
+
+.patient-shell .patient-support-requests__filter-actions {
+    grid-column: 1 / -1;
+}
+
+.patient-shell .patient-support-requests__table-wrapper {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+}
+
+.patient-shell :is(.appointment-card-details, .doctor-session-list) .appointment-detail {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.patient-shell .appointment-detail :is(i, svg) {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--primary);
+}
+
+.patient-shell .appointment-detail strong {
+    display: block;
+}
+
+.patient-shell :is(.appointment-detail-info-item, .doctor-info-item) strong {
+    display: block;
+}
+
+.patient-shell :is(.patient-support-detail__main, .patient-support-detail__response) {
+    min-width: 0;
+}
+
+.patient-shell .patient-table :is(th, td) {
+    vertical-align: middle;
+}
+
+@media (max-width: 1300px) {
+    .patient-shell .doctor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .patient-shell .appointment-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .patient-shell #services-grid,
+    .patient-shell :is(.appointment-detail-grid, .doctor-detail-grid, .appointment-summary-grid,
+        .doctor-grid, .patient-notification-summary) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .patient-shell .patient-notification-summary {
+        gap: 10px;
+    }
+
+    .patient-shell .patient-notification-summary .ui-stat-card__layout {
+        align-items: center;
+        flex-direction: row;
+    }
+
+    .patient-shell .patient-support-requests__toolbar > form {
+        flex-basis: auto;
+    }
+
+    .patient-shell .patient-support-requests__table {
+        display: block;
+    }
+
+    .patient-shell .patient-support-requests__table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .patient-shell .patient-support-requests__table tbody,
+    .patient-shell .patient-support-requests__table tr {
+        display: grid;
+    }
+
+    .patient-shell .patient-support-requests__table tbody tr {
+        padding: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .patient-shell .patient-support-requests__table tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .patient-shell .patient-support-requests__table td {
+        display: grid;
+        grid-template-columns: 5.25rem minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+        border: 0;
+        white-space: normal;
+    }
+
+    .patient-shell .patient-support-requests__table td > * {
+        justify-self: start;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    .patient-shell .patient-support-requests__table td::before {
+        content: attr(data-label);
+        color: var(--text-secondary);
+        font-size: var(--font-size-xs);
+        font-weight: var(--font-weight-semibold);
+    }
+}
+
+/* The feedback asset also serves authentication views. Portal styles apply
+   only when the Patient dashboard renderer is present. */
+body:has(.patient-shell) .patient-toast-region {
+    top: calc(var(--topbar-height, 70px) + 12px);
+}
+
+body:has(.patient-shell.is-drawer-open) .patient-toast-region {
+    z-index: 10;
+}
+
+body:has(.patient-shell) .patient-toast {
+    box-shadow: 0 8px 24px -12px rgb(16 42 67 / 35%);
+}
+
+body:has(.patient-shell) .patient-toast--success { background: var(--pf-success-bg); }
+body:has(.patient-shell) .patient-toast--error { background: var(--pf-error-bg); }
+body:has(.patient-shell) .patient-toast--warning { background: var(--pf-warning-bg); }
+body:has(.patient-shell) .patient-toast--info { background: var(--pf-info-bg); }
+
+body:has(.patient-shell) .patient-toast__close {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
+body:has(.patient-shell) .patient-modal-backdrop {
+    background: rgb(16 42 67 / 58%);
+}
+
+body:has(.patient-shell) .patient-modal {
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+}
+
+body:has(.patient-shell) .patient-modal__btn {
+    min-height: 2.75rem;
+}
+
+body:has(.patient-shell) .patient-modal__btn--primary:hover {
+    background: #1e40af;
+}
+
+/* Loading state for buttons */
+
+/* Use available workspace width after the navigation rail. */
+.patient-shell .dashboard-main {
+    container: patient-workspace / inline-size;
+}
+
+.patient-shell :is(.doctor-filters, .doctor-filter, .appointment-filter-form,
+    .patient-support-requests__filters, .patient-support-request__form) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.patient-shell :is(.doctor-filters, .doctor-filter, .appointment-filter-form,
+    .patient-support-requests__filters) > :is(.doctor-filter-actions, .appointment-filter-actions,
+    .patient-support-requests__filter-actions),
+.patient-shell .patient-support-request__actions {
+    grid-column: 1 / -1;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.patient-shell .patient-support-requests__new-btn {
+    margin-inline-start: auto;
+}
+
+.patient-shell .patient-support-requests__toolbar > form {
+    width: 100%;
+}
+
+.patient-shell .patient-support-request {
+    max-width: 56rem;
+}
+
+.patient-shell .patient-support-request__form {
+    align-items: start;
+    gap: 16px;
+}
+
+.patient-shell .patient-support-request__form > :is(.patient-support-request__description, .form-error) {
+    grid-column: 1 / -1;
+}
+
+.patient-shell .patient-support-request__description textarea {
+    min-height: 112px;
+}
+
+.patient-shell .patient-support-request__actions {
+    justify-content: space-between;
+    margin: 0;
+}
+
+.patient-shell .appointment-information-grid {
+    align-items: start;
+    gap: 16px;
+}
+
+.patient-shell .appointment-information-grid .patient-section-header {
+    margin-bottom: 8px;
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-info-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-info-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    border: 0;
+    padding: 6px 0;
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-info-item > div:last-child {
+    min-width: 0;
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-info-item span {
+    display: block;
+    color: var(--pat-text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-info-item strong {
+    font-size: var(--font-size-sm);
+}
+
+.patient-shell .appointment-information-grid .patient-list-icon {
+    flex: none;
+    width: 28px;
+    height: 28px;
+}
+
+.patient-shell .appointment-information-grid .appointment-detail-card-footer {
+    margin-top: 12px;
+}
+
+.patient-shell .patient-consultation-history .appointment-panel-header {
+    display: grid;
+    gap: 4px;
+}
+
+.patient-shell .patient-consultation-history .appointment-panel-header p {
+    color: var(--pat-text-muted);
+}
+
+.patient-shell .appointment-result-count {
+    margin-block: 0;
+}
+
+.patient-shell .appointment-list[hidden] {
+    display: none;
+}
+
+@container patient-workspace (width >= 480px) {
+    .patient-shell :is(.doctor-filters, .doctor-filter, .appointment-filter-form,
+        .patient-support-requests__filters, .patient-support-request__form) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .patient-shell :is(.doctor-filters, .patient-support-requests__filters) > :first-child {
+        grid-column: 1 / -1;
+    }
+
+    .patient-shell .patient-consultation-history .appointment-filter-form {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+}
+
+@container patient-workspace (width >= 680px) {
+    .patient-shell :is(.doctor-filters, .patient-support-requests__filters) {
+        grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
+    }
+
+    .patient-shell .patient-support-requests__filters {
+        grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    }
+
+    .patient-shell :is(.doctor-filters, .patient-support-requests__filters) > :first-child {
+        grid-column: auto;
+    }
+
+    .patient-shell .doctor-filter {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .patient-shell .doctor-filter > :nth-child(-n+2) {
+        grid-column: span 3;
+    }
+
+    .patient-shell .doctor-filter > :nth-child(n+3):nth-child(-n+5) {
+        grid-column: span 2;
+    }
+
+    .patient-shell .appointment-filter-form {
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+    }
+
+    .patient-shell .appointment-filter-form > .appointment-filter-field {
+        grid-column: span 2;
+    }
+
+    .patient-shell .appointment-filter-form > .appointment-filter-field:first-of-type {
+        grid-column: span 4;
+    }
+
+    .patient-shell .patient-consultation-history .appointment-filter-form {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+    }
+
+    .patient-shell .patient-consultation-history form.appointment-filter-form > :is(.appointment-filter-field, .appointment-filter-actions) {
+        grid-column: auto;
+    }
+
+    .patient-shell .patient-consultation-history form.appointment-filter-form > .appointment-filter-actions {
+        border: 0;
+        padding: 0;
+    }
+
+    .patient-shell .patient-consultation-history .appointment-card {
+        grid-template-columns: minmax(8rem, .8fr) minmax(0, 2fr) auto;
+        align-items: center;
+    }
+}
+
+@container patient-workspace (width >= 980px) {
+    .patient-shell .doctor-filter {
+        grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+
+    .patient-shell .doctor-filter > .doctor-filter-field:nth-child(n) {
+        grid-column: auto;
+    }
+}
+
+@container patient-workspace (width < 680px) {
+    .patient-shell .appointment-information-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@container patient-workspace (width < 400px) {
+    .patient-shell .appointment-information-grid .appointment-detail-info-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* Keep the notification icon beside its message on every viewport. */
+.patient-shell .appointment-card.patient-notification {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    margin: 0;
+}
+
+.patient-shell .patient-notification-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.patient-shell .patient-notification-note {
+    margin: 0;
+}
+
+.patient-shell .reschedule-layout-grid > .ui-card {
+    align-self: start;
+}
+
+.patient-shell .appointment-reason-box > :is(h3, p) {
+    margin-block: 0;
+}
+
+.patient-shell .appointment-reason-box > h3 + p {
+    margin-top: 8px;
+}
+
+.patient-shell :is(.doctor-empty, .appointment-empty) > :is(h3, p) {
+    margin-block: 0 8px;
+}
+
+@media (max-width: 900px) {
+    .patient-shell .dashboard-topbar-heading strong {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .patient-shell .dashboard-profile-text {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+@container patient-workspace (width < 780px) {
+    .patient-shell .reschedule-layout-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .patient-shell .patient-home .patient-table {
+        display: block;
+    }
+
+    .patient-shell .patient-home .patient-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .patient-shell .patient-home .patient-table :is(tbody, tr) {
+        display: grid;
+    }
+
+    .patient-shell .patient-home .patient-table tbody tr {
+        padding: 12px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .patient-shell .patient-home .patient-table tbody tr:last-child {
+        border-bottom: 0;
+    }
+
+    .patient-shell .patient-home .patient-table td {
+        display: grid;
+        grid-template-columns: minmax(4.5rem, 32%) minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+        border: 0;
+    }
+
+    .patient-shell .patient-home .patient-table td::before {
+        content: attr(data-label);
+        color: var(--pat-text-muted);
+        font-size: var(--font-size-xs);
+        font-weight: var(--font-weight-semibold);
+    }
+
+    .patient-shell .patient-home .patient-table td > * {
+        justify-self: start;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    .patient-shell :is(.patient-home .dashboard-grid, .appointment-summary-grid) .ui-stat-card__layout {
+        align-items: center;
+        flex-direction: row;
+    }
+
+    .patient-shell .patient-home .dashboard-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
     }
 }

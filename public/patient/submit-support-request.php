@@ -120,11 +120,7 @@ try {
 
 ob_start();
 ?>
-<section class="patient-support-request" aria-labelledby="submit-request-heading">
-    <header class="patient-support-request__header">
-        <h1 id="submit-request-heading">Submit Support Request</h1>
-        <p class="patient-support-request__lead">Send us your inquiry, complaint, feedback, or appointment-related request.</p>
-    </header>
+<section class="patient-support-request" aria-label="Support request form">
 
     <form method="post" action="/patient/submit-support-request.php" class="patient-support-request__form" novalidate>
         <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
@@ -132,7 +128,7 @@ ob_start();
 
         <div class="patient-support-request__field">
             <label for="request_type">Request Type <span class="required" aria-hidden="true">*</span></label>
-            <select id="request_type" name="request_type" required aria-required="true" <?= isset($errors['request_type']) ? 'aria-invalid="true"' : '' ?>>
+            <select id="request_type" name="request_type" required aria-required="true" <?= isset($errors['request_type']) ? 'aria-invalid="true" aria-describedby="request_type-guidance"' : '' ?>>
                 <option value="">Select a request type</option>
                 <option value="inquiry" <?= $formData['request_type'] === 'inquiry' ? 'selected' : '' ?>>General Inquiry</option>
                 <option value="complaint" <?= $formData['request_type'] === 'complaint' ? 'selected' : '' ?>>Complaint</option>
@@ -140,33 +136,33 @@ ob_start();
                 <option value="appointment_related" <?= $formData['request_type'] === 'appointment_related' ? 'selected' : '' ?>>Appointment-related Request</option>
             </select>
             <?php if (isset($errors['request_type'])): ?>
-                <p class="field-error" role="alert"><?= dashboardEscape($errors['request_type']) ?></p>
+                <p id="request_type-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['request_type']) ?></p>
             <?php endif; ?>
         </div>
 
         <div class="patient-support-request__field">
             <label for="subject">Subject <span class="required" aria-hidden="true">*</span></label>
-            <input type="text" id="subject" name="subject" maxlength="200" required aria-required="true" value="<?= dashboardEscape($formData['subject']) ?>" <?= isset($errors['subject']) ? 'aria-invalid="true"' : '' ?>>
+            <input type="text" id="subject" name="subject" maxlength="200" required aria-required="true" value="<?= dashboardEscape($formData['subject']) ?>" aria-describedby="subject-guidance" <?= isset($errors['subject']) ? 'aria-invalid="true"' : '' ?>>
             <?php if (isset($errors['subject'])): ?>
-                <p class="field-error" role="alert"><?= dashboardEscape($errors['subject']) ?></p>
+                <p id="subject-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['subject']) ?></p>
             <?php else: ?>
-                <p class="field-hint">Maximum 200 characters</p>
+                <p id="subject-guidance" class="field-hint">Maximum 200 characters</p>
             <?php endif; ?>
         </div>
 
-        <div class="patient-support-request__field">
+        <div class="patient-support-request__field patient-support-request__description">
             <label for="description">Description <span class="required" aria-hidden="true">*</span></label>
-            <textarea id="description" name="description" rows="6" maxlength="5000" required aria-required="true" <?= isset($errors['description']) ? 'aria-invalid="true"' : '' ?>><?= dashboardEscape($formData['description']) ?></textarea>
+            <textarea id="description" name="description" rows="6" maxlength="5000" required aria-required="true" aria-describedby="description-guidance" <?= isset($errors['description']) ? 'aria-invalid="true"' : '' ?>><?= dashboardEscape($formData['description']) ?></textarea>
             <?php if (isset($errors['description'])): ?>
-                <p class="field-error" role="alert"><?= dashboardEscape($errors['description']) ?></p>
+                <p id="description-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['description']) ?></p>
             <?php else: ?>
-                <p class="field-hint">Maximum 5000 characters. Please provide as much detail as possible.</p>
+                <p id="description-guidance" class="field-hint">Maximum 5000 characters. Please provide as much detail as possible.</p>
             <?php endif; ?>
         </div>
 
         <div class="patient-support-request__field">
             <label for="clinic_id">Relevant Clinic (optional)</label>
-            <select id="clinic_id" name="clinic_id" <?= isset($errors['clinic_id']) ? 'aria-invalid="true"' : '' ?>>
+            <select id="clinic_id" name="clinic_id" aria-describedby="clinic_id-guidance" <?= isset($errors['clinic_id']) ? 'aria-invalid="true"' : '' ?>>
                 <option value="">Select a clinic (optional)</option>
                 <?php foreach ($clinics as $clinic): ?>
                     <option value="<?= dashboardEscape($clinic['id']) ?>" <?= $formData['clinic_id'] === $clinic['id'] ? 'selected' : '' ?>>
@@ -175,17 +171,17 @@ ob_start();
                 <?php endforeach; ?>
             </select>
             <?php if (isset($errors['clinic_id'])): ?>
-                <p class="field-error" role="alert"><?= dashboardEscape($errors['clinic_id']) ?></p>
+                <p id="clinic_id-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['clinic_id']) ?></p>
             <?php elseif ($clinicOptionsUnavailable): ?>
-                <p class="field-hint" role="status">Clinic options could not be loaded. Reload this page if you need to link a clinic.</p>
+                <p id="clinic_id-guidance" class="field-hint" role="status">Clinic options could not be loaded. Reload this page if you need to link a clinic.</p>
             <?php else: ?>
-                <p class="field-hint">Only select if your request is about a specific clinic</p>
+                <p id="clinic_id-guidance" class="field-hint">Only select if your request is about a specific clinic</p>
             <?php endif; ?>
         </div>
 
         <div class="patient-support-request__field">
             <label for="appointment_id">Related Appointment (optional)</label>
-            <select id="appointment_id" name="appointment_id" <?= isset($errors['appointment_id']) ? 'aria-invalid="true"' : '' ?>>
+            <select id="appointment_id" name="appointment_id" aria-describedby="appointment_id-guidance" <?= isset($errors['appointment_id']) ? 'aria-invalid="true"' : '' ?>>
                 <option value="">Select an appointment (optional)</option>
                 <?php foreach ($appointments as $appt): ?>
                     <option value="<?= dashboardEscape($appt['id']) ?>" <?= $formData['appointment_id'] === $appt['id'] ? 'selected' : '' ?>>
@@ -194,11 +190,11 @@ ob_start();
                 <?php endforeach; ?>
             </select>
             <?php if (isset($errors['appointment_id'])): ?>
-                <p class="field-error" role="alert"><?= dashboardEscape($errors['appointment_id']) ?></p>
+                <p id="appointment_id-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['appointment_id']) ?></p>
             <?php elseif ($appointmentOptionsUnavailable): ?>
-                <p class="field-hint" role="status">Appointment options could not be loaded. Reload this page if you need to link an appointment.</p>
+                <p id="appointment_id-guidance" class="field-hint" role="status">Appointment options could not be loaded. Reload this page if you need to link an appointment.</p>
             <?php else: ?>
-                <p class="field-hint">Only select if your request relates to a specific appointment</p>
+                <p id="appointment_id-guidance" class="field-hint">Only select if your request relates to a specific appointment</p>
             <?php endif; ?>
         </div>
 
@@ -210,14 +206,14 @@ ob_start();
         <?php endif; ?>
 
         <div class="patient-support-request__actions">
-            <button type="submit" class="ui-btn ui-btn--primary ui-btn--large ui-btn--rounded-md" id="submit-btn">
-                <i data-lucide="send" aria-hidden="true"></i>
-                <span>Submit Request</span>
-            </button>
             <a href="/patient/support.php" class="ui-btn ui-btn--outline ui-btn--large ui-btn--rounded-md">
                 <i data-lucide="arrow-left" aria-hidden="true"></i>
                 <span>Back to Support Centre</span>
             </a>
+            <button type="submit" class="ui-btn ui-btn--primary ui-btn--large ui-btn--rounded-md" id="submit-btn">
+                <i data-lucide="send" aria-hidden="true"></i>
+                <span>Submit Request</span>
+            </button>
         </div>
     </form>
 </section>
@@ -237,9 +233,9 @@ ob_start();
 </head>
 <body>
 <?= renderPatientLayout($account, [
-    'activePage' => 'support',
+    'activePage' => 'submit-support-request',
     'pageTitle' => 'Submit Support Request',
-    'pageDescription' => 'Send a support request to the clinic.',
+    'pageDescription' => 'Send an inquiry, complaint, feedback, or appointment-related request to the clinic.',
     'breadcrumbs' => [
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Support Centre', 'url' => '/patient/support.php'],

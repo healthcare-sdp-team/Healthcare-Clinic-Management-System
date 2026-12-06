@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/views/patient/shell.php';
-require_once __DIR__ . '/../../app/components/ui/card.php';
 require_once __DIR__ . '/../../app/components/ui/button.php';
 require_once __DIR__ . '/../../app/services/patient-service.php';
 
@@ -181,7 +180,6 @@ $availabilityLabels = [
 ob_start();
 ?>
 <div class="patient-dashboard">
-    <?php ob_start(); ?>
     <form class="doctor-filters" method="get" action="/patient/services.php" id="services-filter-form">
         <div class="doctor-filter-field">
             <label for="service-search">Search Services</label>
@@ -249,17 +247,6 @@ ob_start();
         </p>
     <?php endif; ?>
 
-    <?php
-    echo renderCard([
-        'content' => ob_get_clean(),
-        'padding' => 'medium',
-        'rounded' => 'xl',
-        'shadow' => 'sm',
-        'glow' => false,
-        'hover' => false,
-    ]);
-    ?>
-
     <div class="patient-section-header">
         <h2>Eligible Healthcare Services</h2>
         <?php if (!$directoryError): ?>
@@ -287,7 +274,6 @@ ob_start();
     <?php else: ?>
         <div class="doctor-grid" id="services-grid">
             <?php foreach ($visibleServices as $card): ?>
-                <?php ob_start(); ?>
                 <article class="patient-service-card">
                     <div class="patient-service-card__header">
                         <div>
@@ -341,16 +327,6 @@ ob_start();
                         <?php endif; ?>
                     </div>
                 </article>
-                <?php
-                echo renderCard([
-                    'content' => ob_get_clean(),
-                    'padding' => 'medium',
-                    'rounded' => 'xl',
-                    'shadow' => 'sm',
-                    'glow' => false,
-                    'hover' => true,
-                ]);
-                ?>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>

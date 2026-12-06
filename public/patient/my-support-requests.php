@@ -33,11 +33,7 @@ try {
 
 ob_start();
 ?>
-<section class="patient-support-requests" aria-labelledby="my-requests-heading">
-    <header class="patient-support-requests__header">
-        <h1 id="my-requests-heading">My Support Requests</h1>
-        <p class="patient-support-requests__lead">View and track all your submitted support requests.</p>
-    </header>
+<section class="patient-support-requests" aria-label="Submitted support requests">
 
     <div class="patient-support-requests__toolbar">
         <form method="get" action="/patient/my-support-requests.php" class="patient-support-requests__filters">
@@ -69,7 +65,7 @@ ob_start();
                     <option value="closed" <?= $status === 'closed' ? 'selected' : '' ?>>Closed</option>
                 </select>
             </div>
-            <div class="filter-group">
+            <div class="patient-support-requests__filter-actions">
                 <button type="submit" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
                     <i data-lucide="filter" aria-hidden="true"></i>
                     <span>Filter</span>
@@ -78,13 +74,12 @@ ob_start();
                     <i data-lucide="x" aria-hidden="true"></i>
                     <span>Clear</span>
                 </a>
+                <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md patient-support-requests__new-btn">
+                    <i data-lucide="message-square-plus" aria-hidden="true"></i>
+                    <span>New Request</span>
+                </a>
             </div>
         </form>
-
-        <a href="/patient/submit-support-request.php" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md patient-support-requests__new-btn">
-            <i data-lucide="message-square-plus" aria-hidden="true"></i>
-            <span>New Request</span>
-        </a>
     </div>
 
     <?php if ($result === null): ?>
@@ -105,7 +100,7 @@ ob_start();
         </div>
     <?php else: ?>
         <div class="patient-support-requests__table-wrapper" role="region" aria-label="Support requests" tabindex="0">
-            <table class="patient-support-requests__table">
+            <table class="patient-support-requests__table" role="table">
                 <thead>
                     <tr>
                         <th scope="col">Reference</th>
@@ -116,33 +111,33 @@ ob_start();
                         <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     <?php foreach ($requests as $request): ?>
-                        <tr>
-                            <td data-label="Reference">
+                        <tr role="row">
+                            <td role="cell" data-label="Reference">
                                 <code class="support-ref"><?= dashboardEscape($request['reference']) ?></code>
                             </td>
-                            <td data-label="Type">
+                            <td role="cell" data-label="Type">
                                 <span class="support-type support-type--<?= dashboardEscape($request['request_type']) ?>">
                                     <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['request_type']))) ?>
                                 </span>
                             </td>
-                            <td data-label="Subject">
+                            <td role="cell" data-label="Subject">
                                 <a href="/patient/support-request-details.php?id=<?= dashboardEscape($request['id']) ?>" class="support-subject-link">
                                     <?= dashboardEscape($request['subject']) ?>
                                 </a>
                             </td>
-                            <td data-label="Submitted">
+                            <td role="cell" data-label="Submitted">
                                 <time datetime="<?= dashboardEscape($request['created_at']) ?>">
                                     <?= dashboardEscape((new DateTime($request['created_at']))->format('d M Y H:i')) ?>
                                 </time>
                             </td>
-                            <td data-label="Status">
+                            <td role="cell" data-label="Status">
                                 <span class="support-status support-status--<?= dashboardEscape($request['status']) ?>">
                                     <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['status']))) ?>
                                 </span>
                             </td>
-                            <td data-label="Actions">
+                            <td role="cell" data-label="Actions">
                                 <a href="/patient/support-request-details.php?id=<?= dashboardEscape($request['id']) ?>" class="ui-btn ui-btn--ghost ui-btn--small ui-btn--rounded-md" aria-label="View details for <?= dashboardEscape($request['reference']) ?>">
                                     <i data-lucide="eye" aria-hidden="true"></i>
                                     <span class="visually-hidden">View</span>
@@ -199,7 +194,7 @@ ob_start();
 </head>
 <body>
 <?= renderPatientLayout($account, [
-    'activePage' => 'support',
+    'activePage' => 'my-support-requests',
     'pageTitle' => 'My Support Requests',
     'pageDescription' => 'View and track your support requests.',
     'breadcrumbs' => [
