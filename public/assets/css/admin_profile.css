@@ -1,0 +1,13 @@
+/* My Profile: rows and edit forms. Hero, tabs, toast and info styles come from doctor-profile.css. */
+.ap-list { display: grid; gap: 12px; }
+.ap-row { display: grid; gap: 10px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.ap-row__main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ap-row__text { display: grid; gap: 2px; min-width: 0; }
+.ap-row__label { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.ap-row__value { color: var(--text-primary); overflow-wrap: anywhere; }
+.ap-form { display: grid; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.ap-form[hidden] { display: none; }
+.ap-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ap-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.ap-danger { border-color: var(--danger); }
+.ap-link-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
