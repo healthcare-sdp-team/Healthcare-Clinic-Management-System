@@ -1,0 +1,32 @@
+/* Operational Insights: layout helpers only; shared components keep their own styles. */
+.ar-page { display: grid; gap: 20px; min-width: 0; }
+.ar-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--border); }
+.ar-tabs a { padding: 10px 16px; margin-bottom: -1px; color: var(--text-secondary); text-decoration: none; font-weight: var(--font-weight-medium); border-bottom: 2px solid transparent; }
+.ar-tabs a:hover { color: var(--text-primary); }
+.ar-tabs a[aria-current="page"] { color: var(--primary); border-bottom-color: var(--primary); }
+
+.ar-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.ar-field { display: grid; gap: 4px; min-width: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.ar-field select, .ar-field input[type="date"], .ar-field input[type="search"] { width: 100%; min-height: 40px; padding: 8px 10px; font: inherit; color: var(--text-primary); background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ar-field input:disabled { opacity: .55; cursor: not-allowed; }
+.ar-field select:focus, .ar-field input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.ar-check { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px; min-height: 40px; }
+.ar-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ar-link-btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+
+.ar-summary { padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.ar-summary h2 { margin: 0 0 10px; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--text-primary); }
+.ar-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 20px; margin: 0; }
+.ar-summary dt { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.ar-summary dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+
+.ar-report { display: grid; gap: 20px; min-width: 0; }
+.ar-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }
+.ar-grid > * { min-width: 0; }
+.ar-heading { margin: 8px 0 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); color: var(--text-primary); scroll-margin-top: 80px; }
+.ar-note { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.ar-error { margin: 0; padding: 12px 16px; color: var(--text-error); background: var(--surface); border: 1px solid var(--danger); border-radius: var(--radius-sm); }
+.ar-definitions { padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text-secondary); font-size: var(--font-size-sm); }
+.ar-definitions summary { cursor: pointer; font-weight: var(--font-weight-medium); color: var(--text-primary); }
+.ar-definitions li { margin: 6px 0; }

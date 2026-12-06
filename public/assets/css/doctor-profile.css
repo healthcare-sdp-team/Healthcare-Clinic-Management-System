@@ -1394,18 +1394,6 @@
     border-block-end: 0;
 }
 
-/* Picture panel inside a tab — remove extra wrapper card padding */
-#profile-picture-management .doctor-profile-card--picture {
-    border: 0 !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-    background: transparent !important;
-}
-
-#profile-picture-management .doctor-picture {
-    padding: 0;
-}
-
 /* Loading state for clinics while server fetches */
 #clinics-services .doctor-state--compact {
     padding: 2rem 1rem;
@@ -1441,4 +1429,10 @@
 .doctor-link--cancel:focus-visible {
     outline: none;
     box-shadow: var(--dp-ring);
+}
+
+/* Profile picture component spacing */
+#profile-picture-management.doctor-picture {
+    padding: 24px;
+    box-sizing: border-box;
 }
