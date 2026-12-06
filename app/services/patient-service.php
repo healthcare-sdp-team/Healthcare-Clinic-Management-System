@@ -977,6 +977,25 @@ final class PatientService
 
     public function getAppointmentDetails(string $reference): ?array
     {
+        $bundle = $this->loadAppointmentDetailBundle($reference);
+        $detail = $bundle['appointment'];
+        if ($detail === null || isset($detail['clinic_service_id'], $detail['slot_id'])) {
+            return $detail;
+        }
+
+        $appointment = $this->getOwnedAppointment($reference, $bundle['profile']);
+        if ($appointment === null) {
+            return null;
+        }
+        if ($appointment['id'] !== $detail['id'] || $appointment['version'] !== $detail['version']) {
+            throw new SupabaseException('Appointment changed while loading its details.');
+        }
+
+        return $detail + $appointment;
+    }
+
+    private function getLegacyAppointmentDetails(string $reference): ?array
+    {
         $profile = $this->getProfile();
         $appointment = $this->getOwnedAppointment($reference, $profile);
         if ($appointment === null) {
@@ -1033,7 +1052,8 @@ final class PatientService
 
     public function respondToAppointmentReschedule(string $reference, array $reviewed, bool $accept): string
     {
-        $appointment = $this->getOwnedAppointment($reference, $this->getProfile());
+        $bundle = $this->loadAppointmentDetailBundle($reference);
+        $appointment = $bundle['appointment'];
         if ($appointment === null) {
             return 'unavailable';
         }
@@ -1044,12 +1064,7 @@ final class PatientService
             return 'expired';
         }
 
-        $rows = $this->requestAppointmentRows(self::APPOINTMENT_LABELS_RPC, [
-            'select' => self::RESCHEDULE_COLUMNS,
-            'appointment_code' => 'eq.' . $reference,
-            'limit' => 1,
-        ]);
-        $proposal = self::getPendingReschedule($appointment, $rows[0] ?? []);
+        $proposal = $appointment['reschedule'];
         if ($proposal === null) {
             return $reviewed['expires_at'] <= (new DateTimeImmutable('now'))->format('U.u')
                 ? 'expired'
@@ -1561,7 +1576,7 @@ final class PatientService
             return [
                 'profile' => $this->getProfile(),
                 'unread_count' => $this->getUnreadNotificationCount(),
-                'appointment' => $this->getAppointmentDetails($reference),
+                'appointment' => $this->getLegacyAppointmentDetails($reference),
             ];
         }
 
