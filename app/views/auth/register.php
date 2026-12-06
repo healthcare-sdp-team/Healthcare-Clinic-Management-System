@@ -297,7 +297,7 @@ ob_start();
         Already have an account?
 
         <a class="clinic-login__link"
-           href="/auth/login.php">
+           href="<?= authEscape(AuthService::PATIENT_LOGIN) ?>">
             Sign In
         </a>
 

@@ -9,6 +9,8 @@ require_once __DIR__ . '/../../app/services/registration-service.php';
 require_once __DIR__ . '/../../app/views/auth/shell.php';
 
 AuthService::start();
+$patientEntry = ($_GET['patient'] ?? null) === '1';
+$loginAction = $patientEntry ? AuthService::PATIENT_LOGIN : AuthService::LOGIN;
 $method = $_SERVER['REQUEST_METHOD'];
 if (!in_array($method, ['GET', 'POST'], true)) {
     header('Allow: GET, POST', true, 405);
@@ -23,7 +25,7 @@ $notice = '';
 $passwordResetSuccess = false;
 $showResendVerification = false;
 $resendCooldownSeconds = 0;
-if ($method === 'GET' && !empty($_SESSION['password_reset_success'])) {
+if (!$patientEntry && $method === 'GET' && !empty($_SESSION['password_reset_success'])) {
     $passwordResetSuccess = true;
     $notice = 'Your password has been updated successfully. You can now sign in using your new password.';
     unset($_SESSION['password_reset_success']);
@@ -37,6 +39,10 @@ if ($method === 'POST') {
     AuthService::verifyCsrf();
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : 'login';
     if ($action === 'resend_verification') {
+        if ($patientEntry) {
+            http_response_code(400);
+            exit('Invalid sign-in request.');
+        }
         $rawEmail = is_string($_POST['email'] ?? null)
             ? trim($_POST['email'])
             : (is_string($_SESSION['resend_verification_email'] ?? null) ? trim($_SESSION['resend_verification_email']) : '');
@@ -62,29 +68,34 @@ if ($method === 'POST') {
     try {
         [$email, $password] = AuthService::credentials($_POST);
         $service = new AuthService(SupabaseClient::fromEnvironment());
-        $account = LoginLimiter::attempt($email, static fn (): array => $service->login($email, $password));
+        $account = LoginLimiter::attempt($email, static fn (): array => $service->login(
+            $email, $password, $patientEntry ? 'patient' : null
+        ));
         authRedirect(AuthService::destination($account));
     } catch (InvalidArgumentException $exception) {
         http_response_code(422);
         $error = $exception->getMessage();
     } catch (AuthDenied $exception) {
-        try {
-            $recovery = (new RegistrationService())->authenticateForRecovery($email, $password);
-            session_regenerate_id(true);
-            $_SESSION['registration_recovery'] = [
-                'user_id' => $recovery['user_id'],
-                'email' => $recovery['email'],
-                'access_token' => $recovery['access_token'],
-                'refresh_token' => $recovery['refresh_token'],
-                'expires_in' => $recovery['expires_in'],
-                'started_at' => time(),
-            ];
-            authRedirect('/auth/complete-registration.php');
-        } catch (RegistrationSupabaseException) {
-            $error = 'Unable to sign in. Check your details or try again later.';
+        $error = 'Unable to sign in. Check your details or try again later.';
+        if (!$patientEntry) {
+            try {
+                $recovery = (new RegistrationService())->authenticateForRecovery($email, $password);
+                session_regenerate_id(true);
+                $_SESSION['registration_recovery'] = [
+                    'user_id' => $recovery['user_id'],
+                    'email' => $recovery['email'],
+                    'access_token' => $recovery['access_token'],
+                    'refresh_token' => $recovery['refresh_token'],
+                    'expires_in' => $recovery['expires_in'],
+                    'started_at' => time(),
+                ];
+                authRedirect('/auth/complete-registration.php');
+            } catch (RegistrationSupabaseException) {
+                // The original sign-in error remains deliberately generic.
+            }
         }
     } catch (SupabaseException $exception) {
-        if ($exception->apiCode === 'email_not_confirmed') {
+        if (!$patientEntry && $exception->apiCode === 'email_not_confirmed') {
             $error = 'Your email address has not been verified. Please check your inbox or request a new verification email.';
             $showResendVerification = true;
             $_SESSION['resend_verification_email'] = $email;

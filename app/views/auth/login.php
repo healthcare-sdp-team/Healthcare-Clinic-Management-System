@@ -6,6 +6,8 @@ $notice = $notice ?? '';
 $email = $email ?? '';
 $showResendVerification = $showResendVerification ?? false;
 $resendCooldownSeconds = $resendCooldownSeconds ?? 0;
+$patientEntry = $patientEntry ?? false;
+$loginAction = $loginAction ?? '/auth/login.php';
 
 $pageTitle = 'Sign In';
 
@@ -39,7 +41,7 @@ ob_start();
 
     </header>
 
-    <form action="/auth/login.php"
+    <form action="<?= authEscape($loginAction) ?>"
           method="post"
           class="auth-form clinic-login__form"
           id="login-form"
@@ -122,12 +124,14 @@ ob_start();
                     Password
                 </label>
 
+                <?php if (!$patientEntry): ?>
                 <a class="clinic-login__link"
                    href="/auth/forgot-password.php">
 
                     Forgot password?
 
                 </a>
+                <?php endif; ?>
 
             </div>
 
@@ -219,7 +223,7 @@ ob_start();
 
     </form>
 
-    <?php if ($showResendVerification): ?>
+    <?php if (!$patientEntry && $showResendVerification): ?>
 
         <form action="/auth/login.php"
               method="post"

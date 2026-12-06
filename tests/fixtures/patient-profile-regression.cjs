@@ -352,7 +352,7 @@ async function runTests(origin) {
         mode = 'unauthorized';
         await feedback(await submit({ address: 'No' }), 'not authorized');
         const guest = browser(18162);
-        assert((await guest(profile + '?edit=1')).location === '/auth/login.php' && fields.address === defaultFields.address);
+        assert((await guest(profile + '?edit=1')).location === '/auth/login.php?patient=1' && fields.address === defaultFields.address);
     });
     await test('PROF-15', async () => { assert((await submit({ csrf: 'invalid', address: 'No' })).status === 403 && writes === 0); });
     await test('PROF-16', async () => {
@@ -489,7 +489,7 @@ async function runTests(origin) {
         const page = await off(profile);
         assert(page.html.includes('dashboard-sidebar') && page.html.includes('dashboard-topbar'));
         const logout = await off('/auth/logout.php', { csrf: field(page.html, 'csrf') });
-        assert(logout.location === '/auth/login.php' && (await off(profile)).location === '/auth/login.php');
+        assert(logout.location === '/auth/login.php?patient=1' && (await off(profile)).location === '/auth/login.php?patient=1');
     });
     console.log('Existing Patient HTTP smoke: ' + smokePassed + '/' + (routes.length + 7));
 }
@@ -726,7 +726,7 @@ async function runFinalReview(origin) {
     await check('REG-34', async () => {
         const fresh = await login(18163);
         const logout = await fresh('/auth/logout.php', { csrf: field((await fresh(profile)).html, 'csrf') });
-        assert(logout.location === '/auth/login.php' && (await fresh(profile)).location === '/auth/login.php');
+        assert(logout.location === '/auth/login.php?patient=1' && (await fresh(profile)).location === '/auth/login.php?patient=1');
     });
     await check('REG-35', async () => assert(await startPhp(18164, origin, '', 'https://example.invalid') === 503));
     console.log(JSON.stringify(Object.groupBy(results, result => result), (_, value) => Array.isArray(value) ? value.length : value));

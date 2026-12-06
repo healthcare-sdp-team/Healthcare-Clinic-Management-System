@@ -285,22 +285,49 @@ final class SupabaseClient
         string $email,
         #[SensitiveParameter] string $password,
         string $fullName,
-        string $intentId
+        string $intentId,
+        bool $directRegistration = false
     ): array {
+        $registrationMetadata = [
+            'registration_channel' => 'patient_self_signup',
+            'registration_intent_id' => strtolower($intentId),
+        ];
+        if ($directRegistration) {
+            $registrationMetadata['patient_direct_registration'] = true;
+        }
         $result = $this->provisioningAdminClient()->request('POST', '/auth/v1/admin/users', [
             'email' => $email,
             'password' => $password,
-            'email_confirm' => false,
+            'email_confirm' => $directRegistration,
             'user_metadata' => ['full_name' => $fullName],
-            'app_metadata' => [
-                'registration_channel' => 'patient_self_signup',
-                'registration_intent_id' => strtolower($intentId),
-            ],
+            'app_metadata' => $registrationMetadata,
         ]);
         if (!is_array($result)) {
             throw new SupabaseException('Invalid Auth user creation response.', 502);
         }
         return $result;
+    }
+
+    public function revokeUnusedPatientRegistrationIntent(string $intentId): void
+    {
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . rawurlencode($intentId)
+            . '&status=eq.initiated&auth_user_id=is.null';
+        $this->provisioningAdminClient()->request('PATCH', $path, [
+            'status' => 'revoked',
+            'revoked_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ]);
+    }
+
+    /** Called after password authentication and exact registration metadata checks. */
+    public function renewDirectPatientRegistrationIntent(string $intentId, string $userId): void
+    {
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . rawurlencode($intentId)
+            . '&status=in.(initiated,bound)'
+            . '&expires_at=lte.' . rawurlencode(gmdate('Y-m-d\TH:i:s\Z'))
+            . '&or=(auth_user_id.is.null,auth_user_id.eq.' . rawurlencode($userId) . ')';
+        $this->provisioningAdminClient()->request('PATCH', $path, [
+            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400),
+        ]);
     }
 
     public function bindRegistrationIntent(string $intentId, string $authUserId): void

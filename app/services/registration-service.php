@@ -294,6 +294,119 @@ final class RegistrationService
         return $profile + ['password' => $password];
     }
 
+    public function registerDirect(#[SensitiveParameter] array $validated, string $attemptId): void
+    {
+        $client = $this->getClient();
+        $email = strtolower(trim($validated['email']));
+        $preferences = array_intersect_key($validated, array_flip([
+            'preferred_clinic_id',
+            'preferred_service_id',
+            'appointment_reminders_enabled',
+            'reminder_lead_hours',
+        ]));
+
+        try {
+            $intent = $client->getActiveRegistrationIntentByEmail($email);
+            if ($intent === null) {
+                $client->createRegistrationIntent($attemptId, $email, 86400, $preferences);
+                try {
+                    $user = $client->createPatientAuthUserWithIntent(
+                        $email, $validated['password'], $validated['full_name'], $attemptId, true
+                    );
+                } catch (SupabaseException $error) {
+                    // A definitive duplicate on a fresh attempt did not create an Auth user.
+                    // Keep the intent after an ambiguous failure so a retry can reconcile it.
+                    if (in_array($error->apiCode, ['email_exists', 'user_already_exists'], true)) {
+                        $client->revokeUnusedPatientRegistrationIntent($attemptId);
+                    }
+                    throw $error;
+                }
+                $intentId = $attemptId;
+            } else {
+                $intentId = (string) ($intent['id'] ?? '');
+                $user = $this->authenticateDirectRegistration($client, $email, $validated['password']);
+                if ($user === null) {
+                    if ($intentId !== $attemptId || ($intent['auth_user_id'] ?? null) !== null
+                        || strtotime((string) ($intent['expires_at'] ?? '')) <= time()) {
+                        throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                    }
+                    $user = $client->createPatientAuthUserWithIntent(
+                        $email, $validated['password'], $validated['full_name'], $intentId, true
+                    );
+                }
+            }
+
+            $userId = $user['id'] ?? null;
+            $metadata = $user['app_metadata'] ?? null;
+            if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)
+                || !is_string($user['email'] ?? null) || strtolower(trim($user['email'])) !== $email
+                || empty($user['email_confirmed_at']) || !is_array($metadata)
+                || ($metadata['registration_channel'] ?? null) !== 'patient_self_signup'
+                || ($metadata['patient_direct_registration'] ?? null) !== true
+                || ($metadata['registration_intent_id'] ?? null) !== $intentId) {
+                throw new RegistrationSupabaseException('Registration identity unavailable', 409);
+            }
+
+            if ($intent !== null) {
+                $storedIntent = $client->getRegistrationIntentById($intentId);
+                if ($storedIntent === null || ($storedIntent['email_normalized'] ?? null) !== $email
+                    || !in_array($storedIntent['status'] ?? null, ['initiated', 'bound', 'consumed'], true)
+                    || (($storedIntent['auth_user_id'] ?? null) !== null && $storedIntent['auth_user_id'] !== $userId)) {
+                    throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                }
+                $client->renewDirectPatientRegistrationIntent($intentId, $userId);
+                // Reuse the choices bound to this Auth identity before the first provisioning attempt.
+                $preferences = is_array($storedIntent['pending_preferences'] ?? null)
+                    ? $storedIntent['pending_preferences'] : [];
+            }
+
+            $profile = array_replace($validated, $preferences, ['user_id' => $userId]);
+            unset($profile['password']);
+            $result = $this->provisionAccount($profile);
+            if (($result['account_id'] ?? null) !== $userId) {
+                throw new RegistrationSupabaseException('Unexpected registration account', 502);
+            }
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            if (in_array($error->apiCode, ['email_exists', 'user_already_exists'], true)) {
+                $status = 409;
+            }
+            throw new RegistrationSupabaseException(
+                'Unable to complete Patient registration',
+                in_array($status, [409, 422], true) ? 409 : 503,
+                $error
+            );
+        }
+    }
+
+    private function authenticateDirectRegistration(object $client, string $email, #[SensitiveParameter] string $password): ?array
+    {
+        try {
+            $tokens = $client->request('POST', '/auth/v1/token?grant_type=password', [
+                'email' => $email,
+                'password' => $password,
+            ]);
+        } catch (SupabaseException $error) {
+            if ($error->apiCode === 'invalid_credentials') {
+                return null;
+            }
+            if ($error->apiCode === 'email_not_confirmed') {
+                throw new RegistrationSupabaseException('Registration cannot be resumed', 409, $error);
+            }
+            throw $error;
+        }
+        $token = $tokens['access_token'] ?? null;
+        if (!is_string($token) || $token === '') {
+            throw new RegistrationSupabaseException('Invalid registration authentication response', 502);
+        }
+        try {
+            $user = $client->request('GET', '/auth/v1/user', null, $token);
+            return is_array($user) ? $user : null;
+        } finally {
+            $this->revokeTemporaryToken($client, $token, localOnly: true);
+        }
+    }
+
     /**
      * Approved V2 Registration Flow:
      * 1. Persist 'initiated' intent BEFORE Auth creation.
@@ -518,6 +631,10 @@ final class RegistrationService
         $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
         $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
 
+        if (is_array($appMeta) && ($appMeta['patient_direct_registration'] ?? null) === true) {
+            throw new RegistrationSupabaseException('Direct signup resumes through Patient registration', 403);
+        }
+
         if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)
             || !is_string($email) || $email === ''
             || !is_string($emailConfirmedAt) || $emailConfirmedAt === ''
@@ -534,10 +651,10 @@ final class RegistrationService
         ];
     }
 
-    private function revokeTemporaryToken(object $client, #[SensitiveParameter] string $accessToken): void
+    private function revokeTemporaryToken(object $client, #[SensitiveParameter] string $accessToken, bool $localOnly = false): void
     {
         try {
-            $client->request('POST', '/auth/v1/logout', null, $accessToken);
+            $client->request('POST', $localOnly ? '/auth/v1/logout?scope=local' : '/auth/v1/logout', null, $accessToken);
         } catch (Throwable) {
             // Best-effort revocation; token is never persisted in $_SESSION.
         }
@@ -665,6 +782,11 @@ final class RegistrationService
         $appMeta = $userResponse['app_metadata'] ?? null;
         $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
         $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
+
+        if (is_array($appMeta) && ($appMeta['patient_direct_registration'] ?? null) === true) {
+            $this->revokeTemporaryToken($client, $accessToken, localOnly: true);
+            throw new RegistrationSupabaseException('Direct signup resumes through Patient registration', 403);
+        }
 
         if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId) || !is_string($email) || $email === '') {
             throw new RegistrationSupabaseException('Invalid authentication identity', 401);

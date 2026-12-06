@@ -709,5 +709,82 @@ runTest('REG-27: Missing provisioning secret fails safely with 503 without secre
     }
 });
 
+runTest('Direct signup retries a failed provision using only the original password-bound identity', function () {
+    $client = new class extends MockSupabaseClient {
+        public int $authCreations = 0;
+        public int $provisionCalls = 0;
+        public array $intent = [];
+        public array $user = [];
+
+        public function getActiveRegistrationIntentByEmail(string $email): ?array
+        {
+            return $this->intent ?: null;
+        }
+
+        public function createRegistrationIntent(string $id, string $email, int $ttl, array $preferences): void
+        {
+            $this->intent = [
+                'id' => $id, 'email_normalized' => $email, 'status' => 'initiated',
+                'expires_at' => gmdate(DATE_ATOM, time() + $ttl), 'pending_preferences' => $preferences,
+            ];
+        }
+
+        public function createPatientAuthUserWithIntent(string $email, string $password, string $name, string $id, bool $direct): array
+        {
+            assertEqual(true, $direct);
+            $this->authCreations++;
+            return $this->user = [
+                'id' => '5eea1577-6f4e-4471-bf7c-6f51d9c2024d',
+                'email' => $email,
+                'email_confirmed_at' => gmdate(DATE_ATOM),
+                'app_metadata' => [
+                    'registration_channel' => 'patient_self_signup', 'registration_intent_id' => $id,
+                    'patient_direct_registration' => true,
+                ],
+            ];
+        }
+
+        public function getRegistrationIntentById(string $id): array
+        {
+            return $this->intent;
+        }
+
+        public function renewDirectPatientRegistrationIntent(string $id, string $userId): void
+        {
+            assertEqual($this->intent['id'], $id);
+            assertEqual($this->user['id'], $userId);
+        }
+
+        public function provisionPatientAccountWithPreferences(array $payload): array
+        {
+            $this->provisionCalls++;
+            assertEqual($this->user['id'], $payload['p_account_id']);
+            assertEqual(24, $payload['p_reminder_lead_hours']);
+            if ($this->provisionCalls === 1) {
+                throw new SupabaseException('Database temporarily unavailable', 503);
+            }
+            return ['status' => 'provisioned', 'account_id' => $this->user['id']];
+        }
+    };
+    $service = createTestService($client);
+    $profile = $service->validate([
+        'full_name' => 'Registration Test', 'date_of_birth' => '1992-03-16', 'gender' => 'Other',
+        'phone' => '0771234567', 'email' => 'direct@example.com',
+        'password' => 'ValidPassword123!', 'confirm_password' => 'ValidPassword123!',
+    ]);
+    assertThrows(fn () => $service->registerDirect($profile, $service->generateIntentId()), RegistrationSupabaseException::class);
+    assertEqual(1, $client->authCreations);
+
+    $client->responses['POST /auth/v1/token'] = ['access_token' => 'test-session'];
+    $client->responses['GET /auth/v1/user'] = $client->user;
+    $service->registerDirect($profile, $service->generateIntentId());
+    assertEqual(1, $client->authCreations);
+    assertEqual(2, $client->provisionCalls);
+    assertEqual(
+        ['/auth/v1/token?grant_type=password', '/auth/v1/user', '/auth/v1/logout?scope=local'],
+        array_column($client->callLog, 'path')
+    );
+});
+
 echo "\n=== Summary: $passedCount passed, $failedCount failed ===\n";
 exit($failedCount > 0 ? 1 : 0);
