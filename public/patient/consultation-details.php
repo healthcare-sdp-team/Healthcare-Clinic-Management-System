@@ -16,109 +16,39 @@ header('Cache-Control: private, no-store');
 
 $detailsUrl = '/patient/consultation-details.php';
 $historyUrl = '/patient/consultations.php';
-$previewStates = [
-    'prescriptions' => 'Summary with prescriptions',
-    'no-prescriptions' => 'Summary without prescriptions',
-    'optional' => 'Optional fields missing',
-    'unavailable' => 'Summary unavailable',
-    'invalid' => 'Missing or invalid reference',
-    'not-found' => 'Consultation not found',
-    'error' => 'Load error',
-];
-$previewInput = $_GET['ui_preview'] ?? null;
-$previewState = PHP_SAPI === 'cli-server'
-    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
-    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
-    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
-    && is_string($previewInput)
-    && isset($previewStates[$previewInput])
-        ? $previewInput
-        : null;
-
 $consultation = null;
 $summary = null;
 $emptyTitle = 'Consultation unavailable';
 $emptyMessage = 'This consultation could not be opened. Return to Consultation History.';
 $loadError = false;
 
-if ($previewState !== null) {
-    // Preview references belong only to these fixtures. Live identifiers are never looked up here.
-    $sample = match ($previewState) {
-        'prescriptions' => ['SAMPLE-CON-003', '-3 days'],
-        'no-prescriptions' => ['SAMPLE-CON-001', '-30 days'],
-        'optional' => ['SAMPLE-CON-003', '-3 days'],
-        'unavailable' => ['SAMPLE-CON-002', '-12 days'],
-        default => null,
-    };
-    $referenceInput = $_GET['reference'] ?? ($sample[0] ?? '');
-    $reference = is_string($referenceInput) ? trim($referenceInput) : '';
-
-    if ($previewState === 'error') {
+$id = $_GET['id'] ?? null;
+if (!is_string($id) || !PatientService::isConsultationId($id)) {
+    http_response_code(400);
+    $emptyTitle = 'Invalid or missing consultation reference';
+    $emptyMessage = 'Open the consultation from Consultation History.';
+} else {
+    try {
+        $patientService = new PatientService($account);
+        $consultationBundle = $patientService->loadConsultationDetailBundle($id);
+        $published = $consultationBundle['published'];
+        if ($published === null) {
+            http_response_code(404);
+        } else {
+            $consultation = $published['consultation'];
+            $summary = $published['summary'];
+        }
+    } catch (Exception $error) {
+        error_log('[patient_consultations] Unable to load consultation details.');
         http_response_code(503);
         $loadError = true;
         $emptyTitle = 'Consultation details unavailable';
         $emptyMessage = 'Unable to load consultation details. Please try again later.';
-    } elseif ($previewState === 'invalid' || (array_key_exists('reference', $_GET)
-        && !preg_match('/\ASAMPLE-CON-[0-9]{3}\z/', $reference))) {
-        http_response_code(400);
-        $emptyTitle = 'Invalid or missing consultation reference';
-        $emptyMessage = 'Open the consultation from Consultation History.';
-    } elseif ($sample === null || $reference !== $sample[0]) {
-        http_response_code(404);
-        $emptyTitle = 'Consultation unavailable';
-        $emptyMessage = 'This consultation could not be opened. Return to Consultation History.';
-    } else {
-        $completedAt = (new DateTimeImmutable('today', new DateTimeZone('Asia/Colombo')))
-            ->modify($sample[1])->setTime(10, 30);
-        $consultation = ['consultation_code' => $reference, 'completed_at' => $completedAt];
-
-        if ($previewState !== 'unavailable') {
-            $optionalMissing = $previewState === 'optional';
-            $prescriptions = $previewState === 'no-prescriptions' ? [] : [[
-                'medicine_name' => 'Fictional Medication A',
-                'dosage' => 'Sample dosage',
-                'frequency' => 'Sample frequency',
-                'duration' => $optionalMissing ? null : 'Sample duration',
-                'instructions' => $optionalMissing ? null : 'Sample instructions for display only.',
-            ]];
-            $summary = [
-                'version' => 1,
-                'published_at' => $completedAt->modify('+1 hour'),
-                'patient_summary' => $optionalMissing ? null : 'This fictional summary demonstrates where the clinic’s published summary appears.',
-                'medical_advice' => $optionalMissing ? null : 'Sample advice text for layout testing only.',
-                'follow_up_date' => $optionalMissing ? null : $completedAt->modify('+14 days'),
-                'prescriptions' => $prescriptions,
-            ];
-        }
-    }
-} else {
-    $id = $_GET['id'] ?? null;
-    if (!is_string($id) || !PatientService::isConsultationId($id)) {
-        http_response_code(400);
-        $emptyTitle = 'Invalid or missing consultation reference';
-        $emptyMessage = 'Open the consultation from Consultation History.';
-    } else {
-        try {
-            $patientService = new PatientService($account);
-            $consultationBundle = $patientService->loadConsultationDetailBundle($id);
-            $published = $consultationBundle['published'];
-            if ($published === null) {
-                http_response_code(404);
-            } else {
-                $consultation = $published['consultation'];
-                $summary = $published['summary'];
-            }
-        } catch (Exception $error) {
-            error_log('[patient_consultations] Unable to load consultation details.');
-            http_response_code(503);
-            $loadError = true;
-            $emptyTitle = 'Consultation details unavailable';
-            $emptyMessage = 'Unable to load consultation details. Please try again later.';
-        }
     }
 }
 
-$backUrl = $historyUrl . ($previewState === null ? '' : '?ui_preview=mixed');
+
+$backUrl = $historyUrl;
 
 ob_start();
 ?>
@@ -130,31 +60,15 @@ ob_start();
         </a>
     </div>
 
-    <?php if ($previewState !== null): ?>
-        <section class="appointment-detail-action-panel" aria-labelledby="consultation-details-preview-title">
-            <div>
-                <h2 id="consultation-details-preview-title">Development preview</h2>
-                <p>Fictional records for layout testing. The sample prescriptions are not medical advice.</p>
-            </div>
-            <nav class="appointment-detail-action-buttons" aria-label="Consultation details preview states">
-                <?php foreach ($previewStates as $state => $label): ?>
-                    <a href="<?= dashboardEscape($detailsUrl . '?ui_preview=' . rawurlencode($state)) ?>"
-                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
-                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>><?= dashboardEscape($label) ?></a>
-                <?php endforeach; ?>
-                <a href="<?= dashboardEscape($detailsUrl) ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">Exit preview</a>
-            </nav>
-        </section>
-    <?php endif; ?>
 
     <?php if ($consultation === null): ?>
         <div class="appointment-empty" <?= $loadError ? 'role="alert"' : '' ?>>
             <i data-lucide="clipboard-list" aria-hidden="true"></i>
             <h2><?= dashboardEscape($emptyTitle) ?></h2>
             <p><?= dashboardEscape($emptyMessage) ?></p>
-            <?php if ($previewState === 'error'): ?>
-                <a href="<?= dashboardEscape($detailsUrl . '?ui_preview=error') ?>"
-                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">Reload preview</a>
+            <?php if ($loadError): ?>
+                <a href="<?= dashboardEscape($detailsUrl . '?' . http_build_query(['id' => $id])) ?>"
+                   class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">Try Again</a>
             <?php endif; ?>
         </div>
     <?php else: ?>

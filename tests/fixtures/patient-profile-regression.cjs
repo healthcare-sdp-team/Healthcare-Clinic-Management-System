@@ -139,10 +139,12 @@ async function api(request, response) {
         }
         case '/rest/v1/rpc/list_patient_consultations': {
             const filter = url.searchParams.get('consultation_id');
-            const id = filter?.slice(3);
-            return json(response, finalReview && !other && id === consultation
-                ? [{ consultation_id: id, consultation_code: 'CON901', completed_at: dateIn(-3), published_at: dateIn(-2) }]
-                : []);
+            const offset = Number(url.searchParams.get('offset') ?? '0');
+            const owned = finalReview && !other && (filter === null || filter === 'eq.' + consultation);
+            const rows = owned && offset === 0
+                ? [{ consultation_id: consultation, consultation_code: 'CON901', completed_at: dateIn(-3), published_at: dateIn(-2) }]
+                : [];
+            return json(response, rows, 200, { 'Content-Range': owned ? '0-0/1' : '*/0' });
         }
         case '/rest/v1/rpc/get_patient_consultation_summary': {
             const input = await readJson(request);
@@ -159,6 +161,8 @@ async function api(request, response) {
         case '/rest/v1/rpc/list_public_doctors':
             doctorCalls++;
             return json(response, finalReview ? [doctor] : []);
+        case '/rest/v1/rpc/list_patient_services_and_availability':
+            return json(response, { services: [], clinics: [], offerings: [] });
         case '/rest/v1/rpc/list_eligible_clinic_services':
             return json(response, [
                 { clinic_service_id: clinicService, clinic_name: 'Synthetic Clinic', service_name: 'Fixture Service' },
@@ -358,7 +362,7 @@ async function runTests(origin) {
     });
     await test('PROF-17', async () => {
         const page = await request(profile + '?ui_preview=edit&edit=1');
-        assert(page.html.includes('Development preview') && !field(page.html, 'edit_token') && writes === 0);
+        assert(!page.html.includes('Development preview') && field(page.html, 'edit_token') && writes === 0);
         assert((await request(profile + '?ui_preview=edit', { address: 'No' })).status === 400);
         assert((await request(profile, { ui_preview: 'edit', address: 'No' })).status === 400 && writes === 0);
     });
@@ -416,7 +420,7 @@ async function runTests(origin) {
         ['Doctor Profile missing code', 'doctor-profile.php', 'Doctor', 404],
         ['Appointment Booking missing doctor', 'book-appointment.php', 'Book Appointment', 404],
         ['Appointment History', 'appointments.php', 'Appointments'],
-        ['Appointment Details preview', 'appointment-details.php?ui_preview=pending', 'Appointment Details'],
+        ['Appointment Details requires a reference with a legacy preview URL', 'appointment-details.php?ui_preview=pending', 'Appointment reference required', 400],
         ['Consultation History', 'consultations.php', 'Consultation'],
         ['Consultation Details missing ID', 'consultation-details.php', 'Consultation', 400],
         ['My Profile', 'profile.php', 'Alex Example'],
