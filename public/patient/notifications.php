@@ -289,6 +289,7 @@ ob_start();
                     <?php foreach ($visibleNotifications as $notification): ?>
                         <?php
                         [$category, $icon, $appointmentRelated] = $categories[$notification['type']] ?? ['Notification', 'bell', false];
+                        $appointmentRelated = $appointmentRelated || ($notification['reference_type'] ?? null) === 'appointment';
                         $isRead = $notification['is_read'];
                         $localTime = $notification['local_time'];
                         ?>

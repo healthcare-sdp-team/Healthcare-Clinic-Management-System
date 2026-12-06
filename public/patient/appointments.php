@@ -182,9 +182,12 @@ foreach ($sortedAppointments as $appointment) {
     ]);
     $matchesSearch = $search === '' || mb_stripos($searchText, $search, 0, 'UTF-8') !== false;
     $matchesStatus = $status === 'all' || $appointment['status'] === $status;
+    $isUpcoming = $appointment['start_ts'] > $nowTs
+        && in_array($appointment['status'], ['pending', 'confirmed'], true);
+    $isPast = $appointment['start_ts'] <= $nowTs || $appointment['status'] === 'cancelled';
     $matchesTimeframe = $timeframe === 'all'
-        || ($timeframe === 'upcoming' && $appointment['start_ts'] > $nowTs)
-        || ($timeframe === 'past' && $appointment['start_ts'] <= $nowTs);
+        || ($timeframe === 'upcoming' && $isUpcoming)
+        || ($timeframe === 'past' && $isPast);
     $ymd = (string) ($appointment['date_ymd'] ?? '');
     $matchesFrom = $dateFrom === '' || ($ymd !== '' && $ymd >= $dateFrom);
     $matchesTo = $dateTo === '' || ($ymd !== '' && $ymd <= $dateTo);
@@ -765,9 +768,11 @@ ob_start();
                 const cardDate = card.dataset.date || '';
                 const matchSearch = !q || haystack.includes(q);
                 const matchStatus = status === 'all' || cardStatus === status;
+                const isUpcoming = cardTs > nowSec && ['pending', 'confirmed'].includes(cardStatus);
+                const isPast = cardTs <= nowSec || cardStatus === 'cancelled';
                 const matchTime = timeframe === 'all'
-                    || (timeframe === 'upcoming' && cardTs > nowSec)
-                    || (timeframe === 'past' && cardTs <= nowSec);
+                    || (timeframe === 'upcoming' && isUpcoming)
+                    || (timeframe === 'past' && isPast);
                 const matchFrom = !dateFrom || (cardDate !== '' && cardDate >= dateFrom);
                 const matchTo = !dateTo || (cardDate !== '' && cardDate <= dateTo);
                 const matchDoc = !doctor || (card.dataset.doctor || '') === doctor;
