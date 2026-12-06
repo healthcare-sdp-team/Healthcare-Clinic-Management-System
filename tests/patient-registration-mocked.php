@@ -12,6 +12,7 @@ require_once __DIR__ . '/../app/services/registration-service.php';
 require_once __DIR__ . '/../app/services/supabase-client.php';
 
 putenv('CLINIC_PATIENT_AUTH_CALLBACK_URL=http://127.0.0.1:8004/auth/callback.php');
+putenv('CLINIC_PATIENT_AUTH_CALLBACK_ALLOWED_ORIGINS=http://127.0.0.1:8004');
 
 class MockSupabaseClient
 {
