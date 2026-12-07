@@ -122,7 +122,10 @@ ob_start();
 ?>
 <section class="patient-support-request" aria-label="Support request form">
 
-    <form method="post" action="/patient/submit-support-request.php" class="patient-support-request__form" novalidate>
+    <form method="post" action="/patient/submit-support-request.php" class="patient-support-request__form"
+          data-patient-loading="Submitting..."<?php if ($errors !== []): ?>
+          data-patient-initial-values="<?= dashboardEscape(json_encode(array_fill_keys(array_keys($formData), ''), JSON_THROW_ON_ERROR)) ?>"<?php endif; ?>
+          novalidate>
         <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
         <input type="hidden" name="submission_id" value="<?= dashboardEscape($submissionId) ?>">
 
@@ -243,21 +246,5 @@ ob_start();
     ],
     'content' => $content,
 ]) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    window.lucide?.createIcons();
-
-    // Disable submit button after click to prevent double submission
-    const form = document.querySelector('.patient-support-request__form');
-    const submitBtn = document.getElementById('submit-btn');
-    if (form && submitBtn) {
-        form.addEventListener('submit', () => {
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" aria-hidden="true"></i><span>Submitting...</span>';
-            window.lucide?.createIcons();
-        });
-    }
-});
-</script>
 </body>
 </html>

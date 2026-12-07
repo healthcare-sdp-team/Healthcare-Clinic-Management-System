@@ -50,6 +50,8 @@ const bookingCalls = [];
 let summaryCalls = 0;
 let doctorCalls = 0;
 let bookingFailure = false;
+let submittedSupport = null;
+const supportId = '09000000-0000-0000-0000-000000000001';
 const doctor = {
     doctor_code: doctorCode, full_name: 'Dr. Fixture <Clinic>', designation: 'Consultant',
     specialisations: ['Cardiology'], assignments: [{ clinic: 'Synthetic Clinic', service: 'Fixture Service' }],
@@ -111,6 +113,35 @@ async function api(request, response) {
         case '/rest/v1/rpc/mark_patient_notifications_read':
             bulkCalls++;
             return json(response, 1);
+        case '/rest/v1/support_submissions':
+            return json(response, submittedSupport && !other ? [submittedSupport] : [], 200,
+                { 'Content-Range': submittedSupport && !other ? '0-0/1' : '*/0' });
+        case '/rest/v1/rpc/count_patient_support_requests':
+            return json(response, submittedSupport && !other ? 1 : 0);
+        case '/rest/v1/rpc/get_patient_support_requests':
+            return json(response, submittedSupport && !other ? [submittedSupport] : []);
+        case '/rest/v1/rpc/submit_support_request': {
+            const fields = await readJson(request);
+            if (other || fields.p_type !== 'system' || fields.p_category !== 'inquiry') return json(response, {}, 400);
+            submittedSupport = {
+                id: supportId, reference: 'SUP901', type: 'system', request_type: 'inquiry',
+                subject: fields.p_subject, description: fields.p_message, status: 'open', clinic_id: null,
+                appointment_id: null, created_at: dateIn(0), updated_at: dateIn(0),
+            };
+            return json(response, { id: supportId, reference: 'SUP901', duplicate: false });
+        }
+        case '/rest/v1/rpc/create_patient_support_request': {
+            const fields = await readJson(request);
+            if (other || fields.p_request_type !== 'inquiry') return json(response, {}, 400);
+            submittedSupport = {
+                id: supportId, reference: 'SUP901', request_type: 'inquiry', subject: fields.p_subject,
+                description: fields.p_description, status: 'submitted', created_at: dateIn(0), updated_at: dateIn(0),
+            };
+            return json(response, { id: supportId, reference: 'SUP901' });
+        }
+        case '/rest/v1/support_messages':
+        case '/rest/v1/rpc/list_patient_support_status_history':
+            return json(response, []);
         case '/rest/v1/rpc/get_patient_appointments_bundle':
             if (!finalReview) return json(response, { code: 'PGRST202' }, 404);
             return json(response, {
@@ -780,8 +811,10 @@ async function runBrowserSmoke() {
         });
         let sequence = 0;
         const pending = new Map();
+        const browserDialogs = [];
         socket.addEventListener('message', ({ data }) => {
             const reply = JSON.parse(data);
+            if (reply.method === 'Page.javascriptDialogOpening') browserDialogs.push(reply.params);
             const cb = pending.get(reply.id);
             if (cb) {
                 pending.delete(reply.id);
@@ -804,6 +837,7 @@ async function runBrowserSmoke() {
             throw Error('Browser assertion did not become true');
         }
         await send('Network.setBlockedURLs', { urls: ['https://*', 'http://localhost/*'] });
+        await send('Page.enable');
         const origin = 'http://127.0.0.1:18162';
         await send('Page.navigate', { url: origin + '/auth/login.php' });
         await until("!!document.querySelector('input[name=email]')");
@@ -811,6 +845,71 @@ async function runBrowserSmoke() {
             + ";document.querySelector('input[name=password]').value=" + JSON.stringify(syntheticPassword)
             + ";document.querySelector('input[name=email]').form.requestSubmit()");
         await until("location.pathname==='/patient/index.php'");
+        const submitSupport = '/patient/submit-support-request.php';
+        const supportHistory = '/patient/my-support-requests.php';
+        const supportLink = '[href="' + supportHistory + '"]';
+        const openSupport = async () => {
+            await send('Page.navigate', { url: origin + submitSupport });
+            await until("!!window.PatientFeedback && !!document.querySelector('#subject')");
+        };
+        const clickSupportHistory = () => evalJs('document.querySelector(' + JSON.stringify(supportLink) + ').click()');
+        await openSupport();
+        await clickSupportHistory();
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        assert(!await evalJs("!!document.querySelector('.patient-modal')"));
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'Draft support text' });
+        await clickSupportHistory();
+        await until("document.querySelector('#patient-modal-title')?.textContent==='Unsaved Changes'");
+        assert(await evalJs("document.activeElement.textContent==='Stay on Page'"));
+        for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+            await send('Emulation.setDeviceMetricsOverride', { width, height, mobile: width <= 390, deviceScaleFactor: 1 });
+            await until('innerWidth===' + width);
+            assert(await evalJs("(()=>{const r=document.querySelector('.patient-modal').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})()"));
+        }
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
+        await until("document.activeElement.textContent==='Discard Changes'");
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await until("!document.querySelector('.patient-modal')");
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        await clickSupportHistory();
+        await evalJs("document.querySelector('.patient-modal__btn--secondary').click()");
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        assert(await evalJs("!dispatchEvent(new Event('beforeunload',{cancelable:true}))"));
+        await evalJs("document.querySelector('#subject').scrollIntoView({block:'center'})");
+        const point = await evalJs("(()=>{const r=document.querySelector('#subject').getBoundingClientRect();return {x:r.left+10,y:r.top+10};})()");
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+        const reload = send('Page.reload');
+        for (let i = 0; !browserDialogs.length && i < 20; i++) await delay(50);
+        assert(browserDialogs[0]?.type === 'beforeunload', 'Dirty browser refresh was not protected');
+        await send('Page.handleJavaScriptDialog', { accept: false });
+        await reload;
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        await clickSupportHistory();
+        await evalJs("document.querySelector('.patient-modal__btn--danger').click()");
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'temporary text' });
+        await evalJs("document.querySelector('#subject').select()");
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        await until("document.querySelector('#subject').value===''");
+        await clickSupportHistory();
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        console.log('Chromium untouched/restored forms, accessible discard modal and unload protection Passed');
+        browserDialogs.length = 0;
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'Browser support submission' });
+        await evalJs("document.querySelector('#description').value='Local fixture';"
+            + "document.querySelector('#request_type').value='inquiry';document.querySelector('#submit-btn').click()");
+        await until("['/patient/support-request-details.php','/patient/my-support-requests.php'].includes(location.pathname)"
+            + "&&document.body.innerText.includes('SUP901')");
+        assert(browserDialogs.length === 0 && !await evalJs("!!document.querySelector('.patient-modal')"));
+        console.log('Chromium successful support submission without discard prompt Passed');
+
         await send('Page.navigate', { url: origin + profile });
         await until("!!document.querySelector('a[href$=\"?edit=1\"]')");
         await evalJs("document.querySelector('a[href$=\"?edit=1\"]').click()");
@@ -824,6 +923,15 @@ async function runBrowserSmoke() {
             assert(usable, 'Profile form overflow at ' + width);
             console.log('Chromium viewport ' + width + 'x' + height + ' Passed');
         }
+        await evalJs("document.querySelector('#profile-address').focus()");
+        await send('Input.insertText', { text: 'Unsaved address change' });
+        await evalJs("document.querySelector('.patient-profile-edit-form a').click()");
+        await until("document.querySelector('#patient-modal-title')?.textContent==='Unsaved Changes'");
+        await evalJs("document.querySelector('.patient-modal__btn--danger').click()");
+        await until("location.search===''&&!document.querySelector('.patient-profile-edit-form')");
+        assert(!await evalJs("document.body.innerText.includes('Unsaved address change')"));
+        await evalJs(`document.querySelector('a[href$="?edit=1"]').click()`);
+        await until("!!document.querySelector('.patient-profile-edit-form')");
         await evalJs("const a=document.querySelector('#profile-address');a.value='Browser mock save';a.form.requestSubmit()");
         await until("location.search===''&&document.body.innerText.includes('Profile saved.')&&document.body.innerText.includes('Browser mock save')");
         assert(writes === 1 && fields.address === 'Browser mock save', 'Browser save did not update the fixture');

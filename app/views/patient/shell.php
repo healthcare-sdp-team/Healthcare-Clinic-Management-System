@@ -53,6 +53,7 @@ function renderPatientLayout(
         ] + $page)
         . "\n" . $flashHtml . "\n"
         . '<script defer src="/assets/js/patient-feedback.js"></script>' . "\n"
+        . '<script src="/assets/js/patient-dirty-forms.js"></script>' . "\n"
         . <<<'HTML'
 <script>
 {
@@ -80,30 +81,39 @@ function renderPatientLayout(
     const announceNav = (msg) => {
         if (navLive) navLive.textContent = msg;
     };
-    const hasUnsavedFormChanges = (container) => {
-        if (!container) return false;
-        const forms = container.querySelectorAll('form:not([action="/auth/logout.php"])');
-        for (const form of forms) {
-            if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') continue;
-            for (const el of form.elements) {
-                if (el instanceof HTMLInputElement) {
-                    if (el.type === 'hidden' || el.type === 'submit' || el.type === 'button' || el.disabled) continue;
-                    if (el.type === 'checkbox' || el.type === 'radio') {
-                        if (el.checked !== el.defaultChecked) return true;
-                    } else if (el.value !== el.defaultValue) {
-                        return true;
-                    }
-                } else if (el instanceof HTMLTextAreaElement && !el.disabled) {
-                    if (el.value !== el.defaultValue) return true;
-                } else if (el instanceof HTMLSelectElement && !el.disabled) {
-                    for (const opt of el.options) {
-                        if (opt.selected !== opt.defaultSelected) return true;
-                    }
+    const dirtyForms = window.createPatientDirtyForms();
+    dirtyForms.mount(shell?.querySelector('.dashboard-main'));
+    shell?.addEventListener('focusin', (event) => dirtyForms.prepare(event.target));
+    for (const type of ['input', 'change']) {
+        shell?.addEventListener(type, (event) => {
+            if (event.isTrusted) dirtyForms.changed(event.target);
+        });
+    }
+    let leaveDialogOpen = false;
+    const confirmLeave = (proceed) => {
+        if (!dirtyForms.isDirty()) {
+            proceed();
+        } else if (!leaveDialogOpen && window.PatientFeedback) {
+            leaveDialogOpen = true;
+            window.PatientFeedback.showModal({
+                type: 'warning',
+                title: 'Unsaved Changes',
+                message: 'You have unsaved changes. If you leave this page, your changes will be lost.',
+                cancelText: 'Stay on Page',
+                confirmText: 'Discard Changes',
+                destructive: true,
+                onCancel: () => { leaveDialogOpen = false; },
+                onConfirm: () => {
+                    leaveDialogOpen = false;
+                    proceed();
                 }
-            }
+            });
         }
-        return false;
     };
+    let historyIndex = window.history.state?.patientIndex ?? 0;
+    window.history.replaceState({ ...window.history.state, patientIndex: historyIndex }, '', window.location.href);
+    let restoreHistory = null;
+    let discardHistory = false;
     const getDestinationSkeleton = (pathname) => {
         const header = '<div class="patient-skel-header"><div class="patient-skel-bar patient-skel-title"></div><div class="patient-skel-bar patient-skel-subtitle"></div></div>';
         if (pathname === '/patient/index.php') {
@@ -190,11 +200,6 @@ function renderPatientLayout(
             return;
         }
         const currentMain = shell?.querySelector('.dashboard-main');
-        if (pushHistory && hasUnsavedFormChanges(currentMain)) {
-            if (!window.confirm('You have unsaved changes on this page. Leave without saving?')) {
-                return;
-            }
-        }
         if (activeNavController) {
             activeNavController.abort();
         }
@@ -291,9 +296,10 @@ function renderPatientLayout(
             }
             setSidebarActive(resolvedUrl.pathname);
             runInlineScripts(currentMain);
+            dirtyForms.mount(currentMain);
             window.lucide?.createIcons();
             if (pushHistory && window.history && typeof window.history.pushState === 'function') {
-                window.history.pushState({ pjax: true, url: resolvedUrl.href }, '', resolvedUrl.href);
+                window.history.pushState({ pjax: true, patientIndex: ++historyIndex }, '', resolvedUrl.href);
             }
             window.scrollTo({ top: 0, behavior: 'auto' });
             const heading = currentMain.querySelector('h1');
@@ -326,12 +332,33 @@ function renderPatientLayout(
             }
         }
     };
-    window.addEventListener('pageshow', clearProgress);
+    window.addEventListener('pageshow', () => {
+        clearProgress();
+        dirtyForms.setSubmitting(false);
+        shell?.querySelectorAll('form[data-patient-submitting]').forEach((form) => {
+            delete form.dataset.patientSubmitting;
+        });
+    });
     window.addEventListener('pagehide', clearProgress);
-    window.addEventListener('popstate', () => {
-        if (window.location.pathname.startsWith('/patient/')) {
-            navigatePjax(window.location.href, false);
+    window.addEventListener('popstate', (event) => {
+        const nextIndex = event.state?.patientIndex;
+        if (restoreHistory !== null && nextIndex === historyIndex) {
+            const offset = restoreHistory;
+            restoreHistory = null;
+            confirmLeave(() => {
+                discardHistory = true;
+                window.history.go(offset);
+            });
+            return;
         }
+        if (dirtyForms.isDirty() && !discardHistory && Number.isInteger(nextIndex) && nextIndex !== historyIndex) {
+            restoreHistory = nextIndex - historyIndex;
+            window.history.go(-restoreHistory);
+            return;
+        }
+        discardHistory = false;
+        if (Number.isInteger(nextIndex)) historyIndex = nextIndex;
+        if (window.location.pathname.startsWith('/patient/')) navigatePjax(window.location.href, false);
     });
     shell?.addEventListener('click', (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -372,16 +399,25 @@ function renderPatientLayout(
                 && typeof window.history.pushState === 'function'
             ) {
                 event.preventDefault();
-                navigatePjax(url.href, true);
+                confirmLeave(() => navigatePjax(url.href, true));
                 return;
             }
             startProgress();
         } catch {}
     });
-    document.addEventListener('submit', (event) => {
+    window.addEventListener('submit', (event) => {
         if (event.defaultPrevented) return;
         const form = event.target;
-        if (form instanceof HTMLFormElement && !form.hasAttribute('data-patient-confirm')) {
+        if (!(form instanceof HTMLFormElement) || !shell?.contains(form)) return;
+        if (form.dataset.patientSubmitting) {
+            event.preventDefault();
+            return;
+        }
+        if (form.method.toLowerCase() === 'post') {
+            form.dataset.patientSubmitting = '1';
+            dirtyForms.setSubmitting(true);
+        }
+        if (!form.hasAttribute('data-patient-confirm')) {
             startProgress();
         }
     });

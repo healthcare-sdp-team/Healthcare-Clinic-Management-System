@@ -93,7 +93,7 @@ if ($isPost) {
         $form = $_SESSION['patient_profile_edit'] ?? null;
         $token = $_POST['edit_token'] ?? null;
         if (($form['account'] ?? null) !== $account['id']
-            || !is_string($token) || !hash_equals($form['token'], $token)) {
+            || !is_string($token) || !is_string($form['token'] ?? null) || !hash_equals($form['token'], $token)) {
             $_SESSION['patient_profile_feedback'] = 'replayed';
             header('Location: ' . $profileUrl, true, 303);
             exit;
@@ -384,7 +384,10 @@ ob_start();
             </div>
 
             <?php if ($editing && $editToken !== null): ?>
-                <form class="patient-profile-edit-form" method="post" action="<?= dashboardEscape($profileUrl) ?>" novalidate>
+                <form class="patient-profile-edit-form" method="post" action="<?= dashboardEscape($profileUrl) ?>"
+                      data-patient-loading="Saving..."<?php if ($editErrors !== []): ?>
+                      data-patient-initial-values="<?= dashboardEscape(json_encode(array_map(static fn($value): string => (string) $value, $editExpected), JSON_THROW_ON_ERROR)) ?>"<?php endif; ?>
+                      novalidate>
                     <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
                     <input type="hidden" name="edit_token" value="<?= dashboardEscape($editToken) ?>">
                     <?php if ($editErrors !== []): ?>
@@ -456,7 +459,13 @@ ob_start();
             </div>
 
             <?php if ($editingPreferences && $prefToken !== null): ?>
-                <form class="patient-profile-edit-form" method="post" action="<?= dashboardEscape($profileUrl) ?>" novalidate>
+                <form class="patient-profile-edit-form" method="post" action="<?= dashboardEscape($profileUrl) ?>"<?php if ($prefErrors !== []): ?>
+                      data-patient-initial-values="<?= dashboardEscape(json_encode([
+                          'preferred_clinic_id' => (string) $prefExpected['preferred_clinic_id'],
+                          'preferred_service_id' => (string) $prefExpected['preferred_service_id'],
+                          'appointment_reminders_enabled' => $prefExpected['appointment_reminders_enabled'],
+                          'reminder_lead_hours' => (string) ($prefExpected['reminder_lead_hours'] ?? PatientService::DEFAULT_REMINDER_LEAD_HOURS),
+                      ], JSON_THROW_ON_ERROR)) ?>"<?php endif; ?> novalidate>
                     <input type="hidden" name="csrf" value="<?= dashboardEscape(AuthService::csrf()) ?>">
                     <input type="hidden" name="preferences_token" value="<?= dashboardEscape($prefToken) ?>">
                     <?php if ($prefErrors !== []): ?>
@@ -595,6 +604,22 @@ ob_start();
         </section>
     <?php endif; ?>
 </div>
+<script>
+(() => {
+    const toggle = document.querySelector('[data-profile-reminder-toggle]');
+    const lead = document.querySelector('[data-profile-reminder-lead]');
+    const group = document.querySelector('[data-profile-reminder-lead-group]');
+    if (!toggle || !lead) return;
+
+    const sync = () => {
+        lead.disabled = !toggle.checked;
+        lead.setAttribute('aria-disabled', String(!toggle.checked));
+        group?.classList.toggle('is-disabled', !toggle.checked);
+    };
+    toggle.addEventListener('change', sync);
+    sync();
+})();
+</script>
 <?php $content = ob_get_clean(); ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -620,25 +645,5 @@ ob_start();
     ],
     'content' => $content,
 ], $patientName, $patientService ?? null) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-    window.lucide?.createIcons();
-    const toggle = document.querySelector('[data-profile-reminder-toggle]');
-    const lead = document.querySelector('[data-profile-reminder-lead]');
-    const group = document.querySelector('[data-profile-reminder-lead-group]');
-    if (toggle && lead) {
-        const sync = () => {
-            const enabled = toggle.checked;
-            lead.disabled = !enabled;
-            lead.setAttribute('aria-disabled', enabled ? 'false' : 'true');
-            if (group) {
-                group.classList.toggle('is-disabled', !enabled);
-            }
-        };
-        toggle.addEventListener('change', sync);
-        sync();
-    }
-});
-</script>
 </body>
 </html>
