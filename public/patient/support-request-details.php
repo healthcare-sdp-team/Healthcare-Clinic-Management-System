@@ -36,20 +36,11 @@ if ($request === null) {
 }
 
 // Status display mapping
-$statusLabels = [
-    'submitted' => 'Submitted',
-    'in_review' => 'In Review',
-    'responded' => 'Responded',
-    'resolved' => 'Resolved',
-    'closed' => 'Closed',
-];
-
-$typeLabels = [
-    'inquiry' => 'General Inquiry',
-    'complaint' => 'Complaint',
-    'feedback' => 'Feedback',
-    'appointment_related' => 'Appointment-related Request',
-];
+$statusLabels = PatientService::SUPPORT_STATUSES;
+$typeLabels = PatientService::SUPPORT_TYPES;
+$timezone = new DateTimeZone('Asia/Colombo');
+$supportTeam = $request['type'] === 'system' ? 'Administrator' : 'Clinic';
+$formatTime = static fn(string $value): string => (new DateTimeImmutable($value))->setTimezone($timezone)->format('d M Y H:i');
 
 ob_start();
 ?>
@@ -87,16 +78,22 @@ ob_start();
                         <dt>Description</dt>
                         <dd class="support-description"><?= nl2br(dashboardEscape($request['description'])) ?></dd>
                     </div>
-                    <?php if (!empty($request['clinic_name'])): ?>
+                    <?php if ($request['clinic_id'] !== null): ?>
                         <div class="detail-row">
                             <dt>Related Clinic</dt>
-                            <dd><?= dashboardEscape($request['clinic_name']) ?></dd>
+                            <dd><?= dashboardEscape($request['clinic_name'] ?? 'Clinic information unavailable') ?></dd>
                         </div>
                     <?php endif; ?>
-                    <?php if (!empty($request['appointment_reference'])): ?>
+                    <?php if ($request['appointment_id'] !== null): ?>
                         <div class="detail-row">
                             <dt>Related Appointment</dt>
-                            <dd><code><?= dashboardEscape($request['appointment_reference']) ?></code></dd>
+                            <dd>
+                                <?php if (PatientService::isAppointmentReference($request['appointment_reference'] ?? '')): ?>
+                                    <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($request['appointment_reference'])) ?>"><code><?= dashboardEscape($request['appointment_reference']) ?></code></a>
+                                <?php else: ?>
+                                    Appointment information unavailable
+                                <?php endif; ?>
+                            </dd>
                         </div>
                     <?php endif; ?>
                     <div class="detail-row">
@@ -111,7 +108,7 @@ ob_start();
                         <dt>Submitted</dt>
                         <dd>
                             <time datetime="<?= dashboardEscape($request['created_at']) ?>">
-                                <?= dashboardEscape((new DateTime($request['created_at']))->format('d M Y H:i')) ?>
+                                <?= dashboardEscape($formatTime($request['created_at'])) ?>
                             </time>
                         </dd>
                     </div>
@@ -119,37 +116,57 @@ ob_start();
                         <dt>Last Updated</dt>
                         <dd>
                             <time datetime="<?= dashboardEscape($request['updated_at']) ?>">
-                                <?= dashboardEscape((new DateTime($request['updated_at']))->format('d M Y H:i')) ?>
+                                <?= dashboardEscape($formatTime($request['updated_at'])) ?>
                             </time>
                         </dd>
                     </div>
                 </dl>
             </section>
 
-            <?php if (!empty($request['response'])): ?>
+            <?php if ($request['messages'] !== []): ?>
                 <section class="patient-support-detail__section patient-support-detail__section--response" aria-labelledby="response-heading">
-                    <h2 id="response-heading">Clinic Response</h2>
+                    <h2 id="response-heading">Support Responses</h2>
+                    <?php foreach ($request['messages'] as $message): ?>
                     <div class="patient-support-detail__response">
                         <div class="response-meta">
-                            <span class="response-label">Response received</span>
-                            <time datetime="<?= dashboardEscape($request['responded_at']) ?>">
-                                <?= dashboardEscape((new DateTime($request['responded_at']))->format('d M Y H:i')) ?>
+                            <span class="response-label"><?= dashboardEscape($supportTeam) ?> response</span>
+                            <time datetime="<?= dashboardEscape($message['created_at']) ?>">
+                                <?= dashboardEscape($formatTime($message['created_at'])) ?>
                             </time>
                         </div>
                         <div class="response-content">
-                            <?= nl2br(dashboardEscape($request['response'])) ?>
+                            <?= nl2br(dashboardEscape($message['body'])) ?>
                         </div>
                     </div>
+                    <?php endforeach; ?>
                 </section>
             <?php else: ?>
                 <section class="patient-support-detail__section patient-support-detail__section--pending" aria-labelledby="pending-heading">
                     <h2 id="pending-heading">Awaiting Response</h2>
-                    <p class="patient-support-detail__pending">Your request is currently <strong><?= dashboardEscape($statusLabels[$request['status']] ?? $request['status']) ?></strong>. The clinic team will review and respond as soon as possible.</p>
+                    <p class="patient-support-detail__pending">Your request is currently <strong><?= dashboardEscape($statusLabels[$request['status']] ?? $request['status']) ?></strong>. Any published responses will appear here.</p>
                 </section>
             <?php endif; ?>
         </div>
 
         <aside class="patient-support-detail__sidebar" aria-label="Request summary">
+            <div class="patient-support-detail__card">
+                <h3>Status History</h3>
+                <?php if ($request['status_history'] === null): ?>
+                    <p>Status history is unavailable.</p>
+                <?php elseif ($request['status_history'] === []): ?>
+                    <p>No status changes have been recorded.</p>
+                <?php else: ?>
+                    <ul class="support-next-steps">
+                        <?php foreach ($request['status_history'] as $event): ?>
+                            <li>
+                                <?= dashboardEscape($statusLabels[$event['from_status']] ?? $event['from_status']) ?>
+                                &rarr; <?= dashboardEscape($statusLabels[$event['to_status']] ?? $event['to_status']) ?>
+                                <time datetime="<?= dashboardEscape($event['created_at']) ?>"><?= dashboardEscape($formatTime($event['created_at'])) ?></time>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </div>
             <div class="patient-support-detail__card">
                 <h3>Quick Summary</h3>
                 <dl class="summary-dl">
@@ -167,7 +184,7 @@ ob_start();
                     </div>
                     <div class="summary-row">
                         <dt>Submitted</dt>
-                        <dd><?= dashboardEscape((new DateTime($request['created_at']))->format('d M Y H:i')) ?></dd>
+                        <dd><?= dashboardEscape($formatTime($request['created_at'])) ?></dd>
                     </div>
                 </dl>
             </div>
@@ -175,7 +192,7 @@ ob_start();
             <div class="patient-support-detail__card">
                 <h3>What happens next?</h3>
                 <ul class="support-next-steps">
-                    <li>The clinic team will review your request</li>
+                    <li>Request destination: <?= dashboardEscape($supportTeam) ?> support</li>
                     <li>You will receive a notification when there's a response</li>
                     <li>Check <a href="/patient/notifications.php">Notifications</a> for updates</li>
                     <li>You can view all requests at <a href="/patient/my-support-requests.php">My Support Requests</a></li>

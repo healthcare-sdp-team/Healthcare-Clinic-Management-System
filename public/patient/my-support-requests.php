@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../app/services/patient-flash.php';
 
 $account = requireAccount('patient');
 $service = new PatientService($account);
+$timezone = new DateTimeZone('Asia/Colombo');
 
 // Ensure CSRF token exists in session
 AuthService::csrf();
@@ -58,11 +59,9 @@ ob_start();
                 <label for="status">Status</label>
                 <select id="status" name="status">
                     <option value="">All Statuses</option>
-                    <option value="submitted" <?= $status === 'submitted' ? 'selected' : '' ?>>Submitted</option>
-                    <option value="in_review" <?= $status === 'in_review' ? 'selected' : '' ?>>In Review</option>
-                    <option value="responded" <?= $status === 'responded' ? 'selected' : '' ?>>Responded</option>
-                    <option value="resolved" <?= $status === 'resolved' ? 'selected' : '' ?>>Resolved</option>
-                    <option value="closed" <?= $status === 'closed' ? 'selected' : '' ?>>Closed</option>
+                    <?php foreach (PatientService::SUPPORT_STATUSES as $value => $label): ?>
+                        <option value="<?= dashboardEscape($value) ?>" <?= $status === $value ? 'selected' : '' ?>><?= dashboardEscape($label) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="patient-support-requests__filter-actions">
@@ -107,6 +106,7 @@ ob_start();
                         <th scope="col">Type</th>
                         <th scope="col">Subject</th>
                         <th scope="col">Submitted</th>
+                        <th scope="col">Updated</th>
                         <th scope="col">Status</th>
                         <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
@@ -119,7 +119,7 @@ ob_start();
                             </td>
                             <td role="cell" data-label="Type">
                                 <span class="support-type support-type--<?= dashboardEscape($request['request_type']) ?>">
-                                    <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['request_type']))) ?>
+                                    <?= dashboardEscape(PatientService::SUPPORT_TYPES[$request['request_type']] ?? $request['request_type']) ?>
                                 </span>
                             </td>
                             <td role="cell" data-label="Subject">
@@ -129,12 +129,17 @@ ob_start();
                             </td>
                             <td role="cell" data-label="Submitted">
                                 <time datetime="<?= dashboardEscape($request['created_at']) ?>">
-                                    <?= dashboardEscape((new DateTime($request['created_at']))->format('d M Y H:i')) ?>
+                                    <?= dashboardEscape((new DateTimeImmutable($request['created_at']))->setTimezone($timezone)->format('d M Y H:i')) ?>
+                                </time>
+                            </td>
+                            <td role="cell" data-label="Updated">
+                                <time datetime="<?= dashboardEscape($request['updated_at']) ?>">
+                                    <?= dashboardEscape((new DateTimeImmutable($request['updated_at']))->setTimezone($timezone)->format('d M Y H:i')) ?>
                                 </time>
                             </td>
                             <td role="cell" data-label="Status">
                                 <span class="support-status support-status--<?= dashboardEscape($request['status']) ?>">
-                                    <?= dashboardEscape(ucfirst(str_replace('_', ' ', $request['status']))) ?>
+                                    <?= dashboardEscape(PatientService::SUPPORT_STATUSES[$request['status']] ?? $request['status']) ?>
                                 </span>
                             </td>
                             <td role="cell" data-label="Actions">
@@ -158,7 +163,7 @@ ob_start();
                 $sep = $baseQuery ? '&' : '?';
                 ?>
                 <?php if ($page > 1): ?>
-                    <a href="/patient/my-support-requests.php<?= $baseQuery ?><?= $sep ?>page=<?= $page - 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Previous page">
+                    <a href="/patient/my-support-requests.php<?= dashboardEscape($baseQuery . $sep) ?>page=<?= $page - 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Previous page">
                         <i data-lucide="chevron-left" aria-hidden="true"></i>
                         <span>Previous</span>
                     </a>
@@ -169,7 +174,7 @@ ob_start();
                 </span>
 
                 <?php if ($page < $totalPages): ?>
-                    <a href="/patient/my-support-requests.php<?= $baseQuery ?><?= $sep ?>page=<?= $page + 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Next page">
+                    <a href="/patient/my-support-requests.php<?= dashboardEscape($baseQuery . $sep) ?>page=<?= $page + 1 ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md" aria-label="Next page">
                         <span>Next</span>
                         <i data-lucide="chevron-right" aria-hidden="true"></i>
                     </a>

@@ -53,14 +53,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
         if ($formData['subject'] === '') {
             $errors['subject'] = 'Subject is required';
-        } elseif (mb_strlen($formData['subject'], 'UTF-8') > 200) {
-            $errors['subject'] = 'Subject must be at most 200 characters';
+        } elseif (mb_strlen($formData['subject'], 'UTF-8') > 150) {
+            $errors['subject'] = 'Subject must be at most 150 characters';
         }
 
         if ($formData['description'] === '') {
             $errors['description'] = 'Description is required';
-        } elseif (mb_strlen($formData['description'], 'UTF-8') > 5000) {
-            $errors['description'] = 'Description must be at most 5000 characters';
+        } elseif (mb_strlen($formData['description'], 'UTF-8') > 4000) {
+            $errors['description'] = 'Description must be at most 4000 characters';
         }
 
         // Validate optional UUIDs
@@ -84,8 +84,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             );
 
             if ($result['success']) {
-                PatientFlash::push($account['id'], 'success', 'Support Request Submitted', 'Support request submitted successfully. Your reference is: ' . $result['reference']);
-                header('Location: /patient/my-support-requests.php', true, 303);
+                $title = $result['duplicate'] ? 'Support Request Already Submitted' : 'Support Request Submitted';
+                PatientFlash::push($account['id'], 'success', $title, 'Your support request reference is: ' . $result['reference']);
+                header('Location: /patient/support-request-details.php?id=' . rawurlencode($result['id']), true, 303);
                 exit();
             } else {
                 $errors['_form'] = $result['error'] ?? 'Failed to submit request. Please try again.';
@@ -145,21 +146,21 @@ ob_start();
 
         <div class="patient-support-request__field">
             <label for="subject">Subject <span class="required" aria-hidden="true">*</span></label>
-            <input type="text" id="subject" name="subject" maxlength="200" required aria-required="true" value="<?= dashboardEscape($formData['subject']) ?>" aria-describedby="subject-guidance" <?= isset($errors['subject']) ? 'aria-invalid="true"' : '' ?>>
+            <input type="text" id="subject" name="subject" maxlength="150" required aria-required="true" value="<?= dashboardEscape($formData['subject']) ?>" aria-describedby="subject-guidance" <?= isset($errors['subject']) ? 'aria-invalid="true"' : '' ?>>
             <?php if (isset($errors['subject'])): ?>
                 <p id="subject-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['subject']) ?></p>
             <?php else: ?>
-                <p id="subject-guidance" class="field-hint">Maximum 200 characters</p>
+                <p id="subject-guidance" class="field-hint">Maximum 150 characters</p>
             <?php endif; ?>
         </div>
 
         <div class="patient-support-request__field patient-support-request__description">
             <label for="description">Description <span class="required" aria-hidden="true">*</span></label>
-            <textarea id="description" name="description" rows="6" maxlength="5000" required aria-required="true" aria-describedby="description-guidance" <?= isset($errors['description']) ? 'aria-invalid="true"' : '' ?>><?= dashboardEscape($formData['description']) ?></textarea>
+            <textarea id="description" name="description" rows="6" maxlength="4000" required aria-required="true" aria-describedby="description-guidance" <?= isset($errors['description']) ? 'aria-invalid="true"' : '' ?>><?= dashboardEscape($formData['description']) ?></textarea>
             <?php if (isset($errors['description'])): ?>
                 <p id="description-guidance" class="field-error" role="alert"><?= dashboardEscape($errors['description']) ?></p>
             <?php else: ?>
-                <p id="description-guidance" class="field-hint">Maximum 5000 characters. Please provide as much detail as possible.</p>
+                <p id="description-guidance" class="field-hint">Maximum 4000 characters. Please provide as much detail as possible.</p>
             <?php endif; ?>
         </div>
 
@@ -178,7 +179,7 @@ ob_start();
             <?php elseif ($clinicOptionsUnavailable): ?>
                 <p id="clinic_id-guidance" class="field-hint" role="status">Clinic options could not be loaded. Reload this page if you need to link a clinic.</p>
             <?php else: ?>
-                <p id="clinic_id-guidance" class="field-hint">Only select if your request is about a specific clinic</p>
+                <p id="clinic_id-guidance" class="field-hint">Leave blank to send an inquiry, complaint, or feedback to the Administrator inbox. Selecting a clinic marks the request as clinic-specific.</p>
             <?php endif; ?>
         </div>
 
@@ -197,7 +198,7 @@ ob_start();
             <?php elseif ($appointmentOptionsUnavailable): ?>
                 <p id="appointment_id-guidance" class="field-hint" role="status">Appointment options could not be loaded. Reload this page if you need to link an appointment.</p>
             <?php else: ?>
-                <p id="appointment_id-guidance" class="field-hint">Only select if your request relates to a specific appointment</p>
+                <p id="appointment_id-guidance" class="field-hint">Required for an appointment-related request. Its clinic must match the selection above.</p>
             <?php endif; ?>
         </div>
 
@@ -238,7 +239,7 @@ ob_start();
 <?= renderPatientLayout($account, [
     'activePage' => 'submit-support-request',
     'pageTitle' => 'Submit Support Request',
-    'pageDescription' => 'Send an inquiry, complaint, feedback, or appointment-related request to the clinic.',
+    'pageDescription' => 'Send a support request and track its response.',
     'breadcrumbs' => [
         ['label' => 'Patient Portal', 'url' => '/patient/index.php'],
         ['label' => 'Support Centre', 'url' => '/patient/support.php'],

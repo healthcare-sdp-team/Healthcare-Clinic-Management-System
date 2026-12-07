@@ -2634,16 +2634,17 @@ final class PatientService
     // Support Request Functions
     // =========================================================================
 
-    /**
-     * Submit a new support request.
-     *
-     * @param string $requestType One of: inquiry, complaint, feedback, appointment_related
-     * @param string $subject Subject line
-     * @param string $description Detailed description
-     * @param string|null $clinicId Optional clinic UUID
-     * @param string|null $appointmentId Optional appointment UUID (must belong to this patient)
-     * @return array ['success' => bool, 'reference' => string|null, 'id' => string|null, 'error' => string|null]
-     */
+
+    public const SUPPORT_TYPES = [
+        'inquiry' => 'General Inquiry',
+        'complaint' => 'Complaint',
+        'feedback' => 'Feedback',
+        'appointment_related' => 'Appointment-related Request',
+    ];
+    public const SUPPORT_STATUSES = ['open' => 'Open', 'in_progress' => 'In Progress', 'resolved' => 'Resolved', 'closed' => 'Closed'];
+    public const SUPPORT_SUBJECT_MAX = 150;
+    public const SUPPORT_DESCRIPTION_MAX = 4000;
+
     public function submitSupportRequest(
         string $requestType,
         string $subject,
@@ -2652,196 +2653,163 @@ final class PatientService
         ?string $appointmentId = null,
         ?string $submissionId = null
     ): array {
-        $allowedTypes = ['inquiry', 'complaint', 'feedback', 'appointment_related'];
-        if (!in_array($requestType, $allowedTypes, true)) {
-            return ['success' => false, 'error' => 'Invalid request type'];
-        }
-
         $subject = trim($subject);
         $description = trim($description);
-        if ($subject === '' || $description === '') {
-            return ['success' => false, 'error' => 'Subject and description are required'];
+        if (!isset(self::SUPPORT_TYPES[$requestType]) || $subject === '' || $description === ''
+            || mb_strlen($subject, 'UTF-8') > self::SUPPORT_SUBJECT_MAX
+            || mb_strlen($description, 'UTF-8') > self::SUPPORT_DESCRIPTION_MAX
+            || !self::isValidUuid($submissionId ?? '')) {
+            return ['success' => false, 'error' => 'Check the request fields and try again.'];
         }
-
-        if (mb_strlen($subject, 'UTF-8') > 200) {
-            return ['success' => false, 'error' => 'Subject must be at most 200 characters'];
+        if (($clinicId !== null && !self::isValidUuid($clinicId))
+            || ($appointmentId !== null && !self::isValidUuid($appointmentId))) {
+            return ['success' => false, 'error' => 'Invalid clinic or appointment reference.'];
         }
-        if (mb_strlen($description, 'UTF-8') > 5000) {
-            return ['success' => false, 'error' => 'Description must be at most 5000 characters'];
+        $isAppointmentRequest = $requestType === 'appointment_related';
+        if ($isAppointmentRequest && ($clinicId === null || $appointmentId === null)) {
+            return ['success' => false, 'error' => 'Select the appointment and its clinic.'];
         }
-
-        if ($clinicId !== null && !self::isValidUuid($clinicId)) {
-            return ['success' => false, 'error' => 'Invalid clinic reference'];
-        }
-        if ($appointmentId !== null && !self::isValidUuid($appointmentId)) {
-            return ['success' => false, 'error' => 'Invalid appointment reference'];
+        if (!$isAppointmentRequest && $appointmentId !== null) {
+            return ['success' => false, 'error' => 'Select Appointment-related Request to link an appointment.'];
         }
 
         try {
+            if ($isAppointmentRequest) {
+                $owned = array_column($this->getAppointmentsForSelection(), null, 'id');
+                if (($owned[$appointmentId]['clinic_id'] ?? null) !== $clinicId) {
+                    return ['success' => false, 'error' => 'Select an appointment you own and its matching clinic.', 'http_status' => 422];
+                }
+            }
             $response = $this->mutationClient()->request(
                 'POST',
-                '/rest/v1/rpc/create_patient_support_request',
+                '/rest/v1/rpc/submit_support_request',
                 [
-                    'p_request_type' => $requestType,
+                    'p_type' => $clinicId === null ? 'system' : 'clinic',
+                    'p_category' => $isAppointmentRequest ? 'appointment_request' : $requestType,
                     'p_subject' => $subject,
-                    'p_description' => $description,
-                    'p_clinic_id' => $clinicId,
-                    'p_appointment_id' => $appointmentId,
-                    'p_submission_id' => $submissionId,
+                    'p_message' => $description,
+                    'p_clinic' => $clinicId,
+                    'p_appointment' => $appointmentId,
+                    'p_request_key' => $submissionId,
                 ],
                 $this->accessToken
             );
-
-            if (is_array($response) && isset($response['reference'])) {
-                return [
-                    'success' => true,
-                    'reference' => $response['reference'],
-                    'id' => $response['id'],
-                    'error' => null,
-                ];
+            if (!is_array($response) || !is_string($response['id'] ?? null) || !self::isValidUuid($response['id'])
+                || !is_string($response['reference'] ?? null) || trim($response['reference']) === '') {
+                throw new SupabaseException('Invalid support submission response.');
             }
-
-            return ['success' => false, 'error' => 'Unable to confirm the submission. Try again.', 'http_status' => 503];
+            return ['success' => true, 'id' => $response['id'], 'reference' => $response['reference'],
+                'duplicate' => ($response['duplicate'] ?? false) === true];
         } catch (SupabaseException $error) {
-            $code = (string) ($error->apiCode ?? '');
-            $message = $error->apiMessage ?? '';
-
-            if ($code === '22023') {
-                $feedback = in_array($message, ['Clinic must match the appointment', 'Invalid clinic reference'], true)
-                    ? $message : 'Check the request fields and try again.';
-                return ['success' => false, 'error' => $feedback, 'http_status' => 422];
-            }
-            if ($code === '42501') {
-                return ['success' => false, 'error' => $message === 'Invalid appointment reference'
-                    ? $message : 'Patient access is required. Please sign in again.', 'http_status' => 403];
-            }
-            if ($error->getCode() === 401) {
-                return ['success' => false, 'error' => 'Please sign in again before submitting your request.', 'http_status' => 401];
-            }
-            if ($code === '23505') {
-                return ['success' => false, 'error' => 'Request already submitted', 'http_status' => 409];
-            }
-
-            return ['success' => false, 'error' => 'Unable to confirm the submission. Try again.', 'http_status' => 503];
+            return match ($error->apiCode) {
+                '22023', '23514', '23503' => ['success' => false, 'error' => 'Check the request fields and try again.', 'http_status' => 422],
+                '42501' => ['success' => false, 'error' => 'The request or linked appointment is unavailable.', 'http_status' => 403],
+                '23505' => ['success' => false, 'error' => 'A matching submission is being processed. Check My Support Requests or retry this form.', 'http_status' => 409],
+                default => ['success' => false, 'error' => 'Unable to confirm the submission. Check My Support Requests or retry this form.', 'http_status' => 503],
+            };
         }
     }
 
-    /**
-     * Get paginated list of patient's support requests.
-     *
-     * @param int $page 1-indexed page number
-     * @param int $limit Items per page (max 50)
-     * @param string|null $requestType Filter by request type
-     * @param string|null $status Filter by status
-     * @param string|null $search Search term for subject, description, or reference
-     * @return array ['requests' => array, 'total' => int, 'page' => int, 'limit' => int, 'total_pages' => int]
-     */
-    public function getSupportRequests(
-        int $page = 1,
-        int $limit = 20,
-        ?string $requestType = null,
-        ?string $status = null,
-        ?string $search = null
-    ): array {
+    public function getSupportRequests(int $page = 1, int $limit = 20, ?string $requestType = null,
+        ?string $status = null, ?string $search = null): array
+    {
         $limit = min(50, max(1, $limit));
-        $page = max(1, $page);
-
-        $allowedTypes = ['inquiry', 'complaint', 'feedback', 'appointment_related'];
-        if ($requestType !== null && !in_array($requestType, $allowedTypes, true)) {
-            $requestType = null;
+        $query = [
+            'select' => 'id,reference,request_type:category,subject,status,created_at,updated_at',
+            'order' => 'created_at.desc,id.desc',
+            'limit' => $limit,
+        ];
+        if (isset(self::SUPPORT_TYPES[$requestType ?? ''])) {
+            $query['category'] = 'eq.' . ($requestType === 'appointment_related' ? 'appointment_request' : $requestType);
         }
-
-        $allowedStatuses = ['submitted', 'in_review', 'responded', 'resolved', 'closed'];
-        if ($status !== null && !in_array($status, $allowedStatuses, true)) {
-            $status = null;
+        if (isset(self::SUPPORT_STATUSES[$status ?? ''])) {
+            $query['status'] = 'eq.' . $status;
         }
-
-        // Sanitize search term
-        if ($search !== null) {
-            $search = trim($search);
-            if ($search === '') {
-                $search = null;
-            } elseif (mb_strlen($search, 'UTF-8') > 100) {
-                $search = mb_substr($search, 0, 100, 'UTF-8');
+        $search = mb_substr(trim($search ?? ''), 0, 100, 'UTF-8');
+        if ($search !== '') {
+            $pattern = '"' . addcslashes('%' . addcslashes($search, '\\%_') . '%', '\\"') . '"';
+            $query['or'] = '(subject.ilike.' . $pattern . ',message.ilike.' . $pattern . ',reference.ilike.' . $pattern . ')';
+        }
+        $range = null;
+        $requests = $this->requestAppointmentRows('support_submissions', $query, 'count=exact', $range);
+        if (!is_string($range) || !preg_match('~/([0-9]+)$~D', $range, $matches)) {
+            throw new SupabaseException('Invalid support request count response.');
+        }
+        $total = (int) $matches[1];
+        $totalPages = (int) ceil($total / $limit);
+        $page = max(1, min($page, $totalPages));
+        if ($page > 1) {
+            $requests = $this->requestAppointmentRows('support_submissions', $query + ['offset' => ($page - 1) * $limit]);
+        }
+        foreach ($requests as &$request) {
+            if ($request['request_type'] === 'appointment_request') {
+                $request['request_type'] = 'appointment_related';
             }
         }
-
-        $filters = [
-            'p_request_type' => $requestType,
-            'p_status' => $status,
-            'p_search' => $search,
-        ];
-        $total = $this->client->request(
-            'POST',
-            '/rest/v1/rpc/count_patient_support_requests',
-            $filters,
-            $this->accessToken
-        );
-        if (!is_int($total) || $total < 0) {
-            throw new RuntimeException('Invalid support request count response.');
-        }
-        $totalPages = (int) ceil($total / $limit);
-        $page = min($page, max(1, $totalPages));
-        $requests = $this->client->request(
-            'POST',
-            '/rest/v1/rpc/get_patient_support_requests',
-            $filters + ['p_limit' => $limit, 'p_offset' => ($page - 1) * $limit],
-            $this->accessToken
-        );
-        if (!is_array($requests) || !array_is_list($requests)) {
-            throw new RuntimeException('Invalid support requests response.');
-        }
-
-        return [
-            'requests' => $requests,
-            'total' => $total,
-            'page' => $page,
-            'limit' => $limit,
-            'total_pages' => $totalPages,
-        ];
+        unset($request);
+        return ['requests' => $requests, 'total' => $total, 'page' => $page, 'limit' => $limit, 'total_pages' => $totalPages];
     }
 
-    /**
-     * Get details of a single support request.
-     *
-     * @param string $requestId UUID of the support request
-     * @return array|null Support request details or null if not found/access denied
-     */
     public function getSupportRequest(string $requestId): ?array
     {
         if (!self::isValidUuid($requestId)) {
             return null;
         }
-
-        $response = $this->client->request(
-            'POST',
-            '/rest/v1/rpc/get_patient_support_request',
-            ['p_id' => $requestId],
-            $this->accessToken
-        );
-        if ($response !== null && (!is_array($response) || !isset($response['id']))) {
-            throw new RuntimeException('Invalid support request response.');
+        $id = strtolower($requestId);
+        $rows = $this->requestAppointmentRows('support_submissions', [
+            'select' => 'id,reference,type,request_type:category,subject,description:message,status,clinic_id,appointment_id,created_at,updated_at',
+            'id' => 'eq.' . $id,
+            'limit' => 1,
+        ]);
+        $request = $rows[0] ?? null;
+        if (($request['id'] ?? null) !== $id) {
+            return null;
         }
-        return $response;
+        if ($request['request_type'] === 'appointment_request') {
+            $request['request_type'] = 'appointment_related';
+        }
+        $request['messages'] = [];
+        do {
+            $page = $this->requestAppointmentRows('support_messages', [
+                'select' => 'body,created_at',
+                'submission_id' => 'eq.' . $id,
+                'order' => 'created_at.asc,id.asc',
+                'limit' => 100,
+                'offset' => count($request['messages']),
+            ]);
+            array_push($request['messages'], ...$page);
+        } while (count($page) === 100);
+
+        $request['status_history'] = null;
+        try {
+            $request['status_history'] = $this->requestAppointmentRows('rpc/list_patient_support_status_history', [
+                'p_submission_id' => $id,
+            ]);
+        } catch (SupabaseException $error) {
+            if (!in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                error_log('[patient_support] Status history unavailable.');
+            }
+        }
+
+        try {
+            if (is_string($request['appointment_id'])) {
+                $context = array_column($this->getAppointmentsForSelection(), null, 'id')[$request['appointment_id']] ?? null;
+                $request['appointment_reference'] = $context['reference'] ?? null;
+                $request['clinic_name'] = $context['clinic_name'] ?? null;
+            }
+            if (is_string($request['clinic_id']) && empty($request['clinic_name'])) {
+                $request['clinic_name'] = array_column($this->getClinics(), 'name', 'id')[$request['clinic_id']] ?? null;
+            }
+        } catch (RuntimeException) {
+            error_log('[patient_support] Linked clinic or appointment information unavailable.');
+        }
+        return $request;
     }
 
-    /**
-     * Get all active clinics for dropdown selection.
-     *
-     * @return array List of clinics with id and name
-     */
     public function getClinics(): array
     {
-        $response = $this->client->request(
-            'POST',
-            '/rest/v1/rpc/list_patient_support_clinics',
-            new stdClass(),
-            $this->accessToken
-        );
-        if (!is_array($response) || !array_is_list($response)) {
-            throw new SupabaseException('Invalid support clinics response.');
-        }
-        return $response;
+        return array_values(array_filter($this->getServicesDirectory()['clinics'],
+            static fn(array $clinic): bool => is_string($clinic['id'] ?? null) && self::isValidUuid($clinic['id'])));
     }
 
     /**
@@ -2853,12 +2821,15 @@ final class PatientService
     public function getAppointmentsForSelection(): array
     {
         $timezone = new DateTimeZone('Asia/Colombo');
+        $bundle = $this->loadAppointmentsBundle();
         return array_map(static fn(array $appointment): array => [
             'id' => $appointment['id'],
+            'clinic_id' => $appointment['clinic_id'] ?? null,
+            'clinic_name' => $appointment['clinic_name'] ?? null,
             'reference' => $appointment['appointment_code'],
             'doctor_name' => $appointment['doctor_name'] ?? 'Doctor unavailable',
             'date' => (new DateTimeImmutable($appointment['appointment_start']))->setTimezone($timezone)->format('d M Y'),
-        ], $this->getAppointmentHistory());
+        ], $bundle['profile'] !== null ? $bundle['appointments'] : []);
     }
 
     /**

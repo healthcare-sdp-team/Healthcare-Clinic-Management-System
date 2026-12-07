@@ -831,11 +831,13 @@
     text-transform: capitalize;
 }
 
+.support-status--open,
 .support-status--submitted {
     background: var(--pat-primary-light);
     color: var(--pat-primary);
 }
 
+.support-status--in_progress,
 .support-status--in_review {
     background: var(--pat-warning-light);
     color: #92400e;
@@ -2535,11 +2537,13 @@
     font-weight: 600;
 }
 
+.support-status--open,
 .support-status--submitted {
     background: #dbeafe;
     color: #1e40af;
 }
 
+.support-status--in_progress,
 .support-status--in_review {
     background: #fef3c7;
     color: #92400e;
