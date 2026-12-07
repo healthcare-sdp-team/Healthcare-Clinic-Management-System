@@ -269,15 +269,6 @@ final class PatientService
                 } elseif (str_starts_with($key, 'notifications:')) {
                     $lim = (int) substr($key, strlen('notifications:'));
                     $this->cachedNotificationsByLimit[$lim] = $data;
-                    if ($this->cachedUnreadCount === null && count($data) < $lim) {
-                        $unread = 0;
-                        foreach ($data as $n) {
-                            if (empty($n['is_read'])) {
-                                $unread++;
-                            }
-                        }
-                        $this->cachedUnreadCount = $unread;
-                    }
                 } elseif ($key === 'appointment_labels' && array_is_list($data)) {
                     $rangeHeader = $ranges[$key] ?? null;
                     $totalCount = (is_string($rangeHeader) && preg_match('~/([0-9]+)$~D', $rangeHeader, $m)) ? (int) $m[1] : null;
@@ -1250,15 +1241,6 @@ final class PatientService
             );
         }
 
-        if ($this->cachedUnreadCount === null && count($notifications) < $limit) {
-            $unread = 0;
-            foreach ($notifications as $notification) {
-                if (empty($notification['is_read'])) {
-                    $unread++;
-                }
-            }
-            $this->cachedUnreadCount = $unread;
-        }
         $this->cachedNotificationsByLimit[$limit] = $notifications;
 
         return $notifications;
@@ -1447,7 +1429,7 @@ final class PatientService
         $limit = max(1, min($notificationsLimit, 50));
         $bundle = $this->callReadBundleRpc('get_patient_dashboard_bundle', ['notifications_limit' => $limit]);
         if ($bundle === null) {
-            $this->prefetch(['profile', 'notifications', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => $limit]);
+            $this->prefetch(['profile', 'notifications', 'unread_count', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => $limit]);
             $profile = $this->getProfile();
             return [
                 'profile' => $profile,
@@ -1634,10 +1616,14 @@ final class PatientService
         $limit = max(1, min($notificationsLimit, 50));
         $bundle = $this->callReadBundleRpc('get_patient_notifications_bundle', ['notifications_limit' => $limit]);
         if ($bundle === null) {
-            $this->prefetch(['notifications', 'profile'], ['notifications_limit' => $limit]);
+            $this->prefetch(['notifications', 'profile', 'unread_count'], ['notifications_limit' => $limit]);
             $notifications = $this->getNotifications($limit);
             $profile = $this->getProfile();
-            $unread = $this->getUnreadNotificationCount();
+            try {
+                $unread = $this->getUnreadNotificationCount();
+            } catch (SupabaseException) {
+                $unread = null;
+            }
             $appointmentIds = [];
             foreach ($notifications as $notification) {
                 if (($notification['reference_type'] ?? null) === 'appointment' && is_string($notification['reference_id'] ?? null)) {
@@ -1784,6 +1770,48 @@ final class PatientService
     public static function isNotificationId(string $id): bool
     {
         return preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i', $id) === 1;
+    }
+
+    /** Return the display references for published consultations and owned support submissions. */
+    public function resolveNotificationRecordReferences(string $type, array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('strtolower', $ids), [self::class, 'isNotificationId'])));
+        if ($ids === []) {
+            return [];
+        }
+
+        $filter = 'in.(' . implode(',', $ids) . ')';
+        if ($type === 'consultation') {
+            $column = 'consultation_id';
+            $referenceColumn = 'consultation_code';
+            $rows = $this->getConsultationHistoryRows([$column => $filter, 'limit' => count($ids)]);
+        } elseif ($type === 'support_submission') {
+            $profile = $this->getProfile();
+            if ($profile === null) {
+                return [];
+            }
+            $column = 'id';
+            $referenceColumn = 'reference';
+            $rows = $this->requestAppointmentRows('support_submissions', [
+                'select' => 'id,reference',
+                'id' => $filter,
+                'patient_id' => 'eq.' . $profile['id'],
+                'limit' => count($ids),
+            ]);
+        } else {
+            return [];
+        }
+
+        $references = [];
+        foreach ($rows as $row) {
+            $id = $row[$column] ?? null;
+            $reference = $row[$referenceColumn] ?? null;
+            if (in_array($id, $ids, true) && is_string($reference) && $reference !== '') {
+                $references[$id] = $reference;
+            }
+        }
+
+        return $references;
     }
 
     public function markNotificationAsRead(string $id): string

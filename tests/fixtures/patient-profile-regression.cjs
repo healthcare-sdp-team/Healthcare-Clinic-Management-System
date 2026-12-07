@@ -279,7 +279,7 @@ async function startPhp(port, origin, flag, configuredOrigin = origin) {
         env: { ...cleanEnv, SUPABASE_URL: configuredOrigin, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_profile_mock',
             CLINIC_LOGIN_LIMIT_DIR: path.join(runtime, 'login-' + port), CLINIC_PATIENT_PROFILE_MOCK_ORIGIN: origin,
             ...(flag !== '' ? { CLINIC_PATIENT_PROFILE_EDIT_ENABLED: flag } : {}),
-            ...(finalReview && flag === '1' ? { CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED: '1' } : {}),
+            CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED: finalReview && flag === '1' ? '1' : '0',
             CLINIC_PATIENT_UI_PREVIEW: '1' },
     });
     children.push(child);

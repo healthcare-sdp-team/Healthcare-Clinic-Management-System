@@ -16,14 +16,21 @@ $loadError = false;
 $notifications = [];
 $timezone = new DateTimeZone('Asia/Colombo');
 $notificationLimit = 50;
-$bulkEnabled = getenv('CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED') === '1';
+$bulkSetting = getenv('CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED');
+$bulkEnabled = $bulkSetting === false || $bulkSetting === '1';
 $globalUnread = null;
 $bulkToken = null;
 
 $filters = ['all' => 'All', 'unread' => 'Unread', 'read' => 'Read'];
 $filterInput = $_GET['filter'] ?? 'all';
 $filter = is_string($filterInput) && isset($filters[$filterInput]) ? $filterInput : 'all';
-$filterUrl = $notificationsUrl . '?' . http_build_query(['filter' => $filter]);
+$categoryInput = $_GET['category'] ?? '';
+$selectedCategory = is_string($categoryInput) ? $categoryInput : '';
+$filterQuery = ['filter' => $filter];
+if ($selectedCategory !== '') {
+    $filterQuery['category'] = $selectedCategory;
+}
+$filterUrl = $notificationsUrl . '?' . http_build_query($filterQuery);
 $readFeedback = null;
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -42,6 +49,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($bulkEnabled) {
             $outcome = 'bulk_replay';
             if (($form['account'] ?? null) === $account['id'] && is_string($submittedToken)
+                && is_string($form['token'] ?? null)
                 && hash_equals($form['token'], $submittedToken)) {
                 unset($_SESSION['patient_bulk_notification_form']);
                 try {
@@ -104,8 +112,12 @@ $categories = [
     'appointment_reminder' => ['Appointment reminder', 'calendar-clock', true],
     'appointment_confirmed' => ['Appointment confirmed', 'calendar-check', true],
     'appointment_cancelled' => ['Appointment cancelled', 'calendar-x', true],
+    'appointment_created' => ['Appointment created', 'calendar-plus', true],
+    'appointment_rescheduled' => ['Appointment rescheduled', 'calendar-clock', true],
     'reschedule_requested' => ['Reschedule proposed', 'calendar-clock', true],
     'consultation_amended' => ['Consultation update', 'clipboard-list', false],
+    'support_reply' => ['Support reply', 'message-square', false],
+    'support_status' => ['Support status update', 'message-square', false],
 ];
 
 $notificationsBundle = null;
@@ -152,7 +164,27 @@ if ($bulkEnabled && !$loadError && $globalUnread > 0 && ($_SERVER['REQUEST_METHO
 }
 
 $appointmentReferences = [];
+$recordLinks = [];
+$recordDestinations = [
+    'consultation' => ['/patient/consultation-details.php?id=', 'View Consultation Details'],
+    'support_submission' => ['/patient/support-request-details.php?id=', 'View Support Request'],
+];
 if (!$loadError && isset($patientService) && $notifications !== []) {
+    foreach ($recordDestinations as $type => $destination) {
+        $ids = [];
+        foreach ($notifications as $notification) {
+            if (($notification['reference_type'] ?? null) === $type && is_string($notification['reference_id'] ?? null)) {
+                $ids[] = $notification['reference_id'];
+            }
+        }
+        try {
+            foreach ($patientService->resolveNotificationRecordReferences($type, $ids) as $id => $reference) {
+                $recordLinks[$type][$id] = [$destination[0] . rawurlencode($id), $destination[1], $reference];
+            }
+        } catch (RuntimeException) {
+            error_log('[patient_notifications] Related record links unavailable.');
+        }
+    }
     if (is_array($notificationsBundle['appointment_references'] ?? null)) {
         $appointmentReferences = $notificationsBundle['appointment_references'];
     } else {
@@ -175,8 +207,20 @@ if (!$loadError && isset($patientService) && $notifications !== []) {
 
 $totalCount = count($notifications);
 $unreadCount = count(array_filter($notifications, static fn(array $notification): bool => !$notification['is_read']));
+$availableCategories = [];
+foreach ($notifications as $notification) {
+    $type = $notification['type'];
+    $availableCategories[$type] = $categories[$type][0] ?? $type;
+}
+asort($availableCategories, SORT_NATURAL | SORT_FLAG_CASE);
+if (!isset($availableCategories[$selectedCategory])) {
+    $selectedCategory = '';
+    unset($filterQuery['category']);
+    $filterUrl = $notificationsUrl . '?' . http_build_query($filterQuery);
+}
 $visibleNotifications = array_filter($notifications, static fn(array $notification): bool =>
-    $filter === 'all' || $notification['is_read'] === ($filter === 'read')
+    ($filter === 'all' || $notification['is_read'] === ($filter === 'read'))
+    && ($selectedCategory === '' || $notification['type'] === $selectedCategory)
 );
 $visibleCount = count($visibleNotifications);
 
@@ -240,13 +284,28 @@ ob_start();
             <div class="patient-notification-toolbar">
                 <nav class="patient-action-buttons" aria-label="Filter notifications">
                     <?php foreach ($filters as $filterValue => $filterLabel): ?>
-                        <a href="<?= dashboardEscape($notificationsUrl . '?' . http_build_query(['filter' => $filterValue])) ?>"
+                        <a href="<?= dashboardEscape($notificationsUrl . '?' . http_build_query(['filter' => $filterValue] + $filterQuery)) ?>"
                            class="ui-btn ui-btn--<?= $filterValue === $filter ? 'primary' : 'outline' ?> ui-btn--medium ui-btn--rounded-md"
                            <?= $filterValue === $filter ? 'aria-current="page"' : '' ?>>
                             <?= dashboardEscape($filterLabel) ?>
                         </a>
                     <?php endforeach; ?>
                 </nav>
+                <?php if ($availableCategories !== []): ?>
+                    <form method="get" action="<?= dashboardEscape($notificationsUrl) ?>" class="patient-action-buttons">
+                        <input type="hidden" name="filter" value="<?= dashboardEscape($filter) ?>">
+                        <label for="notification-category">Category</label>
+                        <select id="notification-category" name="category" class="patient-form-select">
+                            <option value="">All categories</option>
+                            <?php foreach ($availableCategories as $type => $label): ?>
+                                <option value="<?= dashboardEscape((string) $type) ?>"<?= (string) $type === $selectedCategory ? ' selected' : '' ?>>
+                                    <?= dashboardEscape($label) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?= renderButton(['text' => 'Apply', 'variant' => 'outline', 'type' => 'submit']) ?>
+                    </form>
+                <?php endif; ?>
                 <?php if ($bulkToken !== null): ?>
                     <form method="post" action="<?= dashboardEscape($filterUrl) ?>"
                           data-patient-confirm="Mark all unread notifications as read?"
@@ -282,16 +341,22 @@ ob_start();
                 <div class="appointment-empty">
                     <i data-lucide="filter" aria-hidden="true"></i>
                     <h3>No matching notifications</h3>
-                    <p>Select All to see the recent notifications in this inbox.</p>
+                    <p><a href="<?= dashboardEscape($notificationsUrl) ?>">Clear filters</a> to see recent notifications.</p>
                 </div>
             <?php else: ?>
                 <div class="appointment-list">
                     <?php foreach ($visibleNotifications as $notification): ?>
                         <?php
-                        [$category, $icon, $appointmentRelated] = $categories[$notification['type']] ?? ['Notification', 'bell', false];
+                        [$category, $icon, $appointmentRelated] = $categories[$notification['type']] ?? [$notification['type'], 'bell', false];
                         $appointmentRelated = $appointmentRelated || ($notification['reference_type'] ?? null) === 'appointment';
                         $isRead = $notification['is_read'];
                         $localTime = $notification['local_time'];
+                        $recordType = $notification['reference_type'] ?? '';
+                        $recordId = is_string($notification['reference_id'] ?? null)
+                            ? strtolower($notification['reference_id']) : '';
+                        $recordLink = $recordLinks[$recordType][$recordId] ?? null;
+                        $appointmentRef = $recordType === 'appointment' ? ($appointmentReferences[$recordId] ?? null) : null;
+                        $recordReference = $appointmentRef ?? $recordLink[2] ?? null;
                         ?>
                         <article class="appointment-card patient-notification<?= $isRead ? '' : ' patient-notification--unread' ?>">
                             <div class="patient-list-icon"><i data-lucide="<?= dashboardEscape($icon) ?>" aria-hidden="true"></i></div>
@@ -307,14 +372,11 @@ ob_start();
                                 <time datetime="<?= dashboardEscape($localTime->format(DATE_ATOM)) ?>">
                                     <?= dashboardEscape($localTime->format('d M Y, g:i A')) ?> (Asia/Colombo)
                                 </time>
-                                <?php if ($appointmentRelated || !$isRead): ?>
+                                <?php if ($recordReference !== null): ?>
+                                    <p class="type-support">Reference <?= dashboardEscape($recordReference) ?></p>
+                                <?php endif; ?>
+                                <?php if ($appointmentRelated || $recordLink !== null || !$isRead): ?>
                                     <div class="patient-action-buttons patient-notification-actions">
-                                        <?php
-                                        $appointmentRef = (($notification['reference_type'] ?? null) === 'appointment'
-                                            && is_string($notification['reference_id'] ?? null))
-                                            ? ($appointmentReferences[strtolower(trim($notification['reference_id']))] ?? null)
-                                            : null;
-                                        ?>
                                         <?php if ($appointmentRef !== null): ?>
                                             <a href="/patient/appointment-details.php?ref=<?= dashboardEscape(rawurlencode($appointmentRef)) ?>"
                                                class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
@@ -324,6 +386,9 @@ ob_start();
                                             <a href="/patient/appointments.php" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
                                                 My Appointments
                                             </a>
+                                        <?php elseif ($recordLink !== null): ?>
+                                            <a href="<?= dashboardEscape($recordLink[0]) ?>"
+                                               class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md"><?= dashboardEscape($recordLink[1]) ?></a>
                                         <?php endif; ?>
                                         <?php if (!$isRead
                                             && is_string($notification['id'] ?? null)

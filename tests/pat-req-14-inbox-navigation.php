@@ -285,6 +285,11 @@ try {
         $hdrs = substr($rawResp, 0, $hdrSize);
         $html = substr($rawResp, $hdrSize);
         curl_close($ch);
+
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/notifications.php?filter=read&category=appointment_cancelled");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $patCookie]);
+        $filteredHtml = (string) curl_exec($ch);
+        curl_close($ch);
         @unlink($patCookie);
 
         assertTrue($code === 200, "Expected 200, got {$code} ({$hdrs})");
@@ -292,6 +297,8 @@ try {
         assertTrue(str_contains($html, 'View Appointment Details'), 'Missing View Appointment Details label');
         assertTrue(str_contains($html, '/patient/appointments.php'), 'Missing fallback My Appointments URL');
         assertTrue(str_contains($html, 'name="action" value="mark_read"'), 'Missing preserved Mark as Read form');
+        assertTrue(str_contains($html, 'Reference APT20260001'), 'Missing owned display reference');
+        assertTrue(str_contains($filteredHtml, 'Deleted Update') && !str_contains($filteredHtml, 'Owned Update'), 'Read and category filters must both apply');
     });
 } finally {
     proc_terminate($pApp);

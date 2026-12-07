@@ -80,7 +80,7 @@ PHP
 $port = 8047;
 $proc = proc_open(
     [PHP_BINARY, '-S', "127.0.0.1:{$port}", $router],
-    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    [0 => ['pipe', 'r'], 1 => ['file', $tmpDir . '/server.log', 'a'], 2 => ['file', $tmpDir . '/server.log', 'a']],
     $pipes
 );
 usleep(400000);
