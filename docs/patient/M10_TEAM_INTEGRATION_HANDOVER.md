@@ -13,3 +13,7 @@ Package C is complete. Hosted registration, shared correction and reminder activ
 ## Current hosted observations
 
 The authorized Patient associated with SUP001 has zero completed consultations with a published version. SUP001 is open. The hosted support message table has zero rows and SUP001 has zero persisted status-event rows. Earlier browser evidence showed the status history presentation. Administrator support RPCs exist. The catalog inspection found no explicit Receptionist check-in or canonical consultation-type contract. No Patient browser session was refreshed for this metadata review.
+
+## M10.7 post-deployment handover
+
+A, B and D are deployed. Remaining team actions are publication of a genuine consultation and prescription, an authorized Administrator response and clinic routing contract, a Receptionist producer, and the canonical consultation-type eligibility contract. SUP001 is open, has zero persisted status events and no staff messages. The Patient page renders the current status independently of the Status History section. With an empty events RPC response it displays “No status changes have been recorded.” Earlier browser evidence established the section and current state, with no evidence of a persisted transition. The Patient's two unread notifications were preserved.

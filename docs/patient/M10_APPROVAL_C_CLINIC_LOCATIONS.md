@@ -91,3 +91,7 @@ Additional read-only browser interaction checks passed service search, Doctor cl
 The deployed migration (`20261217000001_m10_patient_clinic_locations`, version `20261217000001`) was verified in the hosted `healthcare-development` (`xkpikqcytpfjezzgaxgf`) ledger and retained in the canonical migration directory at [20261217000001_m10_patient_clinic_locations.sql](../../supabase/migrations/20261217000001_m10_patient_clinic_locations.sql) with unchanged SHA-256 `A46952F0EA110C9250C3751F2A9AAECA9242C84E3E10C91FBB4120DB14731826` and no duplicate deployable copy.
 
 Package C was committed to `feature/patient` in two incremental commits (`2e9d81e` Add verified Patient clinic location migration; `cc21437` Display actual clinic addresses across Patient pages) and pushed to `origin/feature/patient`, with remote HEAD independently verified at `cc21437e978ece3964184592fa7588ed5f929eb5`.
+
+## M10.7 preservation
+
+The Package C migration was not replayed. Its canonical SHA-256 and earlier responsive and manual acceptance evidence remain valid.

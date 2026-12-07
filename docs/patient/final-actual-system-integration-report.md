@@ -487,3 +487,7 @@ The authorized hosted Patient projection returned three eligible clinic addresse
 ## M10.6 final readiness
 
 Package C history and exact checksum were verified. Packages A, B and D have byte-identical versioned review candidates outside automatically deployable migrations. The hosted ledger ends at Package C. The hosted shared helper remains on its original body, registration objects are absent and the Patient reminder job is inactive by absence. The disposable shared baseline was reconfirmed. No eligible published consultation was found for the Patient associated with SUP001. SUP001 is open with no stored status events or staff messages. Receptionist producer, clinic support routing and consultation-type ownership remain team handoffs. The [M10 report](M10_FINAL_VERIFICATION_REPORT.md) records the ordering and [team handover](M10_TEAM_INTEGRATION_HANDOVER.md).
+
+## M10.7 hosted integration checkpoint
+
+Only the approved registration, shared security and reminders migrations were applied, sequentially and with separate dry-runs. Synthetic direct registration and immediate login passed with exactly one profile and creation audit, and the temporary trusted runtime was stopped. Hosted reminder job 4 ran automatically and succeeded. No genuine eligible delivery was expected on the observed run. SUP001 remains open with no stored status transitions or replies, and two Patient notifications remain unread. See the [M10 verification report](M10_FINAL_VERIFICATION_REPORT.md) for current acceptance boundaries.
