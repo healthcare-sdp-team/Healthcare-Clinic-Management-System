@@ -235,6 +235,7 @@ if ($input === null || (is_string($input) && $reference === '')) {
                 unset($_SESSION['patient_cancellation_forms'][$reference]);
             }
 
+            $bookedTypes = $patientService->getBookedConsultationTypes([$appointment['id']]);
             $informationCards = [
                 'Doctor Information' => [
                     ['stethoscope', 'Doctor Name', $appointment['doctor_name'] ?? 'Unavailable'],
@@ -251,6 +252,9 @@ if ($input === null || (is_string($input) && $reference === '')) {
                     ['calendar-plus', 'Booked On', $bookedAt->format('d M Y, g:i A')],
                 ],
             ];
+            if (isset($bookedTypes[$appointment['id']])) {
+                $informationCards['Doctor Information'][] = ['clipboard-list', 'Consultation Type', $bookedTypes[$appointment['id']]];
+            }
         }
     } catch (Exception $error) {
         error_log('[patient_appointment_details] Unable to load appointment details.');

@@ -19,6 +19,8 @@ $patientName = 'Patient';
 $directoryError = false;
 $directory = ['availability_known' => false, 'services' => [], 'clinics' => [], 'offerings' => []];
 $profile = null;
+$typesByDoctor = [];
+$typeOptions = [];
 
 // Load doctors and directory availability from Supabase.
 try {
@@ -28,6 +30,13 @@ try {
 
     $doctors = $patientService->getDoctors();
     $directory = $patientService->getServicesDirectory();
+    $typesByDoctor = $patientService->getConsultationTypes();
+    foreach ($typesByDoctor as $doctorTypes) {
+        foreach ($doctorTypes as $offeringTypes) {
+            $typeOptions += $offeringTypes;
+        }
+    }
+    asort($typeOptions, SORT_NATURAL | SORT_FLAG_CASE);
 
 } catch (Throwable $exception) {
 
@@ -49,6 +58,8 @@ if (!$directoryError) {
 }
 
 $availabilityKnown = (bool) ($directory['availability_known'] ?? false);
+$consultationType = is_string($_GET['consultation_type'] ?? null) && isset($typeOptions[$_GET['consultation_type']])
+    ? $_GET['consultation_type'] : '';
 
 // Get search and filter values.
 $search = is_string($_GET['search'] ?? null)
@@ -153,7 +164,7 @@ $applyPrefsUrl = '/patient/doctors.php' . ($hasApplicablePrefs ? '?' . http_buil
     'service' => $prefServiceParam,
 ], static fn(string $v): bool => $v !== '')) : '');
 
-$doctorMatches = static function (array $doctor) use ($search, $specialisation, $clinic, $service, $availability, $availabilityKnown, $offeringsByDoctor): bool {
+$doctorMatches = static function (array $doctor) use ($search, $specialisation, $clinic, $service, $availability, $availabilityKnown, $offeringsByDoctor, $consultationType, $typesByDoctor): bool {
     $doctorName = (string) ($doctor['full_name'] ?? '');
     $doctorSpecialisations = $doctor['specialisations'] ?? [];
 
@@ -163,14 +174,15 @@ $doctorMatches = static function (array $doctor) use ($search, $specialisation, 
     if ($specialisation !== '' && !in_array($specialisation, $doctorSpecialisations, true)) {
         return false;
     }
-    if ($clinic === '' && $service === '' && $availability === '') {
+    if ($clinic === '' && $service === '' && $availability === '' && $consultationType === '') {
         return true;
     }
 
     $dc = (string) ($doctor['doctor_code'] ?? '');
     $docOfferings = $offeringsByDoctor[$dc] ?? [];
     foreach ($docOfferings as $off) {
-        if (PatientService::offeringMatchesFilters($off, $clinic, $service, $availability, $availabilityKnown)) {
+        if (($consultationType === '' || isset($typesByDoctor[$dc][$off['clinic_service_id'] ?? ''][$consultationType]))
+            && PatientService::offeringMatchesFilters($off, $clinic, $service, $availability, $availabilityKnown)) {
             return true;
         }
     }
@@ -277,7 +289,7 @@ ob_start();
         <div class="doctor-filter-field">
 
             <label for="service">
-                Consultation Type / Service
+                Healthcare Service
             </label>
 
             <select id="service" name="service">
@@ -327,6 +339,20 @@ ob_start();
             </select>
 
         </div>
+
+        <?php if ($typeOptions !== []): ?>
+            <div class="doctor-filter-field">
+                <label for="consultation-type">Consultation Type</label>
+                <select id="consultation-type" name="consultation_type">
+                    <option value="">All consultation types</option>
+                    <?php foreach ($typeOptions as $id => $name): ?>
+                        <option value="<?= dashboardEscape($id) ?>" <?= $id === $consultationType ? 'selected' : '' ?>>
+                            <?= dashboardEscape($name) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        <?php endif; ?>
 
         <div class="doctor-filter-actions">
 
@@ -460,6 +486,7 @@ ob_start();
                     'sCode' => (string) ($o['service_code'] ?? ''),
                     'sName' => (string) ($o['service_name'] ?? ''),
                     'csId' => (string) ($o['clinic_service_id'] ?? ''),
+                    'types' => array_keys($typesByDoctor[$doctor['doctor_code'] ?? ''][$o['clinic_service_id'] ?? ''] ?? []),
                     'open' => ($o['has_open_slots'] ?? false) === true,
                     'today' => ($o['available_today'] ?? false) === true,
                     'week' => ($o['available_next_7_days'] ?? false) === true,
@@ -636,6 +663,7 @@ ob_start();
         const specSelect = document.getElementById('specialisation');
         const clinicSelect = document.getElementById('clinic');
         const serviceSelect = document.getElementById('service');
+        const typeSelect = document.getElementById('consultation-type');
         const availSelect = document.getElementById('availability');
         const applyPrefsBtn = document.getElementById('apply-doctor-preferences-btn');
         const grid = document.getElementById('doctor-grid');
@@ -692,18 +720,21 @@ ob_start();
             const spec = specSelect.value;
             const clinicVal = clinicSelect.value;
             const serviceVal = serviceSelect.value;
+            const typeVal = typeSelect?.value || '';
             const availVal = availSelect.disabled ? '' : availSelect.value;
             let visible = 0;
             for (let i = 0; i < items.length; i += 1) {
                 const item = items[i];
                 const basicMatch = (!q || item.name.includes(q)) && (!spec || item.specs.includes(spec));
-                const matchedOfferings = item.offerings.filter((o) => matchesOffering(o, clinicVal, serviceVal, availVal));
-                const offeringMatch = (!clinicVal && !serviceVal && !availVal)
+                const matchedOfferings = item.offerings.filter((o) => (!typeVal || o.types.includes(typeVal))
+                    && matchesOffering(o, clinicVal, serviceVal, availVal));
+                const offeringMatch = (!clinicVal && !serviceVal && !availVal && !typeVal)
                     || matchedOfferings.length > 0;
                 const match = basicMatch && offeringMatch;
                 if (item.bookLink && item.doctorCode) {
                     const bookParams = new URLSearchParams();
                     bookParams.set('code', item.doctorCode);
+                    if (typeVal) bookParams.set('consultation_type', typeVal);
                     if (matchedOfferings.length === 1 && matchedOfferings[0].csId) {
                         bookParams.set('clinic_service', matchedOfferings[0].csId);
                     }
@@ -729,6 +760,7 @@ ob_start();
                 if (spec) params.set('specialisation', spec);
                 if (clinicVal) params.set('clinic', clinicVal);
                 if (serviceVal) params.set('service', serviceVal);
+                if (typeVal) params.set('consultation_type', typeVal);
                 if (availVal) params.set('availability', availVal);
                 const nextUrl = '/patient/doctors.php' + (params.toString() ? '?' + params.toString() : '');
                 window.history.replaceState({}, '', nextUrl);
@@ -739,6 +771,7 @@ ob_start();
         specSelect.addEventListener('change', () => applyFilters(true));
         clinicSelect.addEventListener('change', () => applyFilters(true));
         serviceSelect.addEventListener('change', () => applyFilters(true));
+        typeSelect?.addEventListener('change', () => applyFilters(true));
         availSelect.addEventListener('change', () => applyFilters(true));
         form.addEventListener('submit', (e) => {
             e.preventDefault();
@@ -761,6 +794,7 @@ ob_start();
                 specSelect.value = '';
                 clinicSelect.value = '';
                 serviceSelect.value = '';
+                if (typeSelect) typeSelect.value = '';
                 availSelect.value = '';
                 applyFilters(true);
             });

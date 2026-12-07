@@ -18,6 +18,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_
 // Default page values.
 $patientName = 'Patient';
 $selectedDoctor = null;
+$consultationTypeNames = [];
 $profileError = false;
 
 // Get the doctor code from the URL.
@@ -36,6 +37,12 @@ if ($doctorCode !== '' && strlen($doctorCode) <= 100) {
         $selectedDoctor = $patientService->getDoctorByCode(
             $doctorCode
         );
+        if ($selectedDoctor !== null) {
+            foreach ($patientService->getConsultationTypes()[$selectedDoctor['doctor_code']] ?? [] as $offeringTypes) {
+                $consultationTypeNames += $offeringTypes;
+            }
+            asort($consultationTypeNames, SORT_NATURAL | SORT_FLAG_CASE);
+        }
 
     } catch (Throwable $exception) {
 
@@ -423,6 +430,16 @@ ob_start();
                     </div>
 
                 </div>
+
+                <?php if ($consultationTypeNames !== []): ?>
+                    <div class="doctor-info-item">
+                        <div class="patient-list-icon"><i data-lucide="clipboard-list"></i></div>
+                        <div>
+                            <span>Consultation Types</span>
+                            <strong><?= dashboardEscape(implode(', ', $consultationTypeNames)) ?></strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <div class="doctor-info-item">
 

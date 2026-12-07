@@ -17,11 +17,13 @@ $patientName = 'Patient';
 $directory = ['availability_known' => false, 'services' => [], 'clinics' => [], 'offerings' => []];
 $profile = null;
 $directoryError = false;
+$typesByDoctor = [];
 
 try {
     $patientService = new PatientService($account);
     $patientService->prefetch(['services_directory', 'profile_personal', 'unread_count']);
     $directory = $patientService->getServicesDirectory();
+    $typesByDoctor = $patientService->getConsultationTypes();
 } catch (Throwable $exception) {
     $directoryError = true;
     http_response_code(503);
@@ -104,6 +106,11 @@ foreach ($servicesList as $svc) {
 
     $isVisible = $matchesSearch && $matchingOfferings !== [];
     $activeOfferings = $matchingOfferings !== [] ? $matchingOfferings : $allServiceOfferings;
+    $offeringTypes = [];
+    foreach ($activeOfferings as $offering) {
+        $offeringTypes += $typesByDoctor[$offering['doctor_code'] ?? ''][$offering['clinic_service_id'] ?? ''] ?? [];
+    }
+    asort($offeringTypes, SORT_NATURAL | SORT_FLAG_CASE);
     $clinicNames = array_values(array_unique(array_map(static function (array $offering) use ($clinicAddresses): string {
         $name = (string) ($offering['clinic_name'] ?? '');
         $address = $clinicAddresses[strtolower((string) ($offering['clinic_id'] ?? ''))] ?? '';
@@ -163,6 +170,7 @@ foreach ($servicesList as $svc) {
         'service_code' => $sCode,
         'name' => $sName,
         'description' => $sDesc,
+        'consultation_types' => $offeringTypes,
         'clinics' => $clinicNames,
         'doctor_count' => count($doctorCodes),
         'has_open_slots' => $hasOpen,
@@ -306,6 +314,12 @@ ob_start();
                     <?php endif; ?>
 
                     <dl class="patient-service-card__meta">
+                        <?php if ($card['consultation_types'] !== []): ?>
+                            <div>
+                                <dt>Consultation Types</dt>
+                                <dd><?= dashboardEscape(implode(', ', $card['consultation_types'])) ?></dd>
+                            </div>
+                        <?php endif; ?>
                         <div>
                             <dt>Clinics</dt>
                             <dd><?= dashboardEscape(implode(', ', $card['clinics'])) ?></dd>

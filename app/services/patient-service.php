@@ -2459,17 +2459,65 @@ final class PatientService
         return $dates[$appointmentDate] ?? [];
     }
 
-    // Create an appointment using the existing Supabase RPC.
+    /** @return array<string, array<string, array<string, string>>> */
+    public function getConsultationTypes(): array
+    {
+        if (getenv('CLINIC_PATIENT_CONSULTATION_TYPES_ENABLED') !== '1') {
+            return [];
+        }
+
+        $rows = $this->requestAppointmentRows('rpc/list_patient_consultation_types', []);
+        $types = [];
+        foreach ($rows as $row) {
+            $types[$row['doctor_code']][$row['clinic_service_id']][$row['consultation_type_id']]
+                = $row['consultation_type_name'];
+        }
+        return $types;
+    }
+
+    /** @return array<string, string> */
+    public function getBookedConsultationTypes(array $appointmentIds): array
+    {
+        if (getenv('CLINIC_PATIENT_CONSULTATION_TYPES_ENABLED') !== '1' || $appointmentIds === []) {
+            return [];
+        }
+        $profile = $this->getProfile();
+        if ($profile === null) {
+            return [];
+        }
+
+        $types = [];
+        foreach (array_chunk($appointmentIds, 50) as $batch) {
+            $rows = $this->requestAppointmentRows('appointments', [
+                'select' => 'id,consultation_type_name',
+                'id' => 'in.(' . implode(',', $batch) . ')',
+                'patient_id' => 'eq.' . $profile['id'],
+            ]);
+            foreach ($rows as $row) {
+                if (is_string($row['consultation_type_name'] ?? null)) {
+                    $types[$row['id']] = $row['consultation_type_name'];
+                }
+            }
+        }
+        return $types;
+    }
+
+    // Preserve the existing booking RPC for appointments without a selected type.
     public function bookAppointment(
         string $requestId,
         string $slotId,
         string $clinicServiceId,
-        ?string $reason = null
+        ?string $reason = null,
+        ?string $consultationTypeId = null
     ): string {
         $uuidPattern =
             '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD';
 
-        foreach ([$requestId, $slotId, $clinicServiceId] as $id) {
+        $ids = [$requestId, $slotId, $clinicServiceId];
+        if ($consultationTypeId !== null) {
+            $ids[] = $consultationTypeId;
+        }
+        foreach ($ids as $id) {
             if (!preg_match($uuidPattern, $id)) {
                 throw new InvalidArgumentException(
                     'Invalid appointment booking information.'
@@ -2496,15 +2544,21 @@ final class PatientService
             );
         }
 
+        $rpc = '/rest/v1/rpc/book_doctor_appointment';
+        $parameters = [
+            'request_id' => $requestId,
+            'slot' => $slotId,
+            'clinic_service' => $clinicServiceId,
+            'reason' => $reason,
+        ];
+        if ($consultationTypeId !== null) {
+            $rpc .= '_with_type';
+            $parameters['consultation_type'] = $consultationTypeId;
+        }
         $appointmentId = $this->mutationClient()->request(
             'POST',
-            '/rest/v1/rpc/book_doctor_appointment',
-            [
-                'request_id' => $requestId,
-                'slot' => $slotId,
-                'clinic_service' => $clinicServiceId,
-                'reason' => $reason,
-            ],
+            $rpc,
+            $parameters,
             $this->accessToken
         );
 

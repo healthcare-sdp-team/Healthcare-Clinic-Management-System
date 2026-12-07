@@ -44,6 +44,7 @@ try {
     } else {
         $patientName = trim($profile['full_name']) ?: $patientName;
 
+        $bookedTypes = $patientService->getBookedConsultationTypes(array_column($appointmentsBundle['appointments'], 'id'));
         foreach ($appointmentsBundle['appointments'] as $record) {
             $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
             $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
@@ -52,6 +53,7 @@ try {
                 'reference' => $record['appointment_code'],
                 'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
                 'service' => $record['service_name'] ?? 'Service unavailable',
+                'consultation_type' => $bookedTypes[$record['id']] ?? null,
                 'clinic' => $record['clinic_name'] ?? 'Clinic unavailable',
                 'date' => $start->format('d M Y'),
                 'date_ymd' => $start->format('Y-m-d'),
@@ -568,6 +570,9 @@ ob_start();
                                             $appointment['service']
                                         ) ?>
                                     </p>
+                                    <?php if ($appointment['consultation_type'] !== null): ?>
+                                        <p><?= dashboardEscape($appointment['consultation_type']) ?></p>
+                                    <?php endif; ?>
 
                                     <span class="appointment-reference">
 

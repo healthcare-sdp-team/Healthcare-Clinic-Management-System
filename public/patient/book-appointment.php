@@ -54,6 +54,8 @@ function bookingSlotLabel(
 
 $doctorCode = bookingInput($input, 'code');
 $clinicServiceId = bookingInput($input, 'clinic_service');
+$consultationTypeId = bookingInput($input, 'consultation_type');
+$consultationTypes = [];
 $appointmentDate = bookingInput($input, 'appointment_date');
 $slotId = bookingInput($input, 'slot_id');
 $reason = $isPost ? bookingInput($input, 'reason') : '';
@@ -92,6 +94,7 @@ if ($isPost) {
 
     if ($action === 'edit') {
         $clinicServiceId = '';
+        $consultationTypeId = '';
         $appointmentDate = '';
         $slotId = '';
         $reason = '';
@@ -100,6 +103,7 @@ if ($isPost) {
             unset($_SESSION['patient_booking_preview']);
             if (($pending['expires_at'] ?? 0) >= time()) {
                 $clinicServiceId = $pendingData['clinic_service'];
+                $consultationTypeId = $pendingData['consultation_type'] ?? '';
                 $appointmentDate = $pendingData['appointment_date'];
                 $slotId = $pendingData['slot_id'];
                 $reason = $pendingData['reason'];
@@ -116,6 +120,9 @@ if ($isPost) {
         }
 
         if ($clinicServiceId !== bookingInput($input, 'previous_clinic_service')) {
+            if ($action !== 'preview') {
+                $consultationTypeId = '';
+            }
             $appointmentDate = '';
             $slotId = '';
         } elseif ($appointmentDate !== bookingInput($input, 'previous_appointment_date')) {
@@ -199,6 +206,11 @@ try {
             $slotId = '';
         }
 
+        $consultationTypes = $patientService->getConsultationTypes()[$selectedDoctor['doctor_code']][$clinicServiceId] ?? [];
+        $validConsultationType = $consultationTypeId === ''
+            ? $consultationTypes === []
+            : isset($consultationTypes[$consultationTypeId]);
+
         // Confirm only a previously reviewed booking.
         if ($isPost && $action === 'confirm') {
 
@@ -214,6 +226,9 @@ try {
                 'reason' => $reason,
                 'request_id' => $requestId,
             ];
+            if ($consultationTypeId !== '') {
+                $submitted['consultation_type'] = $consultationTypeId;
+            }
 
             if (
                 !is_array($pending) ||
@@ -223,6 +238,8 @@ try {
                 $error = 'Please preview your appointment again.';
             } elseif ($selectedService === null) {
                 $error = 'The selected service is unavailable.';
+            } elseif (!$validConsultationType) {
+                $error = 'Please select an available consultation type and preview the appointment again.';
             } else {
 
                 $appointmentId =
@@ -230,7 +247,8 @@ try {
                         $requestId,
                         $slotId,
                         $clinicServiceId,
-                        $reason
+                        $reason,
+                        $consultationTypeId !== '' ? $consultationTypeId : null
                     );
 
                 $_SESSION['patient_booking_success'] = [
@@ -288,6 +306,10 @@ try {
 
                 $error = 'Please select a valid clinic service.';
 
+            } elseif (!$validConsultationType) {
+
+                $error = 'Please select an available consultation type.';
+
             } elseif ($selectedSlot === null) {
 
                 $error = 'Please select an available time slot.';
@@ -312,6 +334,9 @@ try {
                     ],
                     'expires_at' => time() + 900,
                 ];
+                if ($consultationTypeId !== '') {
+                    $_SESSION['patient_booking_preview']['data']['consultation_type'] = $consultationTypeId;
+                }
 
                 $showPreview = true;
             }
@@ -332,6 +357,11 @@ try {
         http_response_code(409);
         $error = 'This appointment slot is no longer available. '
             . 'Please select another slot.';
+
+    } elseif ($exception->apiCode === '22023' && getenv('CLINIC_PATIENT_CONSULTATION_TYPES_ENABLED') === '1') {
+
+        http_response_code(422);
+        $error = 'The booking selection is no longer valid. Please check the clinic service and consultation type.';
 
     } else {
 
@@ -640,6 +670,10 @@ ob_start();
                 <form method="post"
                       action="/patient/book-appointment.php">
 
+                    <?php if ($consultationTypeId !== ''): ?>
+                        <p>Consultation type: <strong><?= dashboardEscape($consultationTypes[$consultationTypeId] ?? 'Unavailable') ?></strong></p>
+                    <?php endif; ?>
+
                     <input type="hidden" name="csrf"
                            value="<?= dashboardEscape(
                                AuthService::csrf()
@@ -648,6 +682,7 @@ ob_start();
                     <?php foreach ([
                         'code' => $doctorCode,
                         'clinic_service' => $clinicServiceId,
+                        'consultation_type' => $consultationTypeId,
                         'appointment_date' => $appointmentDate,
                         'slot_id' => $slotId,
                         'reason' => $reason,
@@ -753,6 +788,20 @@ ob_start();
                                 <?= empty($services) ? 'disabled' : '' ?>>
                             <span class="ui-btn__text">Show Available Dates</span>
                         </button>
+
+                        <?php if ($consultationTypes !== []): ?>
+                            <div class="booking-field">
+                                <label for="consultation-type">Consultation Type</label>
+                                <select id="consultation-type" name="consultation_type" class="patient-form-select" required>
+                                    <option value="">Select consultation type</option>
+                                    <?php foreach ($consultationTypes as $id => $name): ?>
+                                        <option value="<?= dashboardEscape($id) ?>" <?= $id === $consultationTypeId ? 'selected' : '' ?>>
+                                            <?= dashboardEscape($name) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
 
                         <?php if (empty($services)): ?>
 

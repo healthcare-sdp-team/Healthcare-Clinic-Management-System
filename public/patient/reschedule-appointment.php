@@ -97,6 +97,7 @@ try {
     $patientService = new PatientService($account);
     $appointment = $patientService->getRescheduleContext($reference);
     if ($appointment !== null) {
+        $bookedTypes = $patientService->getBookedConsultationTypes([$appointment['id']]);
         $patientName = trim((string) ($appointment['patient_name'] ?? '')) ?: $patientName;
         if (PatientService::canRescheduleAppointment($appointment)) {
             $availableDates = $patientService->getRescheduleAvailableDates($appointment);
@@ -222,6 +223,9 @@ ob_start();
                     <div><dt>Doctor</dt><dd><?= dashboardEscape((string) ($appointment['doctor_name'] ?? 'Doctor')) ?></dd></div>
                     <div><dt>Clinic</dt><dd><?= dashboardEscape((string) ($appointment['clinic_name'] ?? 'Clinic')) ?></dd></div>
                     <div><dt>Service</dt><dd><?= dashboardEscape((string) ($appointment['service_name'] ?? 'Service')) ?></dd></div>
+                    <?php if (isset($bookedTypes[$appointment['id']])): ?>
+                        <div><dt>Consultation Type</dt><dd><?= dashboardEscape($bookedTypes[$appointment['id']]) ?></dd></div>
+                    <?php endif; ?>
                     <div><dt>Current Date</dt><dd><?= dashboardEscape($currDateText) ?></dd></div>
                     <div><dt>Current Time</dt><dd><?= dashboardEscape($currTimeText) ?></dd></div>
                     <div><dt>Status</dt><dd><span class="patient-status patient-status-<?= dashboardEscape((string) $appointment['status']) ?>"><?= dashboardEscape(ucfirst(str_replace('_', ' ', (string) $appointment['status']))) ?></span></dd></div>
