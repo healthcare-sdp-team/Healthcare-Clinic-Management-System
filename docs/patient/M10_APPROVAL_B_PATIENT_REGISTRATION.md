@@ -54,3 +54,72 @@ The revised draft ran in an explicit rollback transaction in the disposable Supa
 Compare both exact signatures and owning role, the absence or exact definition of the intent table and indexes, RLS and all table/function grants, the catalog body and ACL, doctor_internal.is_directory_doctor and doctor_internal.eligible_service, profile preference column defaults and checks, and audit actor and action compatibility. If any expected new object exists or any dependency differs from the reviewed baseline, stop preparation and reconcile the definitions before approving a migration. IF NOT EXISTS only controls DDL execution. It provides no structural validation.
 
 The M10.2 hosted read-only catalog confirmed both provisioning signatures and the intent table are absent. The existing preference catalog is postgres-owned with EXECUTE for postgres and authenticated. Its body hash fae918c8a1bcd11130084636af5c88d6 matches the repository migration. Both doctor_internal dependencies exist and are postgres-only. Profile preference foreign keys are independent. Reminders default to true with a 24-hour lead, with a nullable lead and consistency/allowed-value constraints. audit_logs.actor_id is required. See the [exact before-and-after patch](m10-registration-m102.patch).
+
+## M10.3 direct expiry recovery
+
+The unstaged Patient PHP change reuses an expired initiated intent on a fresh attempt when its normalized email and stored preferences match and it is still unbound. It reuses the original intent UUID in Auth metadata, so an Auth result lost across the request boundary cannot leave a successful identity bound to a superseded intent. A same-attempt retry can also create the Auth identity on the original initiated intent. Any successful identity still passes the existing email, Auth confirmation, direct-signup metadata and intent checks before the guarded expiry renewal. Bound intents require successful password authentication to resume. Consumed and revoked intents are ineligible for renewal. Existing unrelated Auth identities remain protected by password/metadata checks and Auth email uniqueness.
+
+This is intent reuse. A fresh attempt requesting different preferences still fails safely and requires a lifecycle design that preserves the original Auth binding. Concurrent contenders reuse the same intent, and Auth email uniqueness and the provisioning intent row lock provide the database guards. True concurrent gateway requests were not tested.
+
+The mock suite verified same-preference expiry recovery, different-preference rejection, expired bound recovery and rejection without password proof, recovery when Auth created the identity but lost its response, and recovery after provisioning failure. The previous disposable SQL rollback/idempotence scenarios remain separate evidence. Live direct signup/login, real concurrency, and create-then-deactivate replay for the new runtime change remain pending. The registration SQL and checksum did not change. Mailbox ownership remains unverified.
+
+## M10.4 registration recovery outcome
+
+The Patient-only signup form now tells a returning user to retry with the original email, password and appointment preferences, or sign in if the account already exists. The text applies to the existing conflict response and does not confirm that a particular email or intent exists. There is no safe new intent for a different-preference retry on the current contract while Auth creation might still be in flight. The original metadata and preferences are preserved. The 31 mocked checks passed again. The exact SQL was applied and rolled back in disposable PostgreSQL to check both provisioning ACLs. This verified grants for service_role and denial to anon and authenticated at the database privilege level. It does not count as signed HTTP or concurrency evidence. The registration SQL and checksum are unchanged and hosted deployment remains outside the approval.
+
+## M10.4 live registration matrix
+
+The live checks used the disposable gateway at 127.0.0.1:55321. The deployed disposable provisioning dependencies were used for these PHP workflow checks. The exact review SQL was independently applied in a rollback-only ACL rehearsal.
+
+| ID | Case | Result and evidence |
+|---|---|---|
+| REG-TC01 | Direct signup | PASS, disposable Auth and provisioning succeeded. |
+| REG-TC02 | Immediate login | PASS, GoTrue issued an access token after signup. |
+| REG-TC03 | Invalid input | PASS, PHP validation rejected an invalid email before sending a signup request. |
+| REG-TC04 | Duplicate email | PASS, direct registration returned conflict. |
+| REG-TC05 | Expired unbound | PASS, same-preference direct recovery succeeded. |
+| REG-TC06 | Expired bound | PASS, original password recovered and provisioned the identity. |
+| REG-TC07 | Incorrect password | PASS, bound retry returned conflict. |
+| REG-TC08 | Lost Auth response | PASS, a committed Auth creation response was suppressed locally. Same-attempt retry succeeded with one profile and audit. |
+| REG-TC09 | Unrelated identity | PASS, conflicting identity returned conflict. |
+| REG-TC10 | Different preferences | PASS, rejected with conflict before a same-preference retry succeeded. |
+| REG-TC11 | Concurrent recovery | PASS, two simultaneous workers returned success with one consumed intent, one profile and one creation audit. The first run exposed a transient losing-request error, fixed by password-bound reconciliation after Auth errors. |
+| REG-TC12 | Concurrent provisioning | PASS, two simultaneous RPC workers returned success with one profile and one creation audit. |
+| REG-TC13 | Auth failure and retry | PASS, injected pre-Auth failure returned 503 and retry succeeded against the real gateway. |
+| REG-TC14 | Lost provisioning response | PASS, successful backend response was suppressed. Retry using the same attempt and password replayed the consumed result. |
+| REG-TC15 | Consumed replay | PASS, another real service RPC retry retained one profile and one creation audit. |
+| REG-TC16 | Create and deactivate preference | PASS in disposable PostgreSQL with the exact proposal. After a successful registration using an eligible offering, service deactivation did not prevent replay or change the profile. |
+| REG-TC17 | Transaction rollback | PASS in disposable PostgreSQL. The injected audit failure rolled back account, profile, audit and intent binding. |
+| REG-TC18 | Revoked intent | PASS, direct signup refused the attempt. |
+| REG-TC19 | Exact preferences | PASS, authenticated profile read confirmed enabled reminders and the requested 48-hour lead. |
+| REG-TC20 | Anonymous and authenticated direct denial | PASS at the live gateway. Default RPC HTTP 401 anonymous and 403 authenticated. The exact-proposal ACL rehearsal checked both RPCs. |
+
+A consumed intent can be looked up only by the same server-side attempt ID and email. Password and trusted Auth metadata checks still apply. Retries of that consumed attempt reuse the existing result and skip renewal. The new runtime preserves the generic conflict behavior for fresh duplicate requests and explains how to resume with the original choices.
+
+## M10.5 deployment readiness and preflight
+
+### Hosted preflight (`healthcare-development` / `xkpikqcytpfjezzgaxgf`)
+
+Read-only hosted inspection confirmed:
+- `public.patient_registration_intents` is absent (`NULL`).
+- `public.provision_patient_account(uuid,text,date,text,text,text)` is absent (`NULL`).
+- `public.provision_patient_account_with_preferences(uuid,text,date,text,text,text,uuid,uuid,boolean,integer)` is absent (`NULL`).
+- `public.list_eligible_preference_options()` exists with `prosrc` MD5 `fae918c8a1bcd11130084636af5c88d6` and ACL `{postgres=X/postgres,authenticated=X/postgres}` (missing `service_role` EXECUTE).
+- Current hosted ledger contains 21 applied versions through `20261217000001` (`m10_patient_clinic_locations`).
+
+### Shared client scope and regression
+
+- `app/services/supabase-client.php` (`getActiveRegistrationIntentByEmail`) is called only by `RegistrationService::registerDirect()` and `tests/patient-registration-mocked.php`; it does not affect Doctor, Administrator, or Receptionist workflows.
+- `tests/patient-registration-mocked.php` passed 31/31 checks; PHP lint passed on `app/services/registration-service.php`, `app/services/supabase-client.php`, `public/auth/register.php`, and `tests/patient-registration-mocked.php`.
+- The unstaged registration runtime changes remain uncommitted pending hosted database deployment and runtime acceptance.
+
+### Exact hosted migration candidate
+
+- **Source proposal** (kept outside `supabase/migrations/` until hosted approval): [m10-registration-proposal.sql](m10-registration-proposal.sql)
+- **SHA-256**: `B325784F8B915F62C3B0E56D1DEADBC31DECE3E665D8523930151A2555FB6409`
+- **Target versioned filename when approved**: `supabase/migrations/20261217000002_m10_patient_registration.sql` (must preserve LF line endings so SHA-256 remains `B325784F8B915F62C3B0E56D1DEADBC31DECE3E665D8523930151A2555FB6409`).
+- **Disposable verification**: Executed cleanly in a `BEGIN ... ROLLBACK` transaction against `supabase_db_clinic-patient-012-iso`.
+- **Trusted runtime configuration**: Requires server-side provisioning credentials configured in the runtime environment outside Git (must NOT be added to the existing read-only hosted verification runtime on `localhost:19094`).
+- **Expected changes & ledger**: Creates `public.patient_registration_intents` + indexes + RLS, installs both `provision_patient_account*` RPCs (`service_role` EXECUTE only), grants `service_role` EXECUTE on `list_eligible_preference_options()`, and records version `20261217000002` in `supabase_migrations.schema_migrations`.
+- **Dry-run & rollback**: Dry-run via `npx.cmd supabase@3.4.0 db push --dry-run --remote=xkpikqcytpfjezzgaxgf` before applying; rollback via separately approved migration revoking `service_role` EXECUTE on both provisioning RPCs and `list_eligible_preference_options()` and revoking `service_role` SELECT/INSERT/UPDATE on `patient_registration_intents` in one transaction while retaining audit/profile records.
+- **Security note**: Mailbox ownership remains unverified under the approved simplified direct-registration scope. Hosted deployment and hosted test-account creation remain unapproved.
