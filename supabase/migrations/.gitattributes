@@ -1,3 +1,4 @@
 /20261217000001_m10_patient_clinic_locations.sql text eol=lf
 /20261217000002_m10_patient_registration.sql text eol=lf
 /20261217000003_m10_shared_session_security.sql text eol=lf
+/20261217000004_m10_patient_reminder_activation.sql text eol=lf
