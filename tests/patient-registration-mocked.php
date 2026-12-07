@@ -751,6 +751,7 @@ runTest('Direct signup retries a failed provision using only the original passwo
 
         public function renewDirectPatientRegistrationIntent(string $id, string $userId): void
         {
+            assertEqual('bound', $this->intent['status']);
             assertEqual($this->intent['id'], $id);
             assertEqual($this->user['id'], $userId);
         }
@@ -775,6 +776,9 @@ runTest('Direct signup retries a failed provision using only the original passwo
     assertThrows(fn () => $service->registerDirect($profile, $service->generateIntentId()), RegistrationSupabaseException::class);
     assertEqual(1, $client->authCreations);
 
+    $client->intent['status'] = 'bound';
+    $client->intent['auth_user_id'] = $client->user['id'];
+    $client->intent['expires_at'] = gmdate(DATE_ATOM, time() - 60);
     $client->responses['POST /auth/v1/token'] = ['access_token' => 'test-session'];
     $client->responses['GET /auth/v1/user'] = $client->user;
     $service->registerDirect($profile, $service->generateIntentId());
@@ -784,6 +788,107 @@ runTest('Direct signup retries a failed provision using only the original passwo
         ['/auth/v1/token?grant_type=password', '/auth/v1/user', '/auth/v1/logout?scope=local'],
         array_column($client->callLog, 'path')
     );
+    $client->intent['status'] = 'consumed';
+    $service->registerDirect($profile, $client->intent['id']);
+    assertEqual(1, $client->authCreations);
+    assertEqual(3, $client->provisionCalls);
+});
+
+runTest('Direct signup reuses an expired unbound intent with its exact preferences', function () {
+    $client = new class extends MockSupabaseClient {
+        public array $intent;
+        public int $creations = 0;
+        public bool $loseCreationResponse = false;
+        private array $user = [];
+        private string $uid = '5eea1577-6f4e-4471-bf7c-6f51d9c2024d';
+
+        public function getActiveRegistrationIntentByEmail(string $email): array
+        {
+            return $this->intent;
+        }
+
+        public function getRegistrationIntentById(string $id): array
+        {
+            assertEqual($this->intent['id'], $id);
+            return $this->intent;
+        }
+
+        public function request(string $method, string $path, mixed $body = null, ?string $accessToken = null): mixed
+        {
+            if ($path === '/auth/v1/token?grant_type=password') {
+                if ($this->user === [] || ($body['password'] ?? null) !== 'ValidPassword123!') {
+                    throw new SupabaseException('Invalid credentials', 400, apiCode: 'invalid_credentials');
+                }
+                return ['access_token' => 'test-session'];
+            }
+            return $path === '/auth/v1/user' ? $this->user : [];
+        }
+
+        public function createPatientAuthUserWithIntent(string $email, string $password, string $name, string $id, bool $direct): array
+        {
+            assertEqual($this->intent['id'], $id);
+            assertEqual(true, $direct);
+            $this->creations++;
+            $this->user = [
+                'id' => $this->uid,
+                'email' => $email,
+                'email_confirmed_at' => gmdate(DATE_ATOM),
+                'app_metadata' => [
+                    'registration_channel' => 'patient_self_signup',
+                    'registration_intent_id' => $id,
+                    'patient_direct_registration' => true,
+                ],
+            ];
+            if ($this->loseCreationResponse) {
+                throw new SupabaseException('Auth creation response unavailable', 503);
+            }
+            return $this->user;
+        }
+
+        public function renewDirectPatientRegistrationIntent(string $id, string $userId): void
+        {
+            assertEqual($this->intent['id'], $id);
+            assertEqual($this->uid, $userId);
+            $this->intent['expires_at'] = gmdate(DATE_ATOM, time() + 3600);
+        }
+
+        public function provisionPatientAccountWithPreferences(array $payload): array
+        {
+            assertEqual($this->uid, $payload['p_account_id']);
+            assertEqual(24, $payload['p_reminder_lead_hours']);
+            return ['status' => 'provisioned', 'account_id' => $this->uid];
+        }
+    };
+    $service = createTestService($client);
+    $profile = $service->validate([
+        'full_name' => 'Registration Test', 'date_of_birth' => '1992-03-16', 'gender' => 'Other',
+        'phone' => '0771234567', 'email' => 'direct@example.com',
+        'password' => 'ValidPassword123!', 'confirm_password' => 'ValidPassword123!',
+    ]);
+    $client->intent = [
+        'id' => $service->generateIntentId(),
+        'email_normalized' => $profile['email'],
+        'expires_at' => gmdate(DATE_ATOM, time() - 60),
+        'status' => 'initiated',
+        'pending_preferences' => [
+            'reminder_lead_hours' => 24, 'appointment_reminders_enabled' => true,
+            'preferred_service_id' => null, 'preferred_clinic_id' => null,
+        ],
+    ];
+    $attempt = $service->generateIntentId();
+    assertThrows(
+        fn () => $service->registerDirect(array_replace($profile, ['reminder_lead_hours' => 48]), $attempt),
+        RegistrationSupabaseException::class
+    );
+    assertEqual(0, $client->creations);
+    $client->intent['status'] = 'bound';
+    assertThrows(fn () => $service->registerDirect($profile, $attempt), RegistrationSupabaseException::class);
+    assertEqual(0, $client->creations);
+    $client->intent['status'] = 'initiated';
+    $client->loseCreationResponse = true;
+    $service->registerDirect($profile, $attempt);
+    assertEqual(1, $client->creations);
+    assertEqual(true, strtotime($client->intent['expires_at']) > time());
 });
 
 echo "\n=== Summary: $passedCount passed, $failedCount failed ===\n";

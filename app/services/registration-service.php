@@ -306,7 +306,7 @@ final class RegistrationService
         ]));
 
         try {
-            $intent = $client->getActiveRegistrationIntentByEmail($email);
+            $intent = $client->getActiveRegistrationIntentByEmail($email, $attemptId);
             if ($intent === null) {
                 $client->createRegistrationIntent($attemptId, $email, 86400, $preferences);
                 try {
@@ -326,13 +326,39 @@ final class RegistrationService
                 $intentId = (string) ($intent['id'] ?? '');
                 $user = $this->authenticateDirectRegistration($client, $email, $validated['password']);
                 if ($user === null) {
-                    if ($intentId !== $attemptId || ($intent['auth_user_id'] ?? null) !== null
-                        || strtotime((string) ($intent['expires_at'] ?? '')) <= time()) {
+                    if (($intent['status'] ?? null) !== 'initiated' || ($intent['auth_user_id'] ?? null) !== null) {
                         throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
                     }
-                    $user = $client->createPatientAuthUserWithIntent(
-                        $email, $validated['password'], $validated['full_name'], $intentId, true
-                    );
+                    if ($intentId !== $attemptId) {
+                        $storedIntent = $client->getRegistrationIntentById($intentId);
+                        $expiry = strtotime((string) ($storedIntent['expires_at'] ?? ''));
+                        $storedPreferences = $storedIntent['pending_preferences'] ?? null;
+                        $requestedPreferences = $preferences;
+                        if (is_array($storedPreferences)) {
+                            ksort($storedPreferences);
+                            ksort($requestedPreferences);
+                        }
+                        if ($expiry === false || $expiry > time()
+                            || ($storedIntent['status'] ?? null) !== 'initiated'
+                            || ($storedIntent['auth_user_id'] ?? null) !== null
+                            || ($storedIntent['email_normalized'] ?? null) !== $email
+                            || $storedPreferences !== $requestedPreferences) {
+                            throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                        }
+                    }
+                    // Reuse the original intent so a delayed Auth response cannot bind an obsolete intent.
+                    // Auth's unique email constraint arbitrates concurrent identity creation.
+                    try {
+                        $user = $client->createPatientAuthUserWithIntent(
+                            $email, $validated['password'], $validated['full_name'], $intentId, true
+                        );
+                    } catch (SupabaseException $creationError) {
+                        // A concurrent request may have created this identity before this response failed.
+                        $user = $this->authenticateDirectRegistration($client, $email, $validated['password']);
+                        if ($user === null) {
+                            throw $creationError;
+                        }
+                    }
                 }
             }
 
@@ -354,7 +380,9 @@ final class RegistrationService
                     || (($storedIntent['auth_user_id'] ?? null) !== null && $storedIntent['auth_user_id'] !== $userId)) {
                     throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
                 }
-                $client->renewDirectPatientRegistrationIntent($intentId, $userId);
+                if ($storedIntent['status'] !== 'consumed') {
+                    $client->renewDirectPatientRegistrationIntent($intentId, $userId);
+                }
                 // Reuse the choices bound to this Auth identity before the first provisioning attempt.
                 $preferences = is_array($storedIntent['pending_preferences'] ?? null)
                     ? $storedIntent['pending_preferences'] : [];

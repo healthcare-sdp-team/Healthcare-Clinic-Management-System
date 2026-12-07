@@ -422,10 +422,15 @@ final class SupabaseClient
         return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
     }
 
-    public function getActiveRegistrationIntentByEmail(string $normalizedEmail): ?array
+    public function getActiveRegistrationIntentByEmail(string $normalizedEmail, ?string $attemptId = null): ?array
     {
+        $stateFilter = '&status=in.(initiated,bound)';
+        // Direct signup may replay a consumed intent from the same server-side attempt.
+        if ($attemptId !== null && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $attemptId)) {
+            $stateFilter = '&or=(status.in.(initiated,bound),and(status.eq.consumed,id.eq.' . strtolower($attemptId) . '))';
+        }
         $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&email_normalized=eq.'
-            . rawurlencode($normalizedEmail) . '&status=in.(initiated,bound)&order=created_at.desc&limit=1';
+            . rawurlencode($normalizedEmail) . $stateFilter . '&order=created_at.desc&limit=1';
         $rows = $this->provisioningAdminClient()->request('GET', $path);
         return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
     }

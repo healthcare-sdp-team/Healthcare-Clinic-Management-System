@@ -103,7 +103,7 @@ if ($method === 'POST') {
             $statusCode = $exception->getCode();
             if ($statusCode === 409 || $statusCode === 422) {
                 unset($_SESSION['direct_registration_attempt']);
-                $error = 'Registration could not be completed. Check your details or sign in if you already have an account.';
+                $error = 'Registration could not be completed. If you are resuming an earlier signup, use the same email, password and appointment preferences. If you already have an account, sign in.';
                 http_response_code(422);
             } elseif ($statusCode === 503 || $statusCode === 504) {
                 $error = 'Registration could not be completed right now. Submit the form again with the same email and password to resume.';
