@@ -156,3 +156,9 @@ Independent packages are ready for review. Both hosted SQL drafts retain their v
 - [C · Hosted Patient clinic locations](M10_APPROVAL_C_CLINIC_LOCATIONS.md)
 
 No shared authentication contract, hosted SQL, scheduler, notification or support record was changed during closure. The verification reports and review packages are versioned separately from the accepted Patient code. All four manual browser acceptance checks passed as reported by the user. The broader M10 security and hosted readiness items await separate approvals.
+
+## M10.2 independent SQL review
+
+The 215 numbered M10 results remain historical evidence. M10.2 added six rollback-only registration scenarios and a rollback-only clinic role/ACL check. See the three approval packages for scope, exact SQL, gateway readiness and unresolved deployment checks. Registration remains blocked on direct expired-intent recovery and concurrency verification. Clinic UI integration awaits the hosted RPC contract. The shared session replacement remains a review-only draft.
+
+The approved hosted target was queried read-only for definitions, privileges and constraints. The hosted directory and preference catalog bodies matched their repository migrations. Registration and clinic proposal objects remain absent. PHP and JavaScript lint were inapplicable because neither language changed.

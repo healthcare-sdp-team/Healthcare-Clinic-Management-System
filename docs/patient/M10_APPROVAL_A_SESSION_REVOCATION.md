@@ -80,3 +80,34 @@ The helper remains role-neutral and authenticated-only. Server-only provisioning
 2. Validate the versioned, single-object migration in disposable Supabase through the gateway using signed expired JWTs, valid unexpired JWTs after logout and session expiry, invalid and missing session IDs, foreign sessions, inactive accounts, wrong-role RPC calls, valid role sessions and the service-only first-login and provisioning workflows.
 3. After separate hosted deployment approval, dry-run only that reviewed migration via the Supabase CLI against the named reference. Apply the replacement in a transaction, preserving signature, owner, empty search path, volatility and authenticated-only grants. Verify ledger, function definition, privileges and authorized smoke checks. Use synthetic hosted accounts only with separate approval.
 4. Roll back the transaction if validation fails before commit. After commit, a separately authorized rollback migration restores the exact existing definition above and its captured owner and grants in one transaction. This restores the previous revocation defect, so record that explicitly in the rollback decision and recheck each role afterward.
+
+## M10.2 signed gateway verification matrix
+
+The [versioned review SQL](20261217000000_m10_shared_session_security_proposal.sql) contains only the replacement in a transaction. CREATE OR REPLACE retains the owning role and ACL for the existing signature. Before applying, compare the target definition, owner and ACL with the approved baseline.
+
+Repository callers include own-account RLS, shared Doctor/profile/availability policies, combined account access, Patient read bundles, preferences, the directory, appointment rescheduling/cancellation and support. Some Patient RPCs already independently require a live owned session. The central change matters for callers relying solely on the helper and for trusted calls that previously depended on a null floor bypass. Exercise the restricted first-login account projection and server-side password completion with their existing authorization paths.
+
+Run these checks against a disposable gateway using real Auth-issued synthetic sessions and approved gateway fixtures. All signed cases remain pending. The earlier SQL predicate comparison is separate evidence.
+
+| Case | Expected result |
+|---|---|
+| Valid Patient | Own Patient route and read RPC succeed. |
+| Valid Doctor | Authorized Doctor workflow succeeds. |
+| Valid Administrator | Authorized Administrator workflow succeeds. |
+| Valid Receptionist | Authorized Receptionist workflow succeeds. |
+| Expired JWT | Gateway rejects the JWT. |
+| Unexpired JWT, expired session | Protected application access denied. |
+| Unexpired JWT, deleted session | Protected application access denied after logout. |
+| Missing session ID | Protected application access denied. |
+| Malformed session ID | Protected application access denied without a UUID cast error. |
+| Foreign session ID | Protected application access denied. |
+| Inactive account | Protected application access denied. |
+| Wrong-role RPC | RPC denies the otherwise eligible signed session. |
+| Password-session floor | Earlier session denied. Live session at and after the floor allowed. |
+| Staff first login | Regular access denied. Restricted account projection and password completion available. |
+| Staff password-change replacement | Prior session denied. Eligible replacement session succeeds. |
+| Service-role provisioning | Dedicated provisioning proceeds through its server authorization path. |
+
+Auth, database and four role owners must approve the disposable shared replacement, cross-role acceptance and final deployment. The actual helper was left untouched.
+
+The M10.2 read-only hosted catalog confirmed owner postgres and EXECUTE ACL entries for postgres and authenticated. The function body MD5 was 5f1fd74b3df15328690a6cb13b12afb7.

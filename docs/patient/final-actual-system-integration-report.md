@@ -459,3 +459,7 @@ Registration and clinic-location draft checksums were reconfirmed and the user d
 ### M10.1 acceptance and closure
 
 The user subsequently approved M10.1. The accepted Patient corrections and focused regression updates were committed and pushed as `c415d66d181861b4873c4e6156ae1507b80fc161`, verified as the live `feature/patient` head. The two affected suites reran with 27 passing checks, and the existing 215 numbered-check evidence remains in the M10 report. The [session revocation](M10_APPROVAL_A_SESSION_REVOCATION.md), [Patient registration](M10_APPROVAL_B_PATIENT_REGISTRATION.md) and [clinic location](M10_APPROVAL_C_CLINIC_LOCATIONS.md) proposals now have independent review packages. Shared Auth, hosted database state and the reminder scheduler were left intact.
+
+## M10.2 independent SQL review
+
+Registration draft corrections align consumed replay and preference matching across both provisioning paths. Rollback-only registration and clinic role checks ran in the disposable database. The direct expired-intent replacement gap, hosted catalog reconciliation and signed shared-session matrix remain open. The Patient pages and hosted records were preserved. See the [M10 verification report](M10_FINAL_VERIFICATION_REPORT.md) and linked approval packages.

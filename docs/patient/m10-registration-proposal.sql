@@ -66,7 +66,6 @@ DECLARE
     v_existing_status text;
     v_patient_id uuid;
     v_patient_code text;
-    v_profile_created boolean;
 BEGIN
     v_caller_role := COALESCE(
         NULLIF(current_setting('request.jwt.claim.role', true), ''),
@@ -89,7 +88,7 @@ BEGIN
         RAISE EXCEPTION 'Invalid patient provisioning parameters' USING ERRCODE = '22023';
     END IF;
 
-    -- 1. Verify Auth identity exists, is not deleted, is email-confirmed, and carries creation-time intent proof
+    -- 1. Verify Auth identity exists, is not deleted, has an Auth confirmation timestamp, and carries creation-time intent proof
     SELECT email, email_confirmed_at, raw_app_meta_data
     INTO v_auth_email, v_email_confirmed_at, v_app_meta
     FROM auth.users
@@ -101,7 +100,7 @@ BEGIN
     END IF;
 
     IF v_email_confirmed_at IS NULL THEN
-        RAISE EXCEPTION 'Auth email is not verified' USING ERRCODE = '42501';
+        RAISE EXCEPTION 'Auth identity is not confirmed' USING ERRCODE = '42501';
     END IF;
 
     v_intent_id_text := COALESCE(v_app_meta ->> 'registration_intent_id', '');
@@ -127,12 +126,19 @@ BEGIN
     END IF;
 
     IF v_intent.status = 'expired' OR (v_intent.status IN ('initiated', 'bound') AND v_intent.expires_at <= now()) THEN
-        UPDATE public.patient_registration_intents SET status = 'expired' WHERE id = v_intent.id AND status IN ('initiated', 'bound');
         RAISE EXCEPTION 'Registration intent has expired' USING ERRCODE = '42501';
     END IF;
 
     IF v_auth_email IS NULL OR pg_catalog.lower(pg_catalog.btrim(v_auth_email)) IS DISTINCT FROM v_intent.email_normalized THEN
         RAISE EXCEPTION 'Registration intent email mismatch' USING ERRCODE = '42501';
+    END IF;
+
+    -- Match the legacy default payload against stored preferences through the same validator.
+    IF v_intent.pending_preferences IS NOT NULL THEN
+        RETURN public.provision_patient_account_with_preferences(
+            p_account_id, p_full_name, p_date_of_birth, p_gender, p_contact_number, p_address,
+            NULL, NULL, true, 24
+        );
     END IF;
 
     -- Bind the initiated intent using the verified Auth user's creation-time metadata.
@@ -172,14 +178,37 @@ BEGIN
         VALUES (p_account_id, 'patient', 'active', false);
     END IF;
 
-    -- 4. Consume intent atomically
-    IF v_intent.status = 'bound' THEN
-        UPDATE public.patient_registration_intents
-        SET status = 'consumed', consumed_at = now()
-        WHERE id = v_intent.id;
+    IF v_intent.status = 'consumed' THEN
+        SELECT id, patient_code
+        INTO v_patient_id, v_patient_code
+        FROM public.patient_profiles
+        WHERE account_id = p_account_id;
+
+        IF v_patient_id IS NULL THEN
+            RAISE EXCEPTION 'Consumed registration intent cannot provision missing profile' USING ERRCODE = '42501';
+        END IF;
+
+        RETURN pg_catalog.jsonb_build_object(
+            'status', 'provisioned',
+            'account_id', p_account_id,
+            'patient_id', v_patient_id,
+            'patient_code', v_patient_code
+        );
     END IF;
 
-    -- 5. Insert patient_profiles idempotently without overwriting existing profile fields
+    -- Fail safely without consuming the active intent or discarding preferences if a profile already exists
+    IF EXISTS (
+        SELECT 1
+        FROM public.patient_profiles p
+        WHERE p.account_id = p_account_id
+    ) THEN
+        RAISE EXCEPTION 'Patient profile already exists for active registration intent' USING ERRCODE = '23505';
+    END IF;
+
+    UPDATE public.patient_registration_intents
+    SET status = 'consumed', consumed_at = now()
+    WHERE id = v_intent.id;
+
     INSERT INTO public.patient_profiles (
         account_id,
         full_name,
@@ -195,9 +224,7 @@ BEGIN
         p_gender,
         btrim(p_contact_number),
         NULLIF(btrim(COALESCE(p_address, '')), '')
-    )
-    ON CONFLICT (account_id) DO NOTHING;
-    v_profile_created := FOUND;
+    );
 
     SELECT id, patient_code
     INTO v_patient_id, v_patient_code
@@ -208,11 +235,9 @@ BEGIN
         RAISE EXCEPTION 'Patient profile provisioning failed' USING ERRCODE = '50000';
     END IF;
 
-    IF v_profile_created THEN
-        INSERT INTO public.audit_logs (actor_id, action, entity_type, entity_id, changed_fields)
-        VALUES (v_intent.auth_user_id, 'patient_profile_created', 'patient_profile', v_patient_id,
-                ARRAY['full_name', 'date_of_birth', 'gender', 'contact_number', 'address']);
-    END IF;
+    INSERT INTO public.audit_logs (actor_id, action, entity_type, entity_id, changed_fields)
+    VALUES (v_intent.auth_user_id, 'patient_profile_created', 'patient_profile', v_patient_id,
+            ARRAY['full_name', 'date_of_birth', 'gender', 'contact_number', 'address']);
 
     RETURN jsonb_build_object(
         'status', 'provisioned',
@@ -293,33 +318,6 @@ BEGIN
         END IF;
     END IF;
 
-    IF p_preferred_clinic_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1
-        FROM public.clinics c
-        JOIN public.clinic_services cs ON cs.clinic_id = c.id
-        JOIN public.doctor_clinic_assignments a ON a.clinic_service_id = cs.id
-        JOIN public.doctor_profiles d ON d.id = a.doctor_id
-        WHERE c.id = p_preferred_clinic_id
-          AND doctor_internal.is_directory_doctor(d)
-          AND doctor_internal.eligible_service(d.id, c.id, cs.id)
-    ) THEN
-        RAISE EXCEPTION 'Selected preferred clinic is invalid or inactive' USING ERRCODE = '22023';
-    END IF;
-
-    IF p_preferred_service_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1
-        FROM public.healthcare_services s
-        JOIN public.clinic_services cs ON cs.service_id = s.id
-        JOIN public.clinics c ON c.id = cs.clinic_id
-        JOIN public.doctor_clinic_assignments a ON a.clinic_service_id = cs.id
-        JOIN public.doctor_profiles d ON d.id = a.doctor_id
-        WHERE s.id = p_preferred_service_id
-          AND doctor_internal.is_directory_doctor(d)
-          AND doctor_internal.eligible_service(d.id, c.id, cs.id)
-    ) THEN
-        RAISE EXCEPTION 'Selected preferred consultation type is invalid or inactive' USING ERRCODE = '22023';
-    END IF;
-
     SELECT email, email_confirmed_at, raw_app_meta_data
     INTO v_auth_email, v_email_confirmed_at, v_app_meta
     FROM auth.users
@@ -331,7 +329,7 @@ BEGIN
     END IF;
 
     IF v_email_confirmed_at IS NULL THEN
-        RAISE EXCEPTION 'Auth email is not verified' USING ERRCODE = '42501';
+        RAISE EXCEPTION 'Auth identity is not confirmed' USING ERRCODE = '42501';
     END IF;
 
     v_intent_id_text := COALESCE(v_app_meta ->> 'registration_intent_id', '');
@@ -356,7 +354,6 @@ BEGIN
     END IF;
 
     IF v_intent.status = 'expired' OR (v_intent.status IN ('initiated', 'bound') AND v_intent.expires_at <= now()) THEN
-        UPDATE public.patient_registration_intents SET status = 'expired' WHERE id = v_intent.id AND status IN ('initiated', 'bound');
         RAISE EXCEPTION 'Registration intent has expired' USING ERRCODE = '42501';
     END IF;
 
@@ -460,6 +457,33 @@ BEGIN
             'patient_id', v_patient_id,
             'patient_code', v_patient_code
         );
+    END IF;
+
+    IF p_preferred_clinic_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM public.clinics c
+        JOIN public.clinic_services cs ON cs.clinic_id = c.id
+        JOIN public.doctor_clinic_assignments a ON a.clinic_service_id = cs.id
+        JOIN public.doctor_profiles d ON d.id = a.doctor_id
+        WHERE c.id = p_preferred_clinic_id
+          AND doctor_internal.is_directory_doctor(d)
+          AND doctor_internal.eligible_service(d.id, c.id, cs.id)
+    ) THEN
+        RAISE EXCEPTION 'Selected preferred clinic is invalid or inactive' USING ERRCODE = '22023';
+    END IF;
+
+    IF p_preferred_service_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1
+        FROM public.healthcare_services s
+        JOIN public.clinic_services cs ON cs.service_id = s.id
+        JOIN public.clinics c ON c.id = cs.clinic_id
+        JOIN public.doctor_clinic_assignments a ON a.clinic_service_id = cs.id
+        JOIN public.doctor_profiles d ON d.id = a.doctor_id
+        WHERE s.id = p_preferred_service_id
+          AND doctor_internal.is_directory_doctor(d)
+          AND doctor_internal.eligible_service(d.id, c.id, cs.id)
+    ) THEN
+        RAISE EXCEPTION 'Selected preferred consultation type is invalid or inactive' USING ERRCODE = '22023';
     END IF;
 
     -- Fail safely without consuming the active intent or discarding preferences if a profile already exists
