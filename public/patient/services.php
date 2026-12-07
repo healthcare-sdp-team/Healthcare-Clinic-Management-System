@@ -72,6 +72,8 @@ $applyPrefsUrl = '/patient/services.php' . ($hasApplicablePrefs ? '?' . http_bui
     'clinic' => $prefClinicParam,
 ], static fn(string $v): bool => $v !== '')) : '');
 
+$clinicAddresses = isset($patientService) && $directory['offerings'] !== [] ? $patientService->getClinicAddresses() : [];
+
 // Group offerings per service (and filter by clinic + availability)
 $serviceCards = [];
 foreach ($servicesList as $svc) {
@@ -102,7 +104,11 @@ foreach ($servicesList as $svc) {
 
     $isVisible = $matchesSearch && $matchingOfferings !== [];
     $activeOfferings = $matchingOfferings !== [] ? $matchingOfferings : $allServiceOfferings;
-    $clinicNames = array_values(array_unique(array_map(static fn(array $o): string => (string) ($o['clinic_name'] ?? ''), $activeOfferings)));
+    $clinicNames = array_values(array_unique(array_map(static function (array $offering) use ($clinicAddresses): string {
+        $name = (string) ($offering['clinic_name'] ?? '');
+        $address = $clinicAddresses[strtolower((string) ($offering['clinic_id'] ?? ''))] ?? '';
+        return $address === '' ? $name : $name . ' (' . $address . ')';
+    }, $activeOfferings)));
     $doctorCodes = array_values(array_unique(array_map(static fn(array $o): string => (string) ($o['doctor_code'] ?? ''), $activeOfferings)));
 
     $hasOpen = false;

@@ -57,6 +57,8 @@ $search = is_string($_GET['search'] ?? null)
 $specialisation = is_string($_GET['specialisation'] ?? null)
     ? trim($_GET['specialisation']) : '';
 
+$clinicAddresses = isset($patientService) && $directory['offerings'] !== [] ? $patientService->getClinicAddresses() : [];
+
 $clinicParam = is_string($_GET['clinic'] ?? null)
     ? trim($_GET['clinic']) : '';
 
@@ -443,6 +445,13 @@ ob_start();
                     'clinic'
                 )));
                 $docOfferings = $offeringsByDoctor[$doctorCode] ?? [];
+                $doctorAddresses = [];
+                foreach ($docOfferings as $offering) {
+                    $clinicId = strtolower((string) ($offering['clinic_id'] ?? ''));
+                    if (isset($clinicAddresses[$clinicId])) {
+                        $doctorAddresses[$clinicId] = ($offering['clinic_name'] ?? '') . ' · ' . $clinicAddresses[$clinicId];
+                    }
+                }
                 $docOfferingsJson = array_map(static fn(array $o): array => [
                     'cId' => strtolower((string) ($o['clinic_id'] ?? '')),
                     'cCode' => (string) ($o['clinic_code'] ?? ''),
@@ -535,6 +544,9 @@ ob_start();
                         ) ?>
 
                     </p>
+                    <?php if ($doctorAddresses !== []): ?>
+                        <p><?= dashboardEscape(implode(' · ', $doctorAddresses)) ?></p>
+                    <?php endif; ?>
 
                     <?php if ($doctorServices !== []): ?>
                         <p><?= dashboardEscape(implode(', ', $doctorServices)) ?></p>

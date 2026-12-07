@@ -35,6 +35,8 @@ final class PatientService
 
     private ?array $cachedServicesDirectory = null;
 
+    private ?array $cachedClinicAddresses = null;
+
     private bool $preferencesSchemaAvailable = true;
 
     /** @var array<int, array> */
@@ -2031,6 +2033,38 @@ final class PatientService
 
         $this->cachedEligibleServices = $services;
         return $services;
+    }
+
+    public function getClinicAddresses(): array
+    {
+        if ($this->cachedClinicAddresses !== null) {
+            return $this->cachedClinicAddresses;
+        }
+
+        $this->cachedClinicAddresses = [];
+        try {
+            $rows = $this->client->request(
+                'POST', '/rest/v1/rpc/list_patient_clinic_locations', new stdClass(), $this->accessToken
+            );
+        } catch (SupabaseException) {
+            return [];
+        }
+
+        if (!is_array($rows) || !array_is_list($rows)) {
+            return [];
+        }
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $id = $row['clinic_id'] ?? null;
+            $address = $row['address'] ?? null;
+            if (is_string($id) && preg_match(self::PREFERENCE_UUID_PATTERN, $id)
+                && is_string($address) && trim($address) !== '') {
+                $this->cachedClinicAddresses[strtolower($id)] ??= trim($address);
+            }
+        }
+        return $this->cachedClinicAddresses;
     }
 
     public const DIRECTORY_AVAILABILITY_FILTERS = ['', 'has_open_slots', 'today', 'next_7_days'];

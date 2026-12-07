@@ -418,5 +418,30 @@ dirAssert(
     'DIR-20: Doctors page JS filtering keeps booking clinic_service parameter consistent with PHP'
 );
 
+$locationsPath = '/rest/v1/rpc/list_patient_clinic_locations';
+$writeState(['overrides' => [$locationsPath => ['body' => [
+    ['clinic_id' => $clinicAId, 'address' => '  Eligible address  '],
+    ['clinic_id' => $clinicAId, 'address' => 'Repeated address'],
+    ['clinic_id' => $clinicBId, 'address' => '   '],
+    ['clinic_id' => 'invalid', 'address' => 'Invalid identifier'],
+    'malformed row',
+]]]]);
+$locations = new PatientService($account, $client);
+$expectedLocations = [$clinicAId => 'Eligible address'];
+dirAssert(
+    $locations->getClinicAddresses() === $expectedLocations
+    && $locations->getClinicAddresses() === $expectedLocations
+    && substr_count((string) file_get_contents($logFile), "POST $locationsPath\n") === 1,
+    'Clinic addresses use canonical IDs, ignore malformed or repeated rows and make one lookup'
+);
+$writeState(['overrides' => [$locationsPath => ['status' => 503, 'body' => ['code' => 'PGRST503']]]]);
+$unavailableLocations = new PatientService($account, $client);
+dirAssert(
+    $unavailableLocations->getClinicAddresses() === []
+    && $unavailableLocations->getClinicAddresses() === []
+    && substr_count((string) file_get_contents($logFile), "POST $locationsPath\n") === 2,
+    'An unavailable address RPC keeps the clinic-name fallback and does not retry in the same request'
+);
+
 echo "\n=== Patient Services Directory Summary: {$passed} passed, {$failed} failed ===\n";
 exit($failed === 0 ? 0 : 1);

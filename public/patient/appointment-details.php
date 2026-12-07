@@ -167,6 +167,13 @@ if ($input === null || (is_string($input) && $reference === '')) {
             $pageTitle = 'Appointment not found';
             $pageDescription = 'The requested appointment is unavailable.';
         } else {
+            $clinicLabel = $appointment['clinic_name'] ?? 'Unavailable';
+            $clinicAddress = $patientService->getClinicAddresses()[
+                strtolower((string) ($appointment['clinic_id'] ?? ''))
+            ] ?? '';
+            if ($clinicAddress !== '') {
+                $clinicLabel .= ' · ' . $clinicAddress;
+            }
             $timezone = new DateTimeZone('Asia/Colombo');
             $start = (new DateTimeImmutable($appointment['appointment_start']))->setTimezone($timezone);
             $end = (new DateTimeImmutable($appointment['appointment_end']))->setTimezone($timezone);
@@ -231,7 +238,7 @@ if ($input === null || (is_string($input) && $reference === '')) {
             $informationCards = [
                 'Doctor Information' => [
                     ['stethoscope', 'Doctor Name', $appointment['doctor_name'] ?? 'Unavailable'],
-                    ['map-pin', 'Clinic', $appointment['clinic_name'] ?? 'Unavailable'],
+                    ['map-pin', 'Clinic', $clinicLabel],
                     ['heart-pulse', 'Healthcare Service', $appointment['service_name'] ?? 'Unavailable'],
                 ],
                 'Appointment Information' => [

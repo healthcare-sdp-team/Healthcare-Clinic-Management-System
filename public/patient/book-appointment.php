@@ -386,6 +386,22 @@ $profileUrl = '/patient/doctor-profile.php?code='
 $hasDoctorProfileLink = $selectedDoctor !== null || $bookingSucceeded;
 
 $doctorName = $selectedDoctor['full_name'] ?? '';
+$selectedClinicAddress = '';
+if ($selectedService !== null && isset($patientService)) {
+    $clinicAddresses = $patientService->getClinicAddresses();
+    if ($clinicAddresses !== []) {
+        try {
+            foreach ($patientService->getServicesDirectory()['offerings'] ?? [] as $offering) {
+                if (($offering['clinic_service_id'] ?? null) === ($selectedService['clinic_service_id'] ?? null)) {
+                    $selectedClinicAddress = $clinicAddresses[strtolower((string) ($offering['clinic_id'] ?? ''))] ?? '';
+                    break;
+                }
+            }
+        } catch (SupabaseException) {
+            // The booking service still supplies the clinic name.
+        }
+    }
+}
 
 $doctorSpecialisations = implode(
     ', ',
@@ -575,6 +591,9 @@ ob_start();
                                 $selectedService['clinic_name'] ?? ''
                             ) ?>
                         </strong>
+                        <?php if ($selectedClinicAddress !== ''): ?>
+                            <span><?= dashboardEscape($selectedClinicAddress) ?></span>
+                        <?php endif; ?>
                     </div>
 
                     <div>
@@ -902,6 +921,9 @@ ob_start();
                                 ?? 'Not selected'
                             ) ?>
                         </strong>
+                        <?php if ($selectedClinicAddress !== ''): ?>
+                            <span><?= dashboardEscape($selectedClinicAddress) ?></span>
+                        <?php endif; ?>
 
                     </div>
 

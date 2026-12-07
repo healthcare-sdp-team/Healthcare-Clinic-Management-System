@@ -103,6 +103,7 @@ $biography = '';
 $qualifications = [];
 $languages = [];
 $bookingUrl = '';
+$doctorAddresses = [];
 
 if ($selectedDoctor !== null) {
 
@@ -136,6 +137,20 @@ if ($selectedDoctor !== null) {
             array_column($assignments, 'clinic')
         )
     );
+
+    $clinicAddresses = $patientService->getClinicAddresses();
+    if ($clinicAddresses !== []) {
+        try {
+            foreach ($patientService->getServicesDirectory()['offerings'] ?? [] as $offering) {
+                $clinicId = strtolower((string) ($offering['clinic_id'] ?? ''));
+                if (($offering['doctor_code'] ?? null) === $doctorCode && isset($clinicAddresses[$clinicId])) {
+                    $doctorAddresses[$clinicId] = ($offering['clinic_name'] ?? '') . ' · ' . $clinicAddresses[$clinicId];
+                }
+            }
+        } catch (SupabaseException) {
+            // The published clinic names remain available from the doctor profile.
+        }
+    }
 }
 
 ob_start();
@@ -474,6 +489,9 @@ ob_start();
 
                 <?php endif; ?>
 
+                <?php foreach ($doctorAddresses as $clinicAddress): ?>
+                    <p><?= dashboardEscape($clinicAddress) ?></p>
+                <?php endforeach; ?>
                 <?php foreach ($clinicNames as $clinicName): ?>
 
                     <div class="doctor-session-item">
