@@ -1,5 +1,14 @@
 # Cross-role integration matrix
 
+## M11.3B–E implementation status
+
+| Contract | Implementation and current evidence |
+|---|---|
+| Initial consultation notification | Package E review SQL and Patient label prepared. Initial and amended notices, ownership and rollback verified in disposable SQL. Hosted approval and clinical runtime evidence pending. |
+| Distinct consultation type | Package F review SQL and gated Patient directory, profile and booking presentation prepared. Typed booking and legacy compatibility checked in disposable SQL. Owner catalog/assignment decisions and enabled runtime checks pending. |
+| Receptionist check-in and clinic support | Package G forward SQL and separate owner patch prepared. Same appointment check-in/start and canonical clinic reply/status/notice verified in disposable SQL. Full route, concurrent and system-support parity tests remain open. |
+| SUP001 | Hosted read-only state remains Open with 0 messages/events and 2 unread Patient notices. Genuine reply approved, blocked on private System Admin session. Staff rendering and same-appointment comparison remain unexecuted. |
+
 | ID | Producer page / operation | Canonical entity | Consumer page / operation | Evidence and observed result | Status | Owner / next action |
 |---|---|---|---|---|---|---|
 | I01 | Doctor profile and availability.php, profile/schedule/slot workflows | Profiles, assignments, clinic_services, slots | Patient doctors.php, services.php and book-appointment.php, public directory and slot reads | Six eligible assignment rows in metadata estimate, Patient routes loaded and real address visible. No fresh Doctor change witnessed. | CONTRACT VERIFIED — RUNTIME ACCEPTANCE PENDING | Doctor + Patient, compare one authorized existing offering and its slots. |

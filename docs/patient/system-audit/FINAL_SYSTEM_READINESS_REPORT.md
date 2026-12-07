@@ -1,5 +1,13 @@
 # Final system readiness — M11.1
 
+## M11.3B–E update
+
+Package E, F and G review candidates and rollback-only evidence are in the [shared deployment plan](M11_SHARED_MIGRATION_DEPLOYMENT_PLAN.md). The existing Patient runtime remains compatible with the consultation-type flag off. The hosted ledger is unchanged. The six requested report topics are covered by the package, deployment and regression reports.
+
+Full-system readiness remains open. The approved SUP001 reply was not run because a private System Administrator session was unavailable. Doctor and Administrator runtime and a same-appointment comparison remain open. Patient registration needs the managed trusted runtime, current clinical and reminder data are unavailable for genuine acceptance, and the Receptionist and consultation-type releases require owner review and exact hosted deployment approval. M11.4 release work remains gated on these reviews and acceptance decisions.
+
+## M11.1 baseline
+
 The current checkout and hosted contracts support substantial Patient/Doctor/Administrator workflows, and the authorized Patient can load real data. Full integrated system operation is not established. The Patient source implementation remains complete within its approved scope. Dependencies prevent all Patient pages from being verified with genuine cross-role data.
 
 | Area | Readiness |

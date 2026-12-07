@@ -1,0 +1,9 @@
+# M11 cross-role regression
+
+Repository started at Patient HEAD `eb93a40f6f9b04b02dbd85503257f005c130455b`, equal to GitHub. The pre-existing config change and templates were preserved. No team branch was merged. The 16 Patient PHP routes and all 21 FAQ entries remain. The latest 375/768/1440 px FAQ verification is reused from M11.3A.
+
+Fresh verification passed all 16 Patient route PHP lints and PatientService lint. Node syntax checked the static inline scripts on Find Doctors and Book Appointment. Mocked/default-runtime suites passed directory 22, appointment and reschedule 32, read bundles 19, registration 31, preferences 52, inbox navigation 7 and Auth limiter/recovery 16. Bulk notification cases passed. The separate shared Auth optimization harness did not deliver a complete result. Existing isolated default/role guard evidence is distinct from hosted runtime evidence.
+
+Package E/F/G SQL was compiled and exercised in rollback-only disposable transactions, with scope in their individual reports. The changed enabled consultation-type browser flows, all 13 Receptionist routes, simultaneous writes and full Administrator support parity remain pending. Doctor, Admin and System Support redirected signed-out requests to the shared login. Authenticated staff browser checks, SUP001 visibility and same existing appointment across roles remain blocked on privately authorized contexts.
+
+Hosted still has no published consultation or reminder notices. The reminder job is active. Permanent registration runtime and controlled restart, trusted persistent provisioning configuration, genuine prescription/reminder delivery, hosted reverse isolation and additional foreign-record checks, staff compatibility and synthetic-account audit retention are open. No hosted mutations or new accounts occurred.
