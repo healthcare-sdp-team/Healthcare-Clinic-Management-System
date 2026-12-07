@@ -1,0 +1,23 @@
+# Final system readiness — M11.1
+
+The current checkout and hosted contracts support substantial Patient/Doctor/Administrator workflows, and the authorized Patient can load real data. Full integrated system operation is not established. The Patient source implementation remains complete within its approved scope. Dependencies prevent all Patient pages from being verified with genuine cross-role data.
+
+| Area | Readiness |
+|---|---|
+| Patient | 15 fresh authenticated route reads passed; Consultation Details blocked by genuine data. Existing profile, appointment routes, actual clinic addresses, notification state and SUP001 were preserved. |
+| Doctor | Implemented profile, availability, appointments and consultation workflows. Staff runtime remains unexecuted and published Patient data absent. |
+| Administrator | System support, users, monitoring, reports and profile contracts present. Staff runtime remains unexecuted. Canonical clinic support routing missing. |
+| Receptionist | Protected placeholder in the audited runtime. Newer branch is disconnected and has a migration prefix collision. |
+| Shared Auth | Corrected deployed helper and legitimate Patient evidence, with historical disposable staff compatibility. Staff hosted acceptance pending. |
+| Shared database | Hosted ledger and current RPC/catalog checks passed at the documented scope. Receptionist branch schema is absent; no claim of full data integrity beyond the scoped checks. |
+| Appointment and directory | Real Patient data and hosted lifecycle categories present. Staff same-ID comparison and check-in producer pending. |
+| Clinical and prescription | Producer and consumer contracts exist. No genuine published version available. |
+| Support | Separate Patient/System Admin pages share canonical records and IDs. System flow is contract-verified. Clinic/appointment handling is disconnected. |
+| Notifications | Appointment and new support events exist, with zero reminder deliveries. Scheduler success is separate from delivery. |
+| Full runtime / coursework | Open. Staff end-to-end evidence, team integrations, permanent registration runtime and official brief/SRS evidence remain outstanding. |
+
+Counts are separate denominators. Patient runtime route checks: 15 passed, zero HTTP/PHP failures observed, one blocked. Signed-out staff guard checks: three redirects observed, no authenticated staff pass claimed. Authenticated staff route checks: zero run; the inventory contains 19 staff entry points including action/transport/stub paths, so a different action-specific plan is needed. Selected public RPC name existence: 58 present, zero missing. These do not represent whole-system pass rates. Defect register: three High and two Medium confirmed, zero Critical confirmed.
+
+Priority order: reconcile Receptionist migration ordering and canonical routing first; confirm check-in ownership and state transitions; have authorized staff verify the same appointment and SUP001 using preserved records; verify a genuine Doctor publication and prescription; settle the consultation-type contract; verify permanent registration and natural reminder delivery; compare the final evidence with the coursework brief. Existing staff account holders should open the affected read-only pages themselves or provide an already authorized session. No passwords or new hosted data are needed for the read-only comparisons.
+
+Reports: [functional audit](FULL_SYSTEM_FUNCTIONAL_AUDIT.md), [page inventory](COMPLETE_ROLE_PAGE_INVENTORY.md), [cross-role matrix](CROSS_ROLE_INTEGRATION_MATRIX.md), [support architecture](PATIENT_ADMIN_SUPPORT_INTEGRATION_AUDIT.md), [database data flow](ACTUAL_DATABASE_DATA_FLOW_AUDIT.md), [defects and ownership](SYSTEM_DEFECTS_AND_MISSING_INTEGRATIONS.md). Await review before corrections or M12.
