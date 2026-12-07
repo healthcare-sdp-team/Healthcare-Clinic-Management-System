@@ -29,3 +29,7 @@ Reuse REM-TC01–REM-TC12. The actual automatic pg_cron run 1056 on 7 December 2
 ## M10.7 hosted activation
 
 The approved 20261217000004 migration applied alone and is the final hosted ledger entry. The fresh due estimate was zero. Hosted job 4 is active on */5 * * * * as postgres. The owner-only private generator has its empty search path. Doctor jobs 1 and 2 retained their names, schedules and roles. Actual automatic run 15990 succeeded at 22:00:00 Asia/Colombo on 7 December 2026 and took 0.021194 seconds. The cron return message was 1 row, which describes the function result row. The independent notification aggregate found zero reminder notifications and zero duplicates. Hosted notification delivery remains pending a genuine eligible appointment. The generator was not invoked manually.
+
+## M10.8 operational verification
+
+Hosted job 4 is the only Patient reminder job and remains active every five minutes as postgres. The generator ACL remains owner-only and Doctor jobs are unchanged. The latest observed run was 15996 at 22:05 on 7 December 2026 Asia/Colombo, succeeded in 21.996 ms. The hosted estimate was zero due, with zero reminder notifications and zero duplicate groups. HOSTED SCHEDULER VERIFIED — DELIVERY AWAITING GENUINE ELIGIBLE APPOINTMENT. Disposable run 1056 and REM-TC01–12 remain the delivery and eligibility evidence.

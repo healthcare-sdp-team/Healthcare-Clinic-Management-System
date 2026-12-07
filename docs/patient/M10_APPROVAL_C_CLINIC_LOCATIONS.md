@@ -95,3 +95,7 @@ Package C was committed to `feature/patient` in two incremental commits (`2e9d81
 ## M10.7 preservation
 
 The Package C migration was not replayed. Its canonical SHA-256 and earlier responsive and manual acceptance evidence remain valid.
+
+## M10.8 preservation
+
+The canonical migration and hosted ledger entry still match. The existing authorized Patient loaded Healthcare Services with real clinic addresses under the corrected shared helper. The earlier 15 responsive and five manual checks were reused.

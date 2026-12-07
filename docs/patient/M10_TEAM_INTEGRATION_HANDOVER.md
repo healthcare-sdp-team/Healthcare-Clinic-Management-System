@@ -17,3 +17,7 @@ The authorized Patient associated with SUP001 has zero completed consultations w
 ## M10.7 post-deployment handover
 
 A, B and D are deployed. Remaining team actions are publication of a genuine consultation and prescription, an authorized Administrator response and clinic routing contract, a Receptionist producer, and the canonical consultation-type eligibility contract. SUP001 is open, has zero persisted status events and no staff messages. The Patient page renders the current status independently of the Status History section. With an empty events RPC response it displays “No status changes have been recorded.” Earlier browser evidence established the section and current state, with no evidence of a persisted transition. The Patient's two unread notifications were preserved.
+
+## M10.8 handover
+
+The existing Patient confirmed live access with the corrected helper. Doctor publication remains absent. SUP001 displayed Open and the empty-history message. The catalog still shows zero stored events and messages for the reviewed support workflow and no explicit clinic-routing, check-in or consultation-type contract. Producer responsibilities remain with the designated team owners. Infrastructure owns the permanent registration release target, trusted secret injection and controlled restart. Full reminder delivery needs a naturally eligible appointment.

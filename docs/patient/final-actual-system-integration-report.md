@@ -491,3 +491,7 @@ Package C history and exact checksum were verified. Packages A, B and D have byt
 ## M10.7 hosted integration checkpoint
 
 Only the approved registration, shared security and reminders migrations were applied, sequentially and with separate dry-runs. Synthetic direct registration and immediate login passed with exactly one profile and creation audit, and the temporary trusted runtime was stopped. Hosted reminder job 4 ran automatically and succeeded. No genuine eligible delivery was expected on the observed run. SUP001 remains open with no stored status transitions or replies, and two Patient notifications remain unread. See the [M10 verification report](M10_FINAL_VERIFICATION_REPORT.md) for current acceptance boundaries.
+
+## M10.8 completion decisions
+
+Patient-owned source implementation is released. The existing authorized Patient passed 15 route reads under the deployed security correction and saw zero records for the known synthetic profile. Both unread notifications were preserved. Permanent registration deployment requires the infrastructure-managed runtime and persistent credential injection. Full integrated acceptance waits for genuine clinical publication, Administrator response and clinic routing, Receptionist producer, consultation-type contract and real reminder delivery. M11 and M12 await review of this report.

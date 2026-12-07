@@ -206,3 +206,30 @@ The initial hosted ledger had 21 entries ending at 20261217000001. Individual dr
 PAT-REQ-01, 04, 05 and 06 have hosted synthetic acceptance evidence for signup, binding, duplicate denial and immediate login. The registration runtime release remains pending its release checkpoint. PAT-REQ-24 has hosted exact-definition and legitimate synthetic Patient checks with disposable negative evidence. Fresh existing-Patient compatibility is tracked separately. M09 is DEPLOYED — HOSTED ACCEPTANCE PENDING for actual notification delivery. The first hosted scheduler invocation succeeded with zero reminders and zero duplicates. All other traceability evidence is retained. Doctor, Administrator, Receptionist and consultation-type handoffs remain team dependencies.
 
 New checks include 31 mocked registration assertions, PHP lint on four registration files, Chrome registration and Patient login layout checks at 1440 and 390 px, and Git whitespace validation. The prior 215 numbered regressions, 16 disposable signed security checks, 20 disposable registration integration cases, 22 directory checks, 15 responsive and five manual clinic checks, and 12 disposable reminder cases remain distinct evidence. M10 stays open pending final runtime and team integration verification.
+
+## M10.8 Patient-owned verification
+
+The hosted ledger remains at 24 entries through 20261217000004. All four canonical package checksums match. The privately signed-in existing Patient passed the deployed helper and fresh GET checks below. No PHP error diagnostic appeared. M10.8 used normal application HTTP requests. It reused earlier browser evidence for JavaScript and responsive layout.
+
+| Patient page | M10.8 result |
+|---|---|
+| Dashboard | HTTP 200 |
+| Healthcare Services | HTTP 200, actual clinic address visible |
+| Find Doctors | HTTP 200 |
+| Doctor Profile | HTTP 200 through existing directory link |
+| Book Appointment | HTTP 200 through existing Doctor link |
+| My Appointments | HTTP 200 |
+| Appointment Details | HTTP 200 through owned list link |
+| Reschedule Appointment | HTTP 200 through existing owned link, read only |
+| Notifications | HTTP 200 and two unread preserved |
+| Consultation History | HTTP 200, hosted published count zero |
+| Consultation Details | BLOCKED — TEAM DEPENDENCY, genuine published record absent |
+| My Profile | HTTP 200 and one own profile through API |
+| Support Centre | HTTP 200, previous 21 FAQ evidence retained |
+| Submit Support Request | HTTP 200, no submission |
+| My Support Requests | HTTP 200 |
+| Support Request Details | HTTP 200, SUP001 and empty stored history confirmed |
+
+PAT-REQ-24 has fresh hosted legitimate-access and existing-to-synthetic profile isolation evidence. Reverse and foreign record checks were not run on hosted because no active synthetic session or retained credential was available. PAT-REQ-01, 04, 05 and 06 retain hosted signup evidence and the source release is complete. Permanent runtime is BLOCKED — RUNTIME CONFIGURATION with the infrastructure owner. M09 is DEPLOYED — DELIVERY VERIFICATION PENDING. Doctor publication, Administrator reply/routing, Receptionist producer and consultation-type contracts stay BLOCKED — TEAM DEPENDENCY. Prior evidence and owners otherwise remain as recorded in the matrix and handover.
+
+New evidence is 31 mocked registration tests, four PHP lint checks, Git whitespace, ledger and catalog checks, 15 existing Patient route GETs and one-direction hosted profile isolation. The prior 215 numbered results, 16 signed security cases, 20 disposable registration cases, 22 directory results, 15 responsive and five manual clinic checks, and 12 reminder cases remain distinct. No new application feature or migration was introduced.

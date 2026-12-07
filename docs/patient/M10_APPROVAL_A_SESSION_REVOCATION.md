@@ -176,3 +176,7 @@ Once authorized, recheck the ledger, hosted helper definition, owner and grants.
 ## M10.7 hosted deployment
 
 The approved 20261217000003 migration applied by itself and is present in the hosted ledger. The deployed exact body MD5 is ec51d2f849ce30ee629f2188b48377b2, matching the approved SQL. The function remains postgres-owned, STABLE, SECURITY DEFINER, returns boolean, uses an empty search path, and grants execution to postgres and authenticated. Normal hosted Patient login and authorized Dashboard and profile reads succeeded for the synthetic acceptance account. The 16 signed negative and compatibility scenarios are disposable evidence. No hosted staff sessions were used. Hosted existing-Patient read verification is tracked separately.
+
+## M10.8 legitimate and scoped hosted verification
+
+The existing Patient signed in privately. The deployed helper returned true, own profile query returned one row and the same normal authenticated read targeting the known synthetic account returned zero rows. Two notifications remained unread. The synthetic credential was not retained and its session was logged out after M10.7. Reverse profile and foreign record checks were not run on hosted. The 16 signed disposable cases and prior ownership checks remain separate evidence. No authorized staff session was available.
