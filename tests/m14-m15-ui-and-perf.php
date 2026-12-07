@@ -23,12 +23,14 @@ function m14Assert(bool $cond, string $label): void
 
 // 1. Verify Patient-scoped design tokens & dark navy sidebar in patient.css
 $css = file_get_contents(__DIR__ . '/../public/assets/css/patient.css');
-m14Assert(is_string($css) && str_contains($css, '--pat-navy: #0F172A;'), 'M14-CSS-01: Patient navy sidebar token defined');
-m14Assert(str_contains($css, '--pat-primary: #2563EB;'), 'M14-CSS-02: Patient primary token defined');
-m14Assert(str_contains($css, '--pat-teal: #0D9488;'), 'M14-CSS-03: Patient medical teal token defined');
+$themeCss = (string) file_get_contents(__DIR__ . '/../public/assets/css/theme.css');
+$feedbackCss = (string) file_get_contents(__DIR__ . '/../public/assets/css/patient-feedback.css');
+m14Assert(is_string($css) && str_contains($css, '--pat-sidebar: #102a43;') && str_contains($css, 'background: var(--pat-sidebar);'), 'M14-CSS-01: Approved Patient navy sidebar token is used');
+m14Assert(str_contains($css, '--pat-primary: var(--primary);') && str_contains($themeCss, '--primary: #2563EB;'), 'M14-CSS-02: Patient primary resolves to the approved theme blue');
+m14Assert(str_contains($css, '--pat-success: #16a34a;') && str_contains($css, 'var(--pat-success)'), 'M14-CSS-03: Patient success styling uses its approved status token');
 m14Assert(str_contains($css, '.patient-shell .dashboard-sidebar'), 'M14-CSS-04: Sidebar override scoped strictly to .patient-shell');
-m14Assert(str_contains($css, '.patient-nav-progress'), 'M15-CSS-05: Lightweight navigation progress indicator CSS present');
-m14Assert(str_contains($css, 'prefers-reduced-motion: reduce'), 'M14-CSS-06: Reduced-motion media query present');
+m14Assert(str_contains($feedbackCss, '.patient-nav-progress.is-active') && str_contains($feedbackCss, '.patient-nav-progress.is-done'), 'M15-CSS-05: Navigation progress has visible active and completion states');
+m14Assert(preg_match('/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.patient-nav-progress\.is-active[^}]*transition:\s*none;/s', $feedbackCss) === 1, 'M14-CSS-06: Reduced motion disables navigation feedback transitions');
 
 // 2. Verify PatientService request-scoped deduplication & mutation invalidation via loopback mock HTTP server
 $port = 8039;
@@ -155,15 +157,17 @@ try {
         'M16-PERF-05: prefetch() batch loads profile, doctors, services, unread_count with 0 duplicate calls'
     );
 
-    // 5. Verify getNotifications(25) derives unread count when count < limit without extra RPC
+    // 5. Fetch the exact global count independently of the display list, then reuse it.
     $service3 = new PatientService($account);
     $beforeNotif = (int) file_get_contents($countFile);
     $list = $service3->getNotifications(25);
-    $unreadDerived = $service3->getUnreadNotificationCount();
+    $unreadExact = $service3->getUnreadNotificationCount();
+    $listAgain = $service3->getNotifications(25);
+    $unreadAgain = $service3->getUnreadNotificationCount();
     $afterNotif = (int) file_get_contents($countFile);
     m14Assert(
-        count($list) === 2 && $unreadDerived === 1 && $afterNotif === $beforeNotif + 1,
-        'M16-PERF-06: getNotifications(25) derives unread count when all rows fit in limit'
+        count($list) === 2 && $listAgain === $list && $unreadExact === 3 && $unreadAgain === $unreadExact && $afterNotif === $beforeNotif + 2,
+        'M16-PERF-06: Inbox list and exact global count each require one request and are cached'
     );
 
     // 6. Verify instant client-side UI enhancements & PJAX-lite shell presence
@@ -178,7 +182,8 @@ try {
         str_contains($shellPhp, 'activeNavUrl === targetUrl.href')
         && str_contains($shellPhp, 'mySeq !== navSeq')
         && str_contains($shellPhp, 'patient-pjax-skeleton')
-        && str_contains($shellPhp, 'hasUnsavedFormChanges')
+        && str_contains($shellPhp, 'dirtyForms.isDirty()')
+        && str_contains($shellPhp, 'confirmLeave(() => navigatePjax')
         && str_contains($shellPhp, 'previousFragment'),
         'M16-UI-04: PJAX includes same-URL coalescing, latest-navigation-wins, skeleton, unsaved form guard, and error recovery'
     );

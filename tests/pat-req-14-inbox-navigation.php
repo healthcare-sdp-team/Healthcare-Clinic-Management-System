@@ -99,6 +99,11 @@ if (str_starts_with($uri, '/rest/v1/patient_profiles')) {
 if (str_starts_with($uri, '/rest/v1/notifications')) {
     header('Content-Type: application/json');
     if (($_SERVER['HTTP_PREFER'] ?? '') === 'count=exact') {
+        if (is_file(__DIR__ . '/unavailable-count')) {
+            http_response_code(503);
+            echo json_encode(['message' => 'Fixture count failure']);
+            exit;
+        }
         header('Content-Range: 0-0/1');
         echo json_encode([]);
         exit;
@@ -260,7 +265,7 @@ try {
         assertTrue(in_array($supportCode, [302, 303, 403], true), "Doctor must be rejected from the Support Centre, got {$supportCode}");
     });
 
-    check('PAT14-07: Authenticated Patient sees View Appointment Details for owned ref, safe fallback otherwise, and Mark as Read preserved', function () use ($appPort, $mockDir) {
+    check('PAT14-07: Authenticated Patient sees owned links, safe fallbacks, and an honest unavailable count', function () use ($appPort, $mockDir, $logFile) {
         $patCookie = $mockDir . DIRECTORY_SEPARATOR . 'pat.txt';
         $ch = curl_init("http://127.0.0.1:{$appPort}/auth/login.php");
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $patCookie, CURLOPT_COOKIEFILE => $patCookie]);
@@ -290,6 +295,20 @@ try {
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $patCookie]);
         $filteredHtml = (string) curl_exec($ch);
         curl_close($ch);
+
+        $countFailure = $mockDir . '/unavailable-count';
+        touch($countFailure);
+        $previousRequests = count(file($logFile));
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/notifications.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $patCookie]);
+        $unavailableHtml = (string) curl_exec($ch);
+        curl_close($ch);
+        unlink($countFailure);
+        $countRequests = array_filter(array_slice(file($logFile), $previousRequests), static function (string $line): bool {
+            $request = json_decode($line, true);
+            return $request['uri'] === '/rest/v1/notifications'
+                && in_array('limit=1', explode('&', $request['query']), true);
+        });
         @unlink($patCookie);
 
         assertTrue($code === 200, "Expected 200, got {$code} ({$hdrs})");
@@ -299,6 +318,8 @@ try {
         assertTrue(str_contains($html, 'name="action" value="mark_read"'), 'Missing preserved Mark as Read form');
         assertTrue(str_contains($html, 'Reference APT20260001'), 'Missing owned display reference');
         assertTrue(str_contains($filteredHtml, 'Deleted Update') && !str_contains($filteredHtml, 'Owned Update'), 'Read and category filters must both apply');
+        assertTrue(str_contains($unavailableHtml, 'Unavailable') && str_contains($unavailableHtml, 'Owned Update'), 'An unavailable count must not hide the inbox or become zero');
+        assertTrue(count($countRequests) === 2, 'The page retried the exact count after the bundle had already exhausted its count attempts');
     });
 } finally {
     proc_terminate($pApp);

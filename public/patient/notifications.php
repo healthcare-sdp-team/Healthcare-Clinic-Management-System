@@ -147,11 +147,15 @@ if (isset($patientService)) {
     }
 }
 
-try {
-    $patientService ??= new PatientService($account);
-    $globalUnread = $notificationsBundle['unread_count'] ?? $patientService->getUnreadNotificationCount();
-} catch (Exception $error) {
-    error_log('[patient_notifications] Unable to load global unread count.');
+if ($notificationsBundle !== null) {
+    $globalUnread = $notificationsBundle['unread_count'];
+} else {
+    try {
+        $patientService ??= new PatientService($account);
+        $globalUnread = $patientService->getUnreadNotificationCount();
+    } catch (Exception $error) {
+        error_log('[patient_notifications] Unable to load global unread count.');
+    }
 }
 
 if ($bulkEnabled && !$loadError && $globalUnread > 0 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
