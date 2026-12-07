@@ -41,3 +41,53 @@ Disposable rollback tests exercised an active Patient with an empty projection a
 The proposal awaits explicit deployment approval and hosted body/ACL verification. Signed gateway checks and malformed-directory fault injection were not run.
 
 The hosted read-only catalog confirmed the directory body hash 7db0f350aa571aec3781594cc03f26a2 matches the reviewed repository migration, including its owned live-session guard. The directory is postgres-owned with EXECUTE for postgres and authenticated. The proposed wrapper is absent on hosted.
+
+## M10.3 final preflight
+
+The exact versioned candidate is [20261217000001_m10_patient_clinic_locations.sql](20261217000001_m10_patient_clinic_locations.sql). Its SHA-256 matches the reviewed draft. Read-only inspection of healthcare-development (xkpikqcytpfjezzgaxgf) found 20 applied versions, latest 20261216000000. The proposed signature was absent. The directory remained postgres-owned with authenticated EXECUTE and matching body hash. The clinic table ACL remained postgres and authenticated SELECT, with row visibility governed by existing RLS.
+
+An isolated CLI dry-run against 127.0.0.1:55322 listed just 20261217000001_m10_patient_clinic_locations.sql. The temporary scope used marker files for the disposable ledger's already-applied versions. The rehearsal did not perform a hosted CLI push. Verify the same one-candidate result against the approved hosted target before applying.
+
+Rollback-only projection testing used a disposable directory response fixture plus disposable clinic rows. It returned the populated active eligible address and excluded inactive, ineligible and blank addresses. An empty array returned no rows. A malformed non-array failed closed and an unavailable directory exception propagated. For an injected duplicate UUID, the SQL returned duplicate rows. The real directory builds distinct clinic records and the Patient lookup also keys by UUID. The SQL draft was preserved byte-for-byte.
+
+If rollback is approved, use a new transactional migration that revokes authenticated EXECUTE and drops public.list_patient_clinic_locations() without CASCADE. The disposable DROP was verified and the enclosing fixture transaction rolled back. The UI should fall back to its existing clinic names.
+
+The database owner's approval of this exact version and checksum and explicit authorization to deploy it to healthcare-development are both outstanding. An authorized existing hosted Patient session is needed to verify the real RPC response after deployment.
+
+The five-page preview reads the RPC only when CLINIC_PATIENT_LOCATIONS_PREVIEW=1 in the local PHP development server, with an authenticated loopback GET and the disposable API at http://127.0.0.1:55321. The service caches the lookup once per request. Doctor Profile and Booking resolve the needed clinic UUID through the directory when addresses are available. Desktop, tablet and mobile browser verification remains pending.
+
+## M10.4 hosted deployment
+
+Database-owner approval and explicit hosted authorization covered only 20261217000001_m10_patient_clinic_locations.sql, SHA-256 A46952F0EA110C9250C3751F2A9AECA9242C84E3E10C91FBB4120DB14731826, on healthcare-development (xkpikqcytpfjezzgaxgf). The final hosted Supabase CLI dry-run listed exactly that file. The subsequent push applied one migration with Vault updates skipped. The read-only post-check showed the prior 20 ledger versions plus 20261217000001, TABLE(clinic_id uuid, address text), owner postgres, STABLE, SECURITY DEFINER and an empty search path. Authenticated EXECUTE is present. Anonymous and service-role EXECUTE are denied. The clinic table ACL and directory body hash matched preflight.
+
+The saved hosted Patient access token had expired. A dedicated private sign-in server is available at http://127.0.0.1:19094/auth/login.php?patient=1. Patient projection, the 15 page-and-viewport checks, activation and acceptance remain pending. The UI remains preview-gated. A post-commit rollback requires separate authorization and would drop only the wrapper in a new approved migration.
+
+The browser redirected the diagnostic to login on 127.0.0.1:19094. The 19093 and 19094 runtimes share the clinic_session cookie name on 127.0.0.1 because browser cookies are scoped by host, not port. The hosted runtime also responds at localhost:19094, which supplies a different cookie scope without changing authentication. A private login and the loopback-only diagnostic on that hostname are pending confirmation.
+
+The dedicated runtime probe subsequently identified the failed sign-in configuration. The project URL was correct and session storage was writable, but the process picked up the repository local publishable credential and the hosted Auth settings request returned 401. The 19094 runtime was restarted with the approved hosted anon key and per-request empty overrides for the local publishable and privileged credentials. The same probe then returned Auth settings HTTP 200, writable session storage and no privileged credentials. Shared Auth source and hosted settings were left untouched.
+
+### Hosted Patient verification and activation
+
+After the dedicated runtime configuration was corrected, the existing Patient signed in successfully at localhost:19094. The authenticated RPC returned HTTP 200 and three unique directory-matched locations. Eastern Family Clinic returned Eravur, Sri Lanka. Batticaloa Medical Centre returned Batticaloa, Sri Lanka. Kalmunai Healthcare Centre returned Kalmunai, Sri Lanka. No hosted record was written by this projection check.
+
+The Patient integration now runs without a preview flag. The same hosted session passed the browser matrix below. Numbers are distinct hosted address strings visible on each page. Every cell passed with no horizontal overflow or recorded browser console errors.
+
+| Page | 1440 px | 768 px | 390 px |
+|---|---:|---:|---:|
+| Healthcare Services | 3 | 3 | 3 |
+| Find Doctors | 3 | 3 | 3 |
+| Doctor Profile | 3 | 3 | 3 |
+| Book Appointment | 1 | 1 | 1 |
+| Appointment Details | 1 | 1 | 1 |
+
+Focused directory tests checked request-scoped caching, UUID deduplication, invalid and blank address exclusion, and a 503 fallback. The temporary loopback diagnostic route was removed. The migration and active UI remain unstaged pending manual acceptance.
+
+Additional read-only browser interaction checks passed service search, Doctor clinic filtering and exact clinic-to-address pairing in Doctor Profile, the selected booking summary and the owned appointment details. No appointment mutations were performed.
+
+## M10.5 final acceptance and Git closure
+
+**Status: COMPLETE.** All five Patient clinic location pages passed manual acceptance (Healthcare Services, Find Doctors, Doctor Profile, Book Appointment, Appointment Details), 15/15 responsive browser checks passed, and 22/22 directory mocked regression checks passed.
+
+The deployed migration (`20261217000001_m10_patient_clinic_locations`, version `20261217000001`) was verified in the hosted `healthcare-development` (`xkpikqcytpfjezzgaxgf`) ledger and retained in the canonical migration directory at [20261217000001_m10_patient_clinic_locations.sql](../../supabase/migrations/20261217000001_m10_patient_clinic_locations.sql) with unchanged SHA-256 `A46952F0EA110C9250C3751F2A9AAECA9242C84E3E10C91FBB4120DB14731826` and no duplicate deployable copy.
+
+Package C was committed to `feature/patient` in two incremental commits (`2e9d81e` Add verified Patient clinic location migration; `cc21437` Display actual clinic addresses across Patient pages) and pushed to `origin/feature/patient`, with remote HEAD independently verified at `cc21437e978ece3964184592fa7588ed5f929eb5`.

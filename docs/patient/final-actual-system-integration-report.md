@@ -463,3 +463,23 @@ The user subsequently approved M10.1. The accepted Patient corrections and focus
 ## M10.2 independent SQL review
 
 Registration draft corrections align consumed replay and preference matching across both provisioning paths. Rollback-only registration and clinic role checks ran in the disposable database. The direct expired-intent replacement gap, hosted catalog reconciliation and signed shared-session matrix remain open. The Patient pages and hosted records were preserved. See the [M10 verification report](M10_FINAL_VERIFICATION_REPORT.md) and linked approval packages.
+
+## M10.3 clinic location and direct signup review
+
+The clinic RPC remains undeployed. Patient-only address rendering is prepared behind a disposable loopback preview gate. Direct signup can recover an expired unbound intent with the same stored choices while preserving Auth metadata and password-bound recovery. Review the unstaged runtime changes and remaining concurrency, browser and deployment checks in the [M10 verification report](M10_FINAL_VERIFICATION_REPORT.md).
+
+## M10.4 deployment and verification
+
+The only hosted migration applied was 20261217000001_m10_patient_clinic_locations.sql. Its hosted catalog and ledger passed post-deployment review. Actual Patient projection and UI acceptance await a fresh private sign-in. Package A's shared replacement was exercised in a disposable rollback transaction and the prior definition hash was restored. Package B remains a proposal. The new Patient signup recovery copy is unstaged.
+
+### Hosted Patient clinic addresses
+
+The authorized hosted Patient projection returned three eligible clinic addresses after the dedicated verification runtime was corrected. The five Patient pages now read actual addresses without a preview flag. All 15 hosted responsive checks passed with no console errors or horizontal overflow. Manual clinic acceptance and Git closure remain pending.
+
+## M10.5 final integration and readiness
+
+- **Package C**: Manual acceptance (5/5) completed; migration (`20261217000001_m10_patient_clinic_locations.sql`) and 5-page clinic address UI committed (`2e9d81e`, `cc21437`) and pushed to `origin/feature/patient` (`cc21437e978ece3964184592fa7588ed5f929eb5`).
+- **Package A**: Completed all 16/16 signed gateway cases (`SEC-TC05`, `SEC-TC08`, `SEC-TC09`, `SEC-TC10` newly verified) and 4-role disposable compatibility; restored original disposable helper (`00905c9d2608f7664707e15a39d847bf`). Hosted deployment remains unapproved.
+- **Package B**: Completed hosted read-only preflight (`xkpikqcytpfjezzgaxgf`) and confirmed `supabase-client.php` change is isolated to Patient direct registration. Registration runtime changes remain unstaged pending hosted deployment and acceptance.
+- **Hosted integration dependencies (`xkpikqcytpfjezzgaxgf`)**: Doctor `published_consultations = 0` and `prescription_items = 0`; Administrator `support_submissions` has 1 `open` inquiry with `support_messages = 0` (`admin_support_*` RPCs present, clinic routing undefined); Receptionist has `0` RPCs (`public/receptionist/index.php` delegates to `role-destination.php`); Consultation Type has `0` RPCs; Reminder scheduler remains off (`20261207000000` absent from ledger).
+- **M10 status**: NOT YET COMPLETE — hosted Package A and Package B approvals and team integration handoffs remain open.
