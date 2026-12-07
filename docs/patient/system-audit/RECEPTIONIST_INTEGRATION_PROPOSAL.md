@@ -1,0 +1,19 @@
+# Package G — Receptionist and clinic support integration
+
+GitHub and local tracking agree on the exclusive commit `a706ff806dff3a0b4fff9454d7ffa211065a98d0`. Its `public/receptionist/` routes are index.php, appointments.php, appointment.php, reschedule.php, clinic-profile.php, doctors.php, doctor-form.php, schedules.php, time-off.php, inquiries.php, inquiry.php, reports.php and report-export.php. They span dashboard, queue/detail/reschedule, clinic, doctor assignment, schedules, leave, inquiries and reports/export. The branch-only reception service, views, assets and report writer support these routes. Current Patient branch has the protected placeholder.
+
+| Version | Definition |
+|---|---|
+| Hosted 20261205000000 | patient_services_and_availability_directory, matching the Patient migration filename. Keeps Patient shared service and availability reads. |
+| Branch 20261205000000 | receptionist_foundation, with reception_internal helpers, clinic_receptionists, duplicate support tables and new definer RPCs. |
+| Hosted ceiling | 20261217000004 across 24 entries. |
+
+Allocate an unused forward version above a freshly queried ledger ceiling after the database owner approves. Keep the deployed version and ledger intact. Derive a reviewed delta from the branch against current hosted definitions. Account explicitly for historical Doctor migration name/version differences during the dry run. Stage the clinic assignment relation and its FK/index/RLS/grants with canonical appointment, Doctor service, leave, schedule, reporting and clinic RPCs. Provide compatible parameter names, defaults, return shapes and error handling for PHP callers. Adapt the inquiry RPCs to [canonical clinic support](CLINIC_SUPPORT_INTEGRATION_PROPOSAL.md) and omit the duplicate branch submission overload from the deployable delta. Keep the branch files as review evidence.
+
+The branch helper currently checks receptionist role and active clinic via clinic_receptionists. Require shared application access and active account and enforce clinic scope on both reads and writes, including reports and doctor mutations. Restrict assignment provisioning to the approved Administrator scope. Verify appointment reschedule, cancel and no-show use the real appointment ID, shared doctor lock, expected version, slot and history contracts; reconcile notification keys for both roles.
+
+## Check-in producer
+
+Hosted transition trigger permits Pending → Confirmed/Cancelled, Confirmed → In Progress/Cancelled/No Show, and In Progress → Completed. No checked-in transition or Receptionist producer exists. Propose one versioned, clinic-authorized check-in RPC for a confirmed appointment, recording one checked-in timestamp/actor on the canonical appointment and one appointment history event. Keep status Confirmed for compatibility with Doctor consultation start. Agree timing, duplicate handling and mandatory/optional check-in with Doctor and Receptionist owners before schema design. Lock the same appointment and Doctor where required, validate expected version and clinic, and return the canonical ID and new version. Patient and Administrator consume the event/timestamp if approved. An explicit new status would instead require coordinated trigger, consumer and clinical transition changes.
+
+Test a fresh install and hosted-shaped upgrade on disposable fixtures, compare post-migration objects and public RPC grants, and exercise all 13 routes in authorized contexts. Include cross-clinic and signed-out denials, stale/concurrent check-in, check-in to consultation start, reschedule/cancel/no-show, unchanged Patient directory reads and same-UUID support replies and history. Receptionist owns branch adaptation; Doctor owns the clinical handoff; Administrator owns assignment scope; database owner allocates migration version and reviews compatibility; Patient owner accepts consumer behavior. No branch integration or migration was applied.
