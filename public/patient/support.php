@@ -40,7 +40,7 @@ $topics = [
     'notifications' => ['Notifications & Reminders', [
         ['Where do I see my notifications?', 'Open Notifications from the sidebar or the bell in the topbar. Use All, Unread or Read to change the list.', 'Notifications', '/patient/notifications.php'],
         ['Can I open an appointment from a notification?', 'When a notification links to an appointment you can access, select View Appointment Details. You can also find the appointment under My Appointments.', 'Notifications', '/patient/notifications.php'],
-        ['Where do I set my reminder preferences?', 'My Profile shows whether appointment reminders are enabled and the saved lead time. Use the appointment preferences editor to change them. Automatic reminder delivery has not been activated on the hosted system.', 'My Profile', '/patient/profile.php'],
+        ['Where do I set my reminder preferences?', 'Automatic reminders are enabled for eligible upcoming appointments that are pending or confirmed. If you have reminders turned on, your saved lead time in My Profile determines when an appointment becomes eligible for a reminder. Use the appointment preferences editor to change those settings. Generated reminders appear in Notifications.', 'My Profile', '/patient/profile.php'],
     ]],
     'consultations' => ['Consultations', [
         ['Where can I find my consultation history?', 'Open Consultations to see records that have been made available to you. Select a consultation to read its details.', 'Consultations', '/patient/consultations.php'],
