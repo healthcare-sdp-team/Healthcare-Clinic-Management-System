@@ -115,6 +115,7 @@ $categories = [
     'appointment_created' => ['Appointment created', 'calendar-plus', true],
     'appointment_rescheduled' => ['Appointment rescheduled', 'calendar-clock', true],
     'reschedule_requested' => ['Reschedule proposed', 'calendar-clock', true],
+    'consultation_published' => ['Consultation summary available', 'clipboard-list', false],
     'consultation_amended' => ['Consultation update', 'clipboard-list', false],
     'support_reply' => ['Support reply', 'message-square', false],
     'support_status' => ['Support status update', 'message-square', false],
