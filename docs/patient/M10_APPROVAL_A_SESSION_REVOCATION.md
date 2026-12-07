@@ -111,3 +111,56 @@ Run these checks against a disposable gateway using real Auth-issued synthetic s
 Auth, database and four role owners must approve the disposable shared replacement, cross-role acceptance and final deployment. The actual helper was left untouched.
 
 The M10.2 read-only hosted catalog confirmed owner postgres and EXECUTE ACL entries for postgres and authenticated. The function body MD5 was 5f1fd74b3df15328690a6cb13b12afb7.
+
+## M10.4 signed gateway results
+
+Team approval covered disposable replacement and verification only. The SHA-256 of 20261217000000_m10_shared_session_security_proposal.sql is 2FD3F8CB7F6C49846B2293053B7706E1FDFD23206A1E18B24875EF45D70C7500. The disposable baseline was postgres-owned with the authenticated EXECUTE grant and three direct catalog dependents. Replacement preserved the owner, grants, STABLE, SECURITY DEFINER and empty search path. Both transaction rollback and an explicit reinstallation restored the original definition. Hosted Auth was untouched.
+
+| ID | Role and scenario | Expected | Actual | Result |
+|---|---|---|---|---|
+| SEC-TC01 | Patient, valid signed session | Access | HTTP 200, true | PASS |
+| SEC-TC02 | Doctor, valid signed session | Access | HTTP 200, true | PASS |
+| SEC-TC03 | Administrator, valid signed session | Access | HTTP 200, true | PASS |
+| SEC-TC04 | Receptionist, valid signed session | Access | HTTP 200, true | PASS |
+| SEC-TC05 | Expired JWT | Gateway denial | HTTP 401 (`PGRST303: JWT expired`) on `has_application_access`, `user_accounts`, `patient_profiles` GET/PATCH | PASS |
+| SEC-TC06 | Patient, expired server-side session | Protected access denied | HTTP 200, false | PASS |
+| SEC-TC07 | Patient, deleted server-side session | Protected access denied | HTTP 200, false | PASS |
+| SEC-TC08 | Missing session identifier | Protected access denied | Gateway HTTP 200; helper `false`, `patient_profiles` `[]`, PATCH HTTP 403 (`42501`) | PASS |
+| SEC-TC09 | Malformed session identifier | Protected access denied | Gateway HTTP 200; helper `false` (no UUID cast SQL error), `patient_profiles` `[]`, PATCH HTTP 403 | PASS |
+| SEC-TC10 | Foreign session identifier | Protected access denied | Gateway HTTP 200; helper `false`, `patient_profiles` `[]`, PATCH HTTP 403 | PASS |
+| SEC-TC11 | Patient, inactive account | Protected access denied | HTTP 200, false | PASS |
+| SEC-TC12 | Doctor, Patient directory RPC | Wrong role denied | HTTP 403 | PASS |
+| SEC-TC13 | Patient, password-session floor | Equality allowed and older denied | HTTP 200, true at equality and false below the floor | PASS |
+| SEC-TC14 | Doctor and Administrator first login | Restricted account and password completion work | Restricted account projection returned the password-change requirement. Helper HTTP 200, false. Password completion succeeded for both. | PASS |
+| SEC-TC15 | Doctor and Administrator replacement session | Eligible replacement works and prior session is denied | Helper accepted the replacement and denied the old session for both roles. | PASS |
+| SEC-TC16 | Service-role Patient provisioning | Approved server path works under replacement | Successful gateway provisioning and consumed intent | PASS |
+
+The four role checks were real GoTrue-issued sessions through the disposable REST gateway. They establish shared-helper compatibility for valid sessions. Dashboard and full role workflow compatibility remain unverified. The older SQL predicate comparison provides the recorded before-change evidence, distinct from the new signed corrected-function results. Hosted deployment readiness remains open.
+
+## M10.5 final security verification and hosted candidate
+
+All 16 signed gateway cases (`SEC-TC01`–`SEC-TC16`) now PASS in the disposable Supabase gateway (`http://127.0.0.1:55321`). For `SEC-TC05`, the expired HS256 JWT was rejected at the PostgREST gateway boundary (`HTTP 401`, `PGRST303: JWT expired`). For `SEC-TC08`, `SEC-TC09` and `SEC-TC10`, the gateway accepted the valid JWT (`HTTP 200`) and the proposed `public.has_application_access()` returned `false` with zero `patient_profiles` rows returned (`[]`) and `HTTP 403` on mutation, with no UUID cast exceptions on malformed input.
+
+### Four-role compatibility verification (disposable gateway)
+
+| Role | Workflows verified under proposed helper | Result |
+|---|---|---|
+| Patient | `has_application_access` (`true`), `get_patient_dashboard_bundle`, `get_patient_appointments_bundle`, `get_patient_notifications_bundle`, `list_patient_consultations`, `get_patient_support_requests`, own `patient_profiles` | PASS (all HTTP 200) |
+| Doctor | `has_application_access` (`true`), `list_doctor_appointments`, `list_doctor_consultations`; first-login `must_change_password = true` returns `has_application_access = false` while own `user_accounts` restricted read succeeds (`HTTP 200`) | PASS |
+| Administrator | `has_application_access` (`true`), `admin_monitor_users`, `admin_monitor_appointments`, `admin_monitor_services` (`HTTP 200`). `admin_support_*` RPCs are absent in this disposable schema | PASS (monitoring); NOT IMPLEMENTED (disposable support inbox) |
+| Receptionist | `has_application_access` (`true`), own `user_accounts` (`HTTP 200`), cross-role `patient_profiles` denied (`[]`). `public/receptionist/index.php` delegates to `role-destination.php` with no Receptionist appointment/check-in RPCs | PASS (auth/landing); NOT IMPLEMENTED (appointment/check-in) |
+
+### Disposable helper restoration
+
+After verification, the exact original `public.has_application_access()` definition was restored in `supabase_db_clinic-patient-012-iso` and verified: owner `postgres`, ACL `{postgres=X/postgres,authenticated=X/postgres}`, `pg_get_functiondef` MD5 `00905c9d2608f7664707e15a39d847bf`.
+
+### Hosted deployment candidate and procedure
+
+- **Candidate file** (held outside `supabase/migrations/` until hosted approval): [20261217000000_m10_shared_session_security_proposal.sql](20261217000000_m10_shared_session_security_proposal.sql)
+- **SHA-256**: `2FD3F8CB7F6C49846B2293053B7706E1FDFD23206A1E18B24875EF45D70C7500`
+- **Hosted preflight baseline**: `healthcare-development` (`xkpikqcytpfjezzgaxgf`) confirmed `public.has_application_access()` `prosrc` MD5 `5f1fd74b3df15328690a6cb13b12afb7`, ACL `{postgres=X/postgres,authenticated=X/postgres}`.
+- **Affected callers**: `user_accounts` / `patient_profiles` / `doctor_profiles` / appointment / consultation / notification / support RLS policies, `list_patient_services_and_availability()`, `reschedule_patient_appointment()`, `update_patient_profile()`, `update_patient_preferences()`, `doctor_internal.role()`, `owns_patient()`, and `admin_monitor_*` callers.
+- **Deployment prerequisites**: Auth, database, Patient, Doctor, Administrator and Receptionist owner approval of the shared replacement and explicit hosted deployment authorization.
+- **Deployment procedure**: Copy the checksum-verified file into `supabase/migrations/`, run `npx.cmd supabase@3.4.0 db push --dry-run --remote=xkpikqcytpfjezzgaxgf` to confirm only `20261217000000` is pending, apply on explicit approval, and verify ledger, owner (`postgres`), ACL (`{postgres=X/postgres,authenticated=X/postgres}`), and authorized smoke checks.
+- **Rollback procedure**: Apply a separately approved transactional migration executing `CREATE OR REPLACE FUNCTION public.has_application_access()` with the exact `20261124000001` body (`5f1fd74b3df15328690a6cb13b12afb7`), preserving `postgres` owner and `authenticated`-only EXECUTE.
+- **Remaining limitations**: Hosted deployment is NOT yet approved; the shared session-revocation defect remains active on `healthcare-development` until Package A is deployed.
