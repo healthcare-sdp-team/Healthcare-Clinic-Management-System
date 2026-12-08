@@ -47,8 +47,11 @@ BEGIN
         OR public.reception_inquiry_detail(s)->'request'->>'id' IS DISTINCT FROM s::text
     THEN RAISE EXCEPTION 'Canonical clinic record not returned'; END IF;
     IF public.reception_check_in_appointment(pg_temp.fixture_id('appointment'),1) <> 2
-        OR public.reception_check_in_appointment(pg_temp.fixture_id('appointment'),1) <> 2
-    THEN RAISE EXCEPTION 'Check-in or replay version mismatch'; END IF;
+    THEN RAISE EXCEPTION 'Check-in version mismatch'; END IF;
+    BEGIN
+        PERFORM public.reception_check_in_appointment(pg_temp.fixture_id('appointment'),2);
+        RAISE EXCEPTION 'Duplicate check-in accepted';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
     PERFORM public.reception_reply_inquiry(s,'Synthetic clinic reply',pg_temp.fixture_id('reply'));
     PERFORM public.reception_reply_inquiry(s,'Synthetic clinic reply',pg_temp.fixture_id('reply'));
     IF public.reception_inquiry_detail(s)->'request'->>'status' <> 'in_progress'

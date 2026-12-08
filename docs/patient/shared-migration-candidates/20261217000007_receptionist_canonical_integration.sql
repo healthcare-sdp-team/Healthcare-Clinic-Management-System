@@ -218,20 +218,14 @@ $$;
 create function public.reception_appointment_detail(p_appointment uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare a public.appointments := reception_internal.appointment(p_appointment);
+    check_in_state text := reception_internal.check_in_state(a, reception_internal.tz(a.clinic_id), clock_timestamp());
 begin
     return jsonb_build_object(
         'appointment', (select jsonb_build_object('id', a.id, 'code', a.appointment_code, 'status', a.status,
             'starts_at', a.appointment_start, 'ends_at', a.appointment_end, 'booking_reason', a.booking_reason,
             'checked_in_at', a.checked_in_at,
-            'checked_in_current_occurrence', a.checked_in_at IS NOT NULL AND EXISTS (
-                SELECT 1 FROM public.appointment_history h
-                WHERE h.appointment_id = a.id AND h.action = 'appointment_checked_in'
-                  AND h.new_values->>'slot_id' = a.slot_id::text
-            ) AND NOT EXISTS (
-                SELECT 1 FROM public.appointment_history h
-                WHERE h.appointment_id = a.id AND h.action = 'appointment_rescheduled'
-                  AND h.created_at >= a.checked_in_at
-            ),
+            'checked_in_current_occurrence', coalesce(a.checked_in_occurrence = a.occurrence_number, false),
+            'check_in_state', check_in_state,
             'cancellation_reason', a.cancellation_reason, 'version', a.version, 'created_at', a.created_at,
             'doctor', d.full_name, 'doctor_id', d.id, 'service', h.name, 'clinic_service_id', a.clinic_service_id,
             'can_change', a.status in ('pending','confirmed') and a.appointment_start > clock_timestamp(),
@@ -641,23 +635,77 @@ END
 $$;
 
 ALTER TABLE public.appointments
+    ADD COLUMN occurrence_number bigint NOT NULL DEFAULT 1 CHECK (occurrence_number > 0),
     ADD COLUMN checked_in_at timestamptz,
     ADD COLUMN checked_in_by uuid REFERENCES public.user_accounts(id),
-    ADD CONSTRAINT appointment_check_in_actor CHECK ((checked_in_at IS NULL) = (checked_in_by IS NULL));
+    ADD COLUMN checked_in_occurrence bigint,
+    ADD CONSTRAINT appointment_check_in_actor CHECK (
+        (checked_in_at IS NULL AND checked_in_by IS NULL AND checked_in_occurrence IS NULL)
+        OR (checked_in_at IS NOT NULL AND checked_in_by IS NOT NULL AND checked_in_occurrence IS NOT NULL
+            AND checked_in_occurrence BETWEEN 1 AND occurrence_number)
+    );
+
+-- Derive occurrence changes from the scheduled tuple, including A → B → A moves.
+-- Check-in, confirmation and unrelated version increments leave the occurrence intact.
+CREATE FUNCTION reception_internal.advance_occurrence()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    NEW.occurrence_number := OLD.occurrence_number + 1;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER appointment_advance_occurrence
+BEFORE UPDATE OF slot_id, appointment_start, appointment_end ON public.appointments
+FOR EACH ROW WHEN ((OLD.slot_id, OLD.appointment_start, OLD.appointment_end)
+    IS DISTINCT FROM (NEW.slot_id, NEW.appointment_start, NEW.appointment_end))
+EXECUTE FUNCTION reception_internal.advance_occurrence();
+
+CREATE FUNCTION reception_internal.check_in_state(a public.appointments, clinic_tz text, observed_at timestamptz)
+RETURNS text LANGUAGE sql STABLE SET search_path = '' AS $$
+    SELECT CASE
+        WHEN a.status <> 'confirmed' THEN 'invalid_status'
+        WHEN a.checked_in_occurrence = a.occurrence_number THEN 'checked_in'
+        WHEN observed_at > a.appointment_end THEN 'ended'
+        WHEN observed_at < a.appointment_start - interval '30 minutes' THEN 'too_early'
+        WHEN (observed_at AT TIME ZONE clinic_tz)::date
+            IS DISTINCT FROM (a.appointment_start AT TIME ZONE clinic_tz)::date THEN 'wrong_date'
+        ELSE 'eligible'
+    END
+$$;
+REVOKE ALL ON FUNCTION reception_internal.advance_occurrence(),
+    reception_internal.check_in_state(public.appointments,text,timestamptz)
+FROM public, anon, authenticated, service_role;
 
 CREATE FUNCTION public.reception_check_in_appointment(p_appointment uuid, p_expected_version integer)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE previous public.appointments; checked public.appointments;
+DECLARE previous public.appointments; checked public.appointments; observed_at timestamptz; state text;
 BEGIN
     previous := reception_internal.appointment(p_appointment);
     PERFORM doctor_internal.lock_doctor(previous.doctor_id);
     previous := reception_internal.appointment(p_appointment,true);
-    IF previous.checked_in_at IS NOT NULL THEN RETURN previous.version; END IF;
-    IF previous.version IS DISTINCT FROM p_expected_version OR previous.status <> 'confirmed'
-    THEN RAISE EXCEPTION 'Appointment is no longer eligible for check-in' USING ERRCODE = '40001'; END IF;
-    UPDATE public.appointments SET checked_in_at=clock_timestamp(), checked_in_by=auth.uid(),version=version+1
+    IF previous.version IS DISTINCT FROM p_expected_version
+    THEN RAISE EXCEPTION 'Appointment changed. Refresh before checking in.' USING ERRCODE = '40001'; END IF;
+    observed_at := clock_timestamp();
+    state := reception_internal.check_in_state(previous,reception_internal.tz(previous.clinic_id),observed_at);
+    CASE state
+        WHEN 'eligible' THEN NULL;
+        WHEN 'checked_in' THEN RAISE EXCEPTION 'This occurrence is already checked in.' USING ERRCODE = '22023';
+        WHEN 'too_early' THEN RAISE EXCEPTION 'Check-in opens 30 minutes before the appointment.' USING ERRCODE = '22023';
+        WHEN 'ended' THEN RAISE EXCEPTION 'The appointment has ended.' USING ERRCODE = '22023';
+        WHEN 'wrong_date' THEN RAISE EXCEPTION 'Check-in is only available on the scheduled clinic date.' USING ERRCODE = '22023';
+        ELSE RAISE EXCEPTION 'Only confirmed appointments can be checked in.' USING ERRCODE = '22023';
+    END CASE;
+    UPDATE public.appointments SET checked_in_at=observed_at, checked_in_by=auth.uid(),
+        checked_in_occurrence=occurrence_number,version=version+1
     WHERE id=previous.id RETURNING * INTO checked;
-    PERFORM doctor_internal.appointment_event(checked,previous,'appointment_checked_in');
+    INSERT INTO public.appointment_history(appointment_id,action,old_values,new_values,changed_by,created_at)
+    VALUES (checked.id,'appointment_checked_in',
+        jsonb_build_object('status',previous.status,'slot_id',previous.slot_id,'version',previous.version),
+        jsonb_build_object('status',checked.status,'slot_id',checked.slot_id,'version',checked.version,
+            'actor_role','receptionist','clinic_id',checked.clinic_id,'occurrence_number',checked.occurrence_number),
+        auth.uid(),observed_at);
+    PERFORM doctor_internal.audit('appointment_checked_in','appointment',checked.id,
+        ARRAY['checked_in_at','checked_in_by','checked_in_occurrence','version']);
     RETURN checked.version;
 END
 $$;

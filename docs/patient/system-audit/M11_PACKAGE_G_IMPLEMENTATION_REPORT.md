@@ -1,5 +1,7 @@
 # M11 Package G — Receptionist integration
 
+**M11.3G candidate supersession.** The final review candidate adds clinic-local timing and repeatable occurrence identity. SHA-256 is `bef3475699c22fc12beceecebbcc6a7ec0743e24589fac7972c8b10b409eb510`. This supersedes the M11.3F hash and occurrence decision below. It remains undeployed. [Final verification](M11_PACKAGE_G_FINAL_BUSINESS_RULES_VERIFICATION.md) · [Exact approval request](M11_PACKAGE_G_FINAL_DEPLOYMENT_APPROVAL_REQUEST.md)
+
 ## M11.3F verification
 
 All 13 pinned routes were reached in the disposable runtime, including PDF export. Concurrent check-in wrote one event. The revised detail projection and owner patch label an earlier check-in as belonging to a previous occurrence after a move. This display correction does not decide whether renewed check-in is permitted. The exact revised SQL and SHA-256 supersede the original candidate approval metadata. System Support passed the synthetic parity workflow after importing the exact hosted RPC definitions and dependencies into the clone. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).

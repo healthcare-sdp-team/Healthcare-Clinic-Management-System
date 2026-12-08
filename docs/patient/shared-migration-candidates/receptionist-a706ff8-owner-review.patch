@@ -250,7 +250,7 @@ diff --git a/app/views/receptionist/inquiries.php b/app/views/receptionist/inqui
 diff --git a/app/views/receptionist/appointment.php b/app/views/receptionist/appointment.php
 --- a/app/views/receptionist/appointment.php
 +++ b/app/views/receptionist/appointment.php
-@@ -11,59 +11,71 @@
+@@ -11,59 +11,85 @@
  
  receptionHandlePost($rcBack, static function (string $action) use ($rcId): string {
      $version = (int) receptionText($_POST, 'version', 10);
@@ -346,8 +346,10 @@ diff --git a/app/views/receptionist/appointment.php b/app/views/receptionist/app
 +            <h2 class="type-card">Booking <?= rcBadge((string) $a['status']) ?></h2>
 +            <?= $pairs([
 +                'Reference' => $a['code'], 'Date and time' => receptionLocal($a['starts_at']) . ' – ' . receptionLocal($a['ends_at'], 'H:i'),
-+                ($a['checked_in_current_occurrence'] ? 'Checked in' : 'Check-in for a previous occurrence')
-+                    => $a['checked_in_at'] === null ? null : receptionLocal($a['checked_in_at']),
++                ...($a['checked_in_at'] === null ? [] : [
++                    ($a['checked_in_current_occurrence'] ? 'Checked in' : 'Check-in for a previous occurrence')
++                        => receptionLocal($a['checked_in_at']),
++                ]),
 +                'Doctor' => $a['doctor'], 'Service' => $a['service'], 'Reason for visit' => $a['booking_reason'],
 +                'Cancellation reason' => $a['cancellation_reason'], 'Booked on' => receptionLocal($a['created_at']),
 +            ]) ?>
@@ -362,16 +364,28 @@ diff --git a/app/views/receptionist/appointment.php b/app/views/receptionist/app
 +        </section>
 +    </div>
 +
-+    <?php if ($a['can_change'] || $a['can_no_show'] || ($a['status'] === 'confirmed' && $a['checked_in_at'] === null)): ?>
 +    <section class="av-card">
-+        <h2 class="type-card">Actions</h2>
-+        <div class="av-grid">
-+            <?php if ($a['status'] === 'confirmed' && $a['checked_in_at'] === null): ?>
++        <h2 class="type-card">Check-in</h2>
++        <?php if ($a['check_in_state'] === 'eligible'): ?>
 +            <form method="post">
 +                <?= receptionFormFields('check_in', ['version' => $a['version']]) ?>
 +                <?= availabilityButton('Check In') ?>
 +            </form>
-+            <?php endif; ?>
++        <?php else: ?>
++            <p><?= rcE(match ($a['check_in_state']) {
++                'checked_in' => 'The patient is checked in for this occurrence.',
++                'too_early' => 'Check-in opens 30 minutes before the appointment.',
++                'ended' => 'The appointment has ended.',
++                'wrong_date' => 'Check-in is available on the scheduled clinic date.',
++                default => 'Only confirmed appointments can be checked in.',
++            }) ?></p>
++        <?php endif; ?>
++    </section>
++
++    <?php if ($a['can_change'] || $a['can_no_show']): ?>
++    <section class="av-card">
++        <h2 class="type-card">Actions</h2>
++        <div class="av-grid">
              <?php if ($a['can_change']): ?>
              <div>
                  <p>Move this booking to another free slot with the same doctor and service.</p>

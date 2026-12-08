@@ -45,6 +45,41 @@ run_race() {
     fi
     printf 'PASS %s: second independent transaction observed waiting on a PostgreSQL lock\n' "$op"
 }
+if [ "${1:-}" = mixed ]; then
+    run <<'SQL'
+INSERT INTO public.appointment_slots(id,doctor_id,clinic_id,schedule_id,start_at,end_at,status)
+SELECT md5('m113g-race-slot')::uuid,doctor_id,clinic_id,schedule_id,starts,starts+interval '10 minutes','booked'
+FROM public.appointment_slots
+CROSS JOIN LATERAL (SELECT greatest(now()+interval '5 minutes',end_at) AS starts) next_slot
+WHERE id=md5('m11-package-e:slot')::uuid;
+INSERT INTO public.appointments(id,patient_id,doctor_id,clinic_id,clinic_service_id,slot_id,
+    appointment_start,appointment_end,status,created_by)
+SELECT md5('m113g-race-mixed')::uuid,md5('m11-package-e:patient-profile')::uuid,doctor_id,clinic_id,
+    md5('m11-package-e:offering')::uuid,id,start_at,end_at,'pending',md5('m11-package-e:patient')::uuid
+FROM public.appointment_slots WHERE id=md5('m113g-race-slot')::uuid;
+UPDATE public.appointments SET status='confirmed',confirmed_at=now() WHERE id=md5('m113g-race-mixed')::uuid;
+SQL
+    check="public.reception_check_in_appointment(md5('m113g-race-mixed')::uuid"
+    move="PERFORM public.reception_reschedule_appointment(md5('m113g-race-mixed')::uuid,1,md5('m11-package-e:slot')::uuid,'Synthetic concurrent move');"
+    cancel="SELECT public.reception_cancel_appointment(md5('m113g-race-mixed')::uuid,2,'Synthetic concurrent cancellation');"
+    run_race checkin_move reception "SELECT $check,1);" 40001 reception "$move"
+    run_race cancel_checkin reception "$cancel" 40001 reception "PERFORM $check,2);"
+    run <<'SQL'
+DO $mixed$
+DECLARE a public.appointments;
+BEGIN
+    SELECT * INTO STRICT a FROM public.appointments WHERE id=md5('m113g-race-mixed')::uuid;
+    IF a.status <> 'cancelled' OR a.version <> 3 OR a.occurrence_number <> 1
+        OR (SELECT count(*) FROM public.appointment_history WHERE appointment_id=a.id AND action='appointment_checked_in') <> 1
+        OR (SELECT count(*) FROM public.appointment_history WHERE appointment_id=a.id AND action='appointment_cancelled') <> 1
+        OR EXISTS (SELECT 1 FROM public.appointment_history WHERE appointment_id=a.id AND action='appointment_rescheduled')
+    THEN RAISE EXCEPTION 'Appointment history disagrees with concurrent winners'; END IF;
+END
+$mixed$;
+SQL
+    printf 'PASS check-in/reschedule and cancellation/check-in races kept one canonical history\n'
+    exit 0
+fi
 if [ "${1:-}" = booking ]; then
     run <<'SQL'
 INSERT INTO public.appointment_slots(id,doctor_id,clinic_id,schedule_id,start_at,end_at,status)
@@ -73,7 +108,8 @@ SQL
     printf 'PASS concurrent typed booking: one appointment, loser rejected with SQLSTATE 40001\n'
     exit 0
 fi
-run_race checkin reception "$checkin" 2
+run_race checkin reception "$checkin" 40001 reception \
+    "PERFORM public.reception_check_in_appointment(md5('m11-package-e:appointment')::uuid,1);"
 run <<'SQL'
 DO $check$
 DECLARE a public.appointments;
