@@ -12,7 +12,10 @@ supabase/.branches/
 # Dependencies
 /vendor/
 /node_modules/
-/var/login-limit/
+/var/
+
+# Generated OS / PowerShell caches
+Microsoft/
 
 # Logs
 *.log
