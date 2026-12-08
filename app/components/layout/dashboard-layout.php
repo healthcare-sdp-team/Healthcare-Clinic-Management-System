@@ -5,7 +5,7 @@ require_once __DIR__ . '/topbar.php';
 require_once __DIR__ . '/assets.php';
 
 /** Compose one document from escaped metadata and an already rendered, trusted body. */
-function renderDashboardDocument(string $role, string $title, string $body, array $assetKeys = []): string
+function renderDashboardDocument(string $role, string $title, string $body, array $assetKeys = [], string $head = ''): string
 {
     $assets = renderDashboardAssets($role, $assetKeys);
     $title = dashboardEscape($title);
@@ -18,6 +18,7 @@ function renderDashboardDocument(string $role, string $title, string $body, arra
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
     {$assets}
+    {$head}
 </head>
 <body>
 {$body}
