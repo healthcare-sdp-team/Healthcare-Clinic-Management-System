@@ -1,5 +1,6 @@
 -- Receptionist / clinic admin gap fixes (GAPS_BUILD.md).
 -- G2: review and publish doctors at this clinic.
+-- G4: pending bookings starting within 24 hours, with a "Remind doctor" action.
 -- Additive: new reception_* functions and new reception_internal helpers only. No table, policy or other
 -- module's function changes. Every function derives the clinic from the caller (reception_internal.clinic()).
 begin;
@@ -136,13 +137,113 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------- G4: pending bookings near start time
+-- Same as the deployed reception_dashboard, plus 'awaiting_confirmation': pending bookings starting within
+-- 24 hours, with the last reminder sent to the doctor (from the audit log).
+create or replace function public.reception_dashboard()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare my_clinic uuid := reception_internal.clinic(); tz text := reception_internal.tz(my_clinic); today date; result jsonb;
+begin
+    today := (clock_timestamp() at time zone tz)::date;
+    with todays as (
+        select a.id, a.appointment_code, a.appointment_start, a.appointment_end, a.status,
+               p.full_name as patient, d.full_name as doctor, h.name as service
+        from public.appointments a
+        join public.patient_profiles p on p.id = a.patient_id
+        join public.doctor_profiles d on d.id = a.doctor_id
+        join public.clinic_services cs on cs.id = a.clinic_service_id
+        join public.healthcare_services h on h.id = cs.service_id
+        where a.clinic_id = my_clinic
+          and a.appointment_start >= (today::timestamp at time zone tz)
+          and a.appointment_start < ((today + 1)::timestamp at time zone tz)
+    ), needs_action as (
+        -- Future bookings whose doctor no longer offers the service here, or is on approved leave that day.
+        select a.id, a.appointment_code, a.appointment_start, d.full_name as doctor,
+               case when not exists (select 1 from public.doctor_clinic_assignments x
+                    where x.doctor_id = a.doctor_id and x.clinic_service_id = a.clinic_service_id and x.status = 'active')
+                    then 'Doctor removed from this service' else 'Doctor on approved leave' end as issue
+        from public.appointments a join public.doctor_profiles d on d.id = a.doctor_id
+        where a.clinic_id = my_clinic and a.status in ('pending','confirmed')
+          and a.appointment_start > clock_timestamp()
+          and (not exists (select 1 from public.doctor_clinic_assignments x
+                           where x.doctor_id = a.doctor_id and x.clinic_service_id = a.clinic_service_id and x.status = 'active')
+               or exists (select 1 from public.doctor_leaves l
+                          where l.doctor_id = a.doctor_id and l.status in ('approved','active')
+                            and (l.clinic_id is null or l.clinic_id = my_clinic)
+                            and (a.appointment_start at time zone tz)::date between l.start_date and l.end_date))
+    ), awaiting as (
+        select a.id, a.appointment_code, a.appointment_start, d.full_name as doctor, p.full_name as patient,
+               (select max(l.created_at) from public.audit_logs l where l.entity_type = 'appointment'
+                    and l.entity_id = a.id and l.action = 'doctor_confirmation_reminded') as reminded_at
+        from public.appointments a
+        join public.doctor_profiles d on d.id = a.doctor_id
+        join public.patient_profiles p on p.id = a.patient_id
+        where a.clinic_id = my_clinic and a.status = 'pending'
+          and a.appointment_start > clock_timestamp() and a.appointment_start <= clock_timestamp() + interval '24 hours'
+    )
+    select jsonb_build_object(
+        'clinic', (select jsonb_build_object('id', c.id, 'name', c.name, 'timezone', c.timezone) from public.clinics c where c.id = my_clinic),
+        'today', today,
+        'appointments', coalesce((select jsonb_agg(jsonb_build_object(
+                'id', t.id, 'code', t.appointment_code, 'starts_at', t.appointment_start, 'ends_at', t.appointment_end,
+                'status', t.status, 'patient', t.patient, 'doctor', t.doctor, 'service', t.service)
+                order by t.appointment_start, t.appointment_code) from todays t), '[]'::jsonb),
+        'counts', coalesce((select jsonb_object_agg(s.status, s.n)
+                from (select status, count(*) as n from todays group by status) s), '{}'::jsonb),
+        'pending_leave', (select count(*) from public.doctor_leaves l where l.clinic_id = my_clinic and l.status = 'pending'),
+        'open_inquiries', (select count(*) from public.support_submissions r where reception_internal.support_in_clinic(r,my_clinic) and r.status in ('open','in_progress')),
+        'needs_action', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'code', n.appointment_code,
+                'starts_at', n.appointment_start, 'doctor', n.doctor, 'issue', n.issue) order by n.appointment_start)
+                from needs_action n), '[]'::jsonb),
+        'awaiting_confirmation', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'code', w.appointment_code,
+                'starts_at', w.appointment_start, 'doctor', w.doctor, 'patient', w.patient, 'reminded_at', w.reminded_at,
+                'can_remind', w.reminded_at is null or w.reminded_at <= clock_timestamp() - interval '2 hours')
+                order by w.appointment_start) from awaiting w), '[]'::jsonb)
+    ) into result;
+    return result;
+end
+$$;
+
+-- Remind the doctor to confirm a pending booking that starts within 24 hours. One reminder per booking every
+-- 2 hours. Recorded in the audit log ('doctor_confirmation_reminded'). Only the doctor can confirm.
+create function public.reception_remind_doctor(p_appointment uuid)
+returns timestamptz language plpgsql security definer set search_path = '' as $$
+declare a public.appointments := reception_internal.appointment(p_appointment); tz text := reception_internal.tz(a.clinic_id);
+    last_sent timestamptz; recipient uuid;
+begin
+    -- Serialises reminders for the doctor so two desks cannot both pass the 2-hour check.
+    perform doctor_internal.lock_doctor(a.doctor_id);
+    a := reception_internal.appointment(p_appointment, true);
+    if a.status <> 'pending' or a.appointment_start <= clock_timestamp()
+        or a.appointment_start > clock_timestamp() + interval '24 hours' then
+        raise exception 'Reminders are only for pending bookings starting within 24 hours' using errcode = '22023';
+    end if;
+    select max(created_at) into last_sent from public.audit_logs
+    where entity_type = 'appointment' and entity_id = a.id and action = 'doctor_confirmation_reminded';
+    if last_sent > clock_timestamp() - interval '2 hours' then
+        raise exception 'The doctor was reminded at %. You can send another reminder after %',
+            to_char(last_sent at time zone tz, 'HH24:MI'), to_char((last_sent + interval '2 hours') at time zone tz, 'HH24:MI')
+            using errcode = '22023';
+    end if;
+    select account_id into recipient from public.doctor_profiles where id = a.doctor_id;
+    perform doctor_internal.notify(recipient, 'confirm_reminder:' || a.id || ':' || extract(epoch from clock_timestamp())::bigint,
+        'appointment_confirmation_reminder', 'Booking awaiting your confirmation',
+        'Booking ' || a.appointment_code || ' on ' || to_char(a.appointment_start at time zone tz, 'DD Mon') || ' at '
+        || to_char(a.appointment_start at time zone tz, 'HH24:MI') || ' is still awaiting your confirmation',
+        'appointment', a.id);
+    perform doctor_internal.audit('doctor_confirmation_reminded', 'appointment', a.id);
+    return now();
+end
+$$;
+
 -- ---------------------------------------------------------------- grants
 do $$
 declare f text;
 begin
     foreach f in array array[
         'public.reception_list_doctors()', 'public.reception_doctor_review(uuid)',
-        'public.reception_set_doctor_visibility(uuid,boolean,integer)']
+        'public.reception_set_doctor_visibility(uuid,boolean,integer)',
+        'public.reception_dashboard()', 'public.reception_remind_doctor(uuid)']
     loop
         execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
         execute format('grant execute on function %s to authenticated', f);
