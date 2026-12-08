@@ -1,0 +1,7 @@
+# I02.3 Security Test Matrix
+
+All assertions executed against `i02-3-db-clean` (`127.0.0.1:57321`) with `0` failures:
+
+- **Session & Auth:** Valid GoTrue JWT (`PASS`), Expired JWT `HTTP 401` (`PASS`), Missing `session_id` `false` (`PASS`), Malformed `session_id` `false` no SQL error (`PASS`), Foreign `session_id` `false` (`PASS`), Global logout deleted session `false` (`PASS`), Expired `not_after` `false` (`PASS`), Inactive account `false` (`PASS`), `must_change_password = true` `false` (`PASS`), `password_session_floor` `false` (`PASS`).
+- **Cross-Role & Ownership Isolation:** Patient 2 denied Patient 1 consultation & support (`PASS`), Patient 1 denied Patient 2 profile (`PASS`), Doctor 2 denied Doctor 1 appointment details (`PASS`), Patient denied `set_consultation_type` & `reception_check_in_appointment` (`PASS`), Wrong-clinic Receptionist denied check-in & inquiry reply (`PASS`), `clinical_notes` excluded from Patient consultation summary (`PASS`).
+- **Privileges, Append-Only & Concurrency:** `anon`/`authenticated` denied `patient_internal.generate_appointment_reminders()` and `doctor_media_private.reserve()` (`PASS`), `support_messages` UPDATE & `support_status_events` DELETE blocked `42501` (`PASS`), duplicate booking `request_id` idempotent (`PASS`), stale check-in rejected (`PASS`), duplicate `submit_support_request` `request_key` idempotent (`PASS`), reminder repeat run inserts `0` duplicates (`PASS`).
