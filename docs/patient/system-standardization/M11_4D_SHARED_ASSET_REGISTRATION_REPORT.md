@@ -1,0 +1,5 @@
+# M11.4D asset registration
+
+The shared registry accepts fixed keys only, orders shared CSS before role CSS and scripts, loads chart and calendar dependencies ahead of their consumer scripts, and deduplicates by URL. Doctor workspace handlers load before calendar startup so they receive the initial dates event. The registry rejects unknown keys, paths, and unavailable role assets. Some assets intentionally support two roles, including Doctor profile resources used by the Administrator profile and Patient feedback used by the Administrator portal. Patient dirty-form code remains synchronous ahead of the Patient adapter's inline bootstrap. Shared layout owns the initial Lucide pass, and Patient PJAX still paints newly inserted icons.
+
+The approved document routes select their assets through the same registry. The booking page retains its trusted inline style so Patient PJAX can load it. Role-owned inline workflow scripts remain in the requesting view. Chart and calendar legacy entry points remain available to consumers outside the adopted scope. Binary endpoints bypass the registry.
