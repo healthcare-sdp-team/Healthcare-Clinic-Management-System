@@ -74,7 +74,7 @@ $authContent = $authContent ?? '';
 
         <a class="clinic-login__wordmark"
            href="/"
-           aria-label="Healthcare Clinic home">
+           aria-label="Healthcare Clinic Management System home">
 
             <span class="clinic-login__mark">
 
