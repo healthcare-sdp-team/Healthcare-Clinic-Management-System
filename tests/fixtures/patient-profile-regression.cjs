@@ -1084,6 +1084,41 @@ async function runBrowserSmoke() {
                         console.log('Doctor profile script ' + route + ' one tag, one request, zero uncaught errors');
                     }
                 }
+                if (role === 'patient' || role === 'admin') {
+                    await navigate(role === 'patient' ? '/patient/support.php' : '/admin/notifications.php');
+                    const form = "form[action='/auth/logout.php']";
+                    assert(await evalJs("document.querySelectorAll(" + JSON.stringify(form) + ").length===1"
+                        + "&&!document.querySelector('.dashboard-sidebar-utility')"), role + ' one topbar logout');
+                    await evalJs("document.querySelector('.dashboard-profile').open=true;"
+                        + "document.querySelector(" + JSON.stringify(form) + ").requestSubmit()");
+                    await until("document.querySelector('#patient-modal-title')?.textContent==='Sign Out'");
+                    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+                    await until("!document.querySelector('.patient-modal')");
+                    console.log('M11.4E logout confirmation and cancellation ' + role);
+                }
+                if (role === 'patient') {
+                    const cssPath = path.join(root, 'public', 'assets', 'css', 'patient.css');
+                    const currentCss = fs.readFileSync(cssPath);
+                    const acceptedCss = require('node:child_process').execFileSync('git', [
+                        '-c', 'safe.directory=' + source.replaceAll('\\', '/'), 'show', 'cdba239:public/assets/css/patient.css',
+                    ], { cwd: source });
+                    const sample = "(()=>{const element=document.createElement('div');"
+                        + "element.style.cssText='color:var(--pat-success);border:1px solid var(--pat-error);border-radius:var(--pat-radius-sm)';"
+                        + "document.querySelector('.patient-shell').append(element);const css=getComputedStyle(element);"
+                        + "const values=[css.color,css.borderTopColor,css.borderTopLeftRadius];element.remove();return values;})()";
+                    const route = '/patient/support.php';
+                    const after = await evalJs(sample);
+                    try {
+                        fs.writeFileSync(cssPath, acceptedCss);
+                        await navigate(route);
+                        const before = await evalJs(sample);
+                        assert(JSON.stringify(before) === JSON.stringify(after)
+                            && JSON.stringify(after) === JSON.stringify(['rgb(22, 163, 74)', 'rgb(220, 38, 38)', '6px']), 'Patient token cascade compatibility');
+                        console.log('M11.4E Patient computed style before and after ' + JSON.stringify([before, after]));
+                    } finally {
+                        fs.writeFileSync(cssPath, currentCss);
+                    }
+                }
             }
             assert(fs.readFileSync(theme, 'utf8') === baseline, 'Theme restoration');
         }
