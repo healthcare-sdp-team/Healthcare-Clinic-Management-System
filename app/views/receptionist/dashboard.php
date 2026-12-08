@@ -17,6 +17,7 @@ receptionHandlePost('/receptionist/index.php', static function (string $action):
 });
 
 receptionPage('dashboard', 'Dashboard', static function (): void {
+    receptionExpireUnconfirmed();
     $data = receptionDashboard();
     $counts = (array) ($data['counts'] ?? []);
     $count = static fn(string ...$statuses): string => (string) array_sum(array_map(static fn($s) => (int) ($counts[$s] ?? 0), $statuses));
@@ -37,11 +38,15 @@ receptionPage('dashboard', 'Dashboard', static function (): void {
 
     $needsTable = $needs ? renderTable([
         'id' => 'rc-needs', 'mode' => 'client', 'title' => 'Needs action',
-        'description' => 'Upcoming bookings whose doctor no longer offers the service here or is on approved leave. Reschedule or cancel them.',
+        'description' => 'Upcoming bookings whose doctor no longer offers the service here or is on approved leave: reschedule or cancel them. '
+            . 'Bookings the doctor did not confirm before their start time were cancelled automatically: contact the patient to rebook.',
         'rows' => array_map(static fn(array $n): array => $n + ['when' => receptionLocal($n['starts_at'])], $needs),
         'columns' => [
             ['key' => 'code', 'label' => 'Reference', 'render' => $openLink],
             ['key' => 'when', 'label' => 'Appointment time'], ['key' => 'doctor', 'label' => 'Doctor'], ['key' => 'issue', 'label' => 'Issue'],
+            // No receptionist booking flow exists: the link opens the doctor's free slots; the reference opens the patient's contact details.
+            ['key' => 'kind', 'label' => 'Action', 'render' => static fn($v, array $n): string => ($n['kind'] ?? '') === 'expired'
+                ? '<a href="/receptionist/schedules.php?doctor=' . rawurlencode((string) $n['doctor_id']) . '">Help patient rebook</a>' : ''],
         ],
     ]) : '';
 

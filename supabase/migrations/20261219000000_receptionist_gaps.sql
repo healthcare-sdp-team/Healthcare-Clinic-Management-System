@@ -1,6 +1,7 @@
 -- Receptionist / clinic admin gap fixes (GAPS_BUILD.md).
 -- G2: review and publish doctors at this clinic.
 -- G4: pending bookings starting within 24 hours, with a "Remind doctor" action.
+-- G5: pending bookings whose start time has passed are cancelled ("Not confirmed by the doctor in time").
 -- Additive: new reception_* functions and new reception_internal helpers only. No table, policy or other
 -- module's function changes. Every function derives the clinic from the caller (reception_internal.clinic()).
 begin;
@@ -158,7 +159,7 @@ begin
           and a.appointment_start < ((today + 1)::timestamp at time zone tz)
     ), needs_action as (
         -- Future bookings whose doctor no longer offers the service here, or is on approved leave that day.
-        select a.id, a.appointment_code, a.appointment_start, d.full_name as doctor,
+        select a.id, a.appointment_code, a.appointment_start, d.full_name as doctor, a.doctor_id, 'doctor' as kind,
                case when not exists (select 1 from public.doctor_clinic_assignments x
                     where x.doctor_id = a.doctor_id and x.clinic_service_id = a.clinic_service_id and x.status = 'active')
                     then 'Doctor removed from this service' else 'Doctor on approved leave' end as issue
@@ -171,6 +172,15 @@ begin
                           where l.doctor_id = a.doctor_id and l.status in ('approved','active')
                             and (l.clinic_id is null or l.clinic_id = my_clinic)
                             and (a.appointment_start at time zone tz)::date between l.start_date and l.end_date))
+        union all
+        -- G5: auto-cancelled in the last 7 days because the doctor never confirmed, until the patient books again here.
+        select a.id, a.appointment_code, a.appointment_start, d.full_name, a.doctor_id, 'expired', 'Expired, not confirmed'
+        from public.appointments a join public.doctor_profiles d on d.id = a.doctor_id
+        where a.clinic_id = my_clinic and a.status = 'cancelled' and a.cancelled_at > clock_timestamp() - interval '7 days'
+          and exists (select 1 from public.audit_logs l where l.entity_type = 'appointment' and l.entity_id = a.id
+                      and l.action = 'appointment_auto_expired')
+          and not exists (select 1 from public.appointments b where b.patient_id = a.patient_id and b.clinic_id = my_clinic
+                          and b.created_at > a.cancelled_at)
     ), awaiting as (
         select a.id, a.appointment_code, a.appointment_start, d.full_name as doctor, p.full_name as patient,
                (select max(l.created_at) from public.audit_logs l where l.entity_type = 'appointment'
@@ -193,7 +203,8 @@ begin
         'pending_leave', (select count(*) from public.doctor_leaves l where l.clinic_id = my_clinic and l.status = 'pending'),
         'open_inquiries', (select count(*) from public.support_submissions r where reception_internal.support_in_clinic(r,my_clinic) and r.status in ('open','in_progress')),
         'needs_action', coalesce((select jsonb_agg(jsonb_build_object('id', n.id, 'code', n.appointment_code,
-                'starts_at', n.appointment_start, 'doctor', n.doctor, 'issue', n.issue) order by n.appointment_start)
+                'starts_at', n.appointment_start, 'doctor', n.doctor, 'doctor_id', n.doctor_id, 'kind', n.kind,
+                'issue', n.issue) order by n.appointment_start)
                 from needs_action n), '[]'::jsonb),
         'awaiting_confirmation', coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'code', w.appointment_code,
                 'starts_at', w.appointment_start, 'doctor', w.doctor, 'patient', w.patient, 'reminded_at', w.reminded_at,
@@ -236,6 +247,39 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------- G5: unconfirmed bookings whose time has passed
+-- Cancels this clinic's pending bookings whose start time has passed, with the same steps as
+-- reception_cancel_appointment (which refuses past bookings). Called by the dashboard and appointments list on load.
+-- Each booking is re-read under the doctor lock and skipped unless still pending, so repeated or concurrent runs
+-- never cancel a booking twice. Recorded as 'appointment_auto_expired' in the audit log; the history row's actor
+-- role is the calling receptionist because doctor_internal.appointment_event (doctor module) sets it.
+create function public.reception_expire_unconfirmed()
+returns integer language plpgsql security definer set search_path = '' as $$
+declare my_clinic uuid := reception_internal.clinic(); target record; previous public.appointments; a public.appointments;
+    r public.appointment_reschedule_requests; reason constant text := 'Not confirmed by the doctor in time'; done integer := 0;
+begin
+    -- shortcut: at most 50 per page load to keep the page fast; any rest are cancelled on the next load.
+    for target in select x.id, x.doctor_id from public.appointments x
+        where x.clinic_id = my_clinic and x.status = 'pending' and x.appointment_start <= clock_timestamp()
+        order by x.appointment_start limit 50
+    loop
+        perform doctor_internal.lock_doctor(target.doctor_id);
+        select * into previous from public.appointments where id = target.id and clinic_id = my_clinic for update;
+        continue when previous.status is distinct from 'pending' or previous.appointment_start > clock_timestamp();
+        perform doctor_internal.expire_doctor_requests(previous.doctor_id, previous.id);
+        select * into r from public.appointment_reschedule_requests where appointment_id = previous.id and status = 'pending' for update;
+        if found then perform doctor_internal.close_reschedule(r, 'cancelled', auth.uid()); end if;
+        update public.appointments set status = 'cancelled', cancelled_at = clock_timestamp(),
+            cancellation_reason = reason, version = version + 1 where id = previous.id returning * into a;
+        perform doctor_internal.release_slot(a.slot_id, 'booked');
+        perform doctor_internal.appointment_event(a, previous, 'appointment_cancelled', reason);
+        perform doctor_internal.audit('appointment_auto_expired', 'appointment', a.id, array['status']);
+        done := done + 1;
+    end loop;
+    return done;
+end
+$$;
+
 -- ---------------------------------------------------------------- grants
 do $$
 declare f text;
@@ -243,7 +287,8 @@ begin
     foreach f in array array[
         'public.reception_list_doctors()', 'public.reception_doctor_review(uuid)',
         'public.reception_set_doctor_visibility(uuid,boolean,integer)',
-        'public.reception_dashboard()', 'public.reception_remind_doctor(uuid)']
+        'public.reception_dashboard()', 'public.reception_remind_doctor(uuid)',
+        'public.reception_expire_unconfirmed()']
     loop
         execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
         execute format('grant execute on function %s to authenticated', f);
