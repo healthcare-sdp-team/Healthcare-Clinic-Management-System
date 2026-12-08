@@ -7,11 +7,16 @@ CREATE FUNCTION pg_temp.as_actor(label text) RETURNS void LANGUAGE sql AS $$
         'session_id', pg_temp.fixture_id(label || '-session'))::text, true)::text
 $$;
 
+UPDATE auth.sessions SET not_after=now()+interval '1 hour'
+WHERE id IN (pg_temp.fixture_id('patient-session'),pg_temp.fixture_id('other-patient-session'),
+    pg_temp.fixture_id('doctor-session'));
+
 SELECT set_config('clinic.m11.typed_appointment',a.id::text,true),
     set_config('clinic.m11.old_slot',a.slot_id::text,true),
     set_config('clinic.m11.current_version',a.version::text,true)
 FROM public.appointments a
 WHERE a.patient_id=pg_temp.fixture_id('patient-profile') AND a.consultation_type_id=pg_temp.fixture_id('type-active')
+    AND a.id<>md5('m11f-book-first')::uuid
     AND a.status='pending';
 
 INSERT INTO public.appointment_slots(id,doctor_id,clinic_id,schedule_id,start_at,end_at,status)
