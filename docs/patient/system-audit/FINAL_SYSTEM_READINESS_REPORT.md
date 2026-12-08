@@ -1,5 +1,9 @@
 # Final system readiness — M11.1
 
+## M11.3F verification
+
+M11.3F completed disposable upgrade, concurrency and browser checks. E is ready for exact deployment review. F is eligible for empty-catalog schema review with the flag disabled. Revised G requires owner approval of occurrence behavior and rollout. Hosted staff acceptance and SUP001 remain open. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).
+
 ## M11.3B–E update
 
 Package E, F and G review candidates and rollback-only evidence are in the [shared deployment plan](M11_SHARED_MIGRATION_DEPLOYMENT_PLAN.md). The existing Patient runtime remains compatible with the consultation-type flag off. The hosted ledger is unchanged. The six requested report topics are covered by the package, deployment and regression reports.

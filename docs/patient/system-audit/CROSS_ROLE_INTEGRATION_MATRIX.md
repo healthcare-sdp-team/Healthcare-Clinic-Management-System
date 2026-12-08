@@ -1,5 +1,9 @@
 # Cross-role integration matrix
 
+## M11.3F verification
+
+M11.3F added concurrent clinical publication, typed booking and clinic check-in evidence, real disposable Patient and Receptionist routes, and exact System Support RPC parity. Hosted cross-role acceptance is still pending. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).
+
 ## M11.3B–E implementation status
 
 | Contract | Implementation and current evidence |
