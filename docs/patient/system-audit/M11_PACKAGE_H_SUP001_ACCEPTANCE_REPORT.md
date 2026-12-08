@@ -1,5 +1,11 @@
 # M11 Package H — SUP001 hosted acceptance
 
+**M11.4A execution.** The authenticated System Administrator inbox and the authorized Patient list both contained SUP001 under UUID `b7574ac8-28a8-4d23-8694-dbc07a4543e0`. The detail screens showed matching subject and original message, with the Administrator using the category label Inquiry and the Patient using General Inquiry. Read-only hosted checks confirmed system scope, the owning Patient, no clinic or appointment, Open status, zero replies and events, and two unread Patient notices.
+
+The Administrator saved the exact approved nonclinical text once in the application with resolution unchecked. The application rendered the resulting exact reply. Canonical records confirmed one reply authored by an Administrator at 09:49:45 Asia/Colombo on 8 December 2026 and one Open → In Progress event by the same actor. Resolution stayed unset. One new unread `support_reply` notice points to the same submission and the owning Patient. The unread count increased from two to three.
+
+**PASS.** The Patient request list showed In Progress. The same canonical detail page displayed the exact reply once, the matching timestamp and the Open → In Progress status-history entry. The unread Notifications view showed one link to the same SUP001 detail. The Patient dashboard showed three unread, and a later canonical query confirmed three unread, one unread linked reply and one SUP001 submission. The notification link was inspected without clicking a read action.
+
 **M11.4A checkpoint.** A fresh hosted read found the same Open system-inquiry baseline, zero messages and status events, and two unread notices. Separate loopback-only Chrome profiles are ready for manual sign-in. Inbox visibility, canonical UUID comparison, reply and read-back await authenticated browser verification.
 
 The release recheck independently confirmed a system inquiry in Open status with a valid Patient relationship, neither a clinic nor an appointment, zero messages, zero status events and two unread notifications. Administrator inbox visibility and authenticated Patient read-back remain blocked on access to the authorized browser contexts.
