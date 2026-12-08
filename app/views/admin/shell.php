@@ -37,23 +37,12 @@ function renderAdminPortalLayout(array $account, array $page, ?string $name = nu
             'user' => ['name' => $name, 'roleLabel' => 'Administrator', 'initials' => $initials],
             'profileUrl' => '/admin/profile.php',
             'notificationUrl' => '/admin/notifications.php',
-            'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+            'showSidebarUtility' => false,
+            'logoutAction' => [
+                'url' => '/auth/logout.php',
+                'csrf' => AuthService::csrf(),
+                'confirmation' => 'Are you sure you want to sign out of your Administrator session?',
+            ],
         ] + $page)
-        . "\n" . PatientFlash::renderContainer((string) ($account['id'] ?? '')) . "\n"
-        . <<<'HTML'
-<script>
-{
-    const shell = document.querySelector('.admin-portal-shell');
-    shell?.querySelector('.dashboard-sidebar-utility')?.remove();
-    const logoutForm = shell?.querySelector('form[action="/auth/logout.php"]');
-    if (logoutForm && !logoutForm.hasAttribute('data-patient-confirm')) {
-        logoutForm.setAttribute('data-patient-confirm', 'Are you sure you want to sign out of your Administrator session?');
-        logoutForm.setAttribute('data-patient-confirm-title', 'Sign Out');
-        logoutForm.setAttribute('data-patient-confirm-type', 'info');
-        logoutForm.setAttribute('data-patient-confirm-button', 'Log out');
-        logoutForm.setAttribute('data-patient-loading', 'Signing out...');
-    }
-}
-</script>
-HTML;
+        . "\n" . PatientFlash::renderContainer((string) ($account['id'] ?? '')) . "\n";
 }

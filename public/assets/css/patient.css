@@ -14,13 +14,13 @@
     --pat-border-strong: #cbd5e1;
     --pat-primary: var(--primary);
     --pat-primary-light: #eff6ff;
-    --pat-success: #16a34a;
+    --pat-success: var(--success);
     --pat-success-light: #dcfce7;
     --pat-warning: #d97706;
     --pat-warning-light: #fef3c7;
-    --pat-error: #dc2626;
+    --pat-error: var(--danger);
     --pat-error-light: #fef2f2;
-    --pat-radius-sm: 6px;
+    --pat-radius-sm: var(--radius-sm);
     --pat-radius-md: var(--radius-md);
     --pat-radius-lg: var(--radius-lg);
     --pat-radius-xl: 16px;

@@ -54,28 +54,20 @@ function renderPatientLayout(
             'navigation' => require __DIR__ . '/../../config/patient-navigation.php',
             'user' => ['name' => $name, 'roleLabel' => 'Patient', 'initials' => $initials],
             'profileUrl' => '/patient/profile.php',
+            'profileLabel' => 'My Profile',
             'notificationUrl' => '/patient/notifications.php',
-            'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+            'showSidebarUtility' => false,
+            'logoutAction' => [
+                'url' => '/auth/logout.php',
+                'csrf' => AuthService::csrf(),
+                'confirmation' => 'Are you sure you want to sign out of your Patient Portal session?',
+            ],
         ] + $page)
         . "\n" . $flashHtml . "\n"
         . <<<'HTML'
 <script>
 {
     const shell = document.querySelector('.patient-shell');
-    // The shared layout also puts its logout form in the sidebar. Remove it
-    // from the drawer's keyboard focus list while keeping the topbar form.
-    shell?.querySelector('.dashboard-sidebar-utility')?.remove();
-    const profileLink = shell?.querySelector('.dashboard-profile-links a[href="/patient/profile.php"]');
-    if (profileLink) profileLink.textContent = 'My Profile';
-    const logoutForm = shell?.querySelector('form[action="/auth/logout.php"]');
-    if (logoutForm && !logoutForm.hasAttribute('data-patient-confirm')) {
-        logoutForm.setAttribute('data-patient-confirm', 'Are you sure you want to sign out of your Patient Portal session?');
-        logoutForm.setAttribute('data-patient-confirm-title', 'Sign Out');
-        logoutForm.setAttribute('data-patient-confirm-type', 'info');
-        logoutForm.setAttribute('data-patient-confirm-button', 'Log out');
-        logoutForm.setAttribute('data-patient-loading', 'Signing out...');
-    }
-
     const navBar = document.getElementById('patient-nav-progress');
     const navLive = document.getElementById('patient-nav-live');
     let navTimer = 0;
