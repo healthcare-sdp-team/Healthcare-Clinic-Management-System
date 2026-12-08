@@ -845,6 +845,43 @@ async function runBrowserSmoke() {
             + ";document.querySelector('input[name=password]').value=" + JSON.stringify(syntheticPassword)
             + ";document.querySelector('input[name=email]').form.requestSubmit()");
         await until("location.pathname==='/patient/index.php'");
+        if (process.argv.includes('--shared-foundation')) {
+            await until("document.readyState==='complete'&&!!document.querySelector('.ui-card')");
+            for (const width of [1920, 1440, 1024, 768, 390, 360]) {
+                await send('Emulation.setDeviceMetricsOverride', {
+                    width, height: 900, mobile: width <= 390, deviceScaleFactor: 1,
+                });
+                await until('innerWidth===' + width);
+                const measured = await evalJs("document.documentElement.scrollWidth");
+                assert(measured <= width + 1, 'Dashboard overflow at ' + width);
+                console.log('Foundation dashboard viewport ' + width + ', document width ' + measured);
+            }
+            await send('Emulation.clearDeviceMetricsOverride');
+            const theme = path.join(root, 'public', 'assets', 'css', 'theme.css');
+            const original = fs.readFileSync(theme, 'utf8');
+            const colors = "getComputedStyle(document.querySelector('.dashboard-nav-link[aria-current=page]')).backgroundColor";
+            const radius = "getComputedStyle(document.querySelector('.ui-stat-card')).borderTopLeftRadius";
+            await send('Network.enable');
+            await send('Network.setCacheDisabled', { cacheDisabled: true });
+            for (const [declaration, replacement, property, before, changed] of [
+                ['--primary: #2563EB;', '--primary: #7C3AED;', colors, 'rgb(37, 99, 235)', 'rgb(124, 58, 237)'],
+                ['--radius-lg: 16px;', '--radius-lg: 27px;', radius, '16px', '27px'],
+            ]) {
+                assert(await evalJs(property) === before, 'Unexpected baseline for ' + declaration);
+                assert(original.split(declaration).length === 2, 'Expected one declaration for ' + declaration);
+                try {
+                    fs.writeFileSync(theme, original.replace(declaration, replacement));
+                    await send('Page.reload', { ignoreCache: true });
+                    await until(property + '===' + JSON.stringify(changed));
+                } finally {
+                    fs.writeFileSync(theme, original);
+                }
+                await send('Page.reload', { ignoreCache: true });
+                await until(property + '===' + JSON.stringify(before));
+                console.log('Foundation computed style ' + before + ' -> ' + changed + ' -> ' + before);
+            }
+            assert(fs.readFileSync(theme, 'utf8') === original, 'Fixture theme was not restored');
+        }
         const submitSupport = '/patient/submit-support-request.php';
         const supportHistory = '/patient/my-support-requests.php';
         const supportLink = '[href="' + supportHistory + '"]';
