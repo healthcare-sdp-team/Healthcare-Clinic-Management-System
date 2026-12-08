@@ -2,6 +2,29 @@
 
 require_once __DIR__ . '/sidebar.php';
 require_once __DIR__ . '/topbar.php';
+require_once __DIR__ . '/assets.php';
+
+/** Compose one document from escaped metadata and an already rendered, trusted body. */
+function renderDashboardDocument(string $role, string $title, string $body, array $assetKeys = []): string
+{
+    $assets = renderDashboardAssets($role, $assetKeys);
+    $title = dashboardEscape($title);
+
+    return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{$title}</title>
+    {$assets}
+</head>
+<body>
+{$body}
+</body>
+</html>
+HTML;
+}
 
 function dashboardEscape(string $value): string
 {
