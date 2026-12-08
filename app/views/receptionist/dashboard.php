@@ -7,7 +7,17 @@ declare(strict_types=1);
 require_once __DIR__ . '/shell.php';
 require_once __DIR__ . '/../../components/ui/stat-card.php';
 
+receptionHandlePost('/receptionist/index.php', static function (string $action): string {
+    $appointment = receptionUuidOrNull($_POST, 'appointment');
+    if ($action !== 'remind' || $appointment === null) {
+        throw new ReceptionActionError('The request was not valid.');
+    }
+    receptionWriteRpc('reception_remind_doctor', ['p_appointment' => $appointment]);
+    return 'Reminder sent to the doctor.';
+});
+
 receptionPage('dashboard', 'Dashboard', static function (): void {
+    receptionExpireUnconfirmed();
     $data = receptionDashboard();
     $counts = (array) ($data['counts'] ?? []);
     $count = static fn(string ...$statuses): string => (string) array_sum(array_map(static fn($s) => (int) ($counts[$s] ?? 0), $statuses));
@@ -28,11 +38,36 @@ receptionPage('dashboard', 'Dashboard', static function (): void {
 
     $needsTable = $needs ? renderTable([
         'id' => 'rc-needs', 'mode' => 'client', 'title' => 'Needs action',
-        'description' => 'Upcoming bookings whose doctor no longer offers the service here or is on approved leave. Reschedule or cancel them.',
+        'description' => 'Upcoming bookings whose doctor no longer offers the service here or is on approved leave: reschedule or cancel them. '
+            . 'Bookings the doctor did not confirm before their start time were cancelled automatically: contact the patient to rebook.',
         'rows' => array_map(static fn(array $n): array => $n + ['when' => receptionLocal($n['starts_at'])], $needs),
         'columns' => [
             ['key' => 'code', 'label' => 'Reference', 'render' => $openLink],
             ['key' => 'when', 'label' => 'Appointment time'], ['key' => 'doctor', 'label' => 'Doctor'], ['key' => 'issue', 'label' => 'Issue'],
+            // No receptionist booking flow exists: the link opens the doctor's free slots; the reference opens the patient's contact details.
+            ['key' => 'kind', 'label' => 'Action', 'render' => static fn($v, array $n): string => ($n['kind'] ?? '') === 'expired'
+                ? '<a href="/receptionist/schedules.php?doctor=' . rawurlencode((string) $n['doctor_id']) . '">Help patient rebook</a>' : ''],
+        ],
+    ]) : '';
+
+    // Only the doctor can confirm; the clinic can only remind (one reminder per booking every 2 hours).
+    $awaiting = (array) ($data['awaiting_confirmation'] ?? []);
+    $awaitingTable = $awaiting ? renderTable([
+        'id' => 'rc-awaiting', 'mode' => 'client', 'title' => 'Needs action: awaiting doctor confirmation',
+        'description' => 'Pending bookings starting within 24 hours that the doctor has not confirmed yet.',
+        'rows' => array_map(static fn(array $w): array => $w + ['when' => receptionLocal($w['starts_at'])], $awaiting),
+        'columns' => [
+            ['key' => 'code', 'label' => 'Reference', 'render' => $openLink],
+            ['key' => 'when', 'label' => 'Appointment time'], ['key' => 'patient', 'label' => 'Patient'], ['key' => 'doctor', 'label' => 'Doctor'],
+            ['key' => 'id', 'label' => 'Action', 'render' => static function ($v, array $w): string {
+                $reminded = $w['reminded_at'] ? 'Reminded at ' . rcE(receptionLocal($w['reminded_at'], 'H:i')) : '';
+                if (!$w['can_remind']) {
+                    return '<span class="rc-muted">' . $reminded . '</span>';
+                }
+                return '<form method="post" class="rc-inline">' . receptionFormFields('remind', ['appointment' => $w['id']])
+                    . availabilityButton('Remind doctor', 'secondary') . '</form>'
+                    . ($reminded ? ' <span class="rc-muted">' . $reminded . '</span>' : '');
+            }],
         ],
     ]) : '';
 
@@ -57,5 +92,5 @@ receptionPage('dashboard', 'Dashboard', static function (): void {
         'emptyState' => ['title' => 'No appointments today', 'description' => 'Bookings for today at this clinic will appear here.'],
     ]);
 
-    renderReceptionistPage('dashboard', 'Dashboard', 'Today at ' . $data['clinic']['name'], $cards . $needsTable . $table);
+    renderReceptionistPage('dashboard', 'Dashboard', 'Today at ' . $data['clinic']['name'], $cards . $needsTable . $awaitingTable . $table);
 });

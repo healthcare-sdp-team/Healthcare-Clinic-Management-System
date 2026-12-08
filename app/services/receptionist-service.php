@@ -16,6 +16,10 @@ const RECEPTION_INQUIRY_CATEGORIES = [
     'inquiry' => 'Inquiry', 'complaint' => 'Complaint', 'feedback' => 'Feedback',
     'appointment_request' => 'Appointment request',
 ];
+const RECEPTION_VISIBILITY = [
+    'awaiting_sign_in' => 'Awaiting first sign-in', 'incomplete' => 'Profile incomplete',
+    'ready' => 'Ready for review', 'public' => 'Public',
+];
 const RECEPTION_LEAVE_STATUSES = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'withdrawn' => 'Withdrawn'];
 
 function receptionSupportRequestKey(): string
@@ -155,6 +159,19 @@ function receptionDashboard(): array
         throw new ReceptionUnavailable('The clinic data could not be loaded. Try again in a moment.');
     }
     return $data;
+}
+
+/**
+ * Cancels this clinic's pending bookings whose time has passed (G5). Runs before the dashboard and the
+ * appointments list read their data. A failure here must not block the page, so it is only logged
+ * (receptionWriteRpc already logs a reference).
+ */
+function receptionExpireUnconfirmed(): void
+{
+    try {
+        receptionWriteRpc('reception_expire_unconfirmed');
+    } catch (ReceptionActionError) {
+    }
 }
 
 /** Temporary password for a new staff account: 16 characters with upper, lower, digit and symbol. */

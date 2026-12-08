@@ -30,6 +30,12 @@ function rcBadge(string $status, array $labels = RECEPTION_STATUSES): string
     return renderBadge(['status' => $status, 'label' => $labels[$status] ?? ucfirst(str_replace('_', ' ', $status))]);
 }
 
+function rcVisibilityBadge(string $state): string
+{
+    $colors = ['awaiting_sign_in' => 'neutral', 'incomplete' => 'warning', 'ready' => 'info', 'public' => 'success'];
+    return renderBadge(['label' => RECEPTION_VISIBILITY[$state] ?? $state, 'color' => $colors[$state] ?? 'neutral']);
+}
+
 /** @param list<string> $featureAssets Additional registered page assets. */
 function renderReceptionistPage(string $activePage, string $title, string $description, string $content, array $featureAssets = [], string $actions = ''): void
 {
