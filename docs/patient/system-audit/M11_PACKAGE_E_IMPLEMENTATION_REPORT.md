@@ -1,5 +1,7 @@
 # M11 Package E — Initial consultation notification
 
+**M11.3G hosted status.** Exactly E deployed and was independently verified at ledger version 20261217000005. Genuine hosted publication remains pending. [Hosted deployment report](M11_HOSTED_PACKAGE_E_DEPLOYMENT_REPORT.md)
+
 ## M11.3F verification
 
 Two independent disposable publication transactions overlapped. PostgreSQL observed the second waiting on a lock. It rejected the stale attempt with SQLSTATE 40001. The winner left one published version, one completion/history event, and one unread consultation notice for the owning Patient. The amendment and controlled rollback cases also passed again. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).
