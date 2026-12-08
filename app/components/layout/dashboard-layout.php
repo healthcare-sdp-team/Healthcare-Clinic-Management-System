@@ -52,7 +52,10 @@ function dashboardUrl(string $url): string
 function renderDashboardLogoutForm(array $action, string $buttonClass): void
 {
     ?>
-    <form action="<?= dashboardEscape($action['url']) ?>" method="post">
+    <form action="<?= dashboardEscape($action['url']) ?>" method="post"<?php if (($action['confirmation'] ?? '') !== ''): ?>
+        data-patient-confirm="<?= dashboardEscape($action['confirmation']) ?>"
+        data-patient-confirm-title="Sign Out" data-patient-confirm-type="info"
+        data-patient-confirm-button="Log out" data-patient-loading="Signing out..."<?php endif; ?>>
         <input type="hidden" name="csrf" value="<?= dashboardEscape($action['csrf']) ?>">
         <button type="submit" class="<?= dashboardEscape($buttonClass) ?>" title="Log out">
             <i data-lucide="log-out" aria-hidden="true"></i>
@@ -81,7 +84,9 @@ function renderDashboardLayout(array $options = []): string
         'settingsUrl' => '',
         'logoutUrl' => '',
         'logoutAction' => null,
+        'showSidebarUtility' => true,
         'profileUrl' => '',
+        'profileLabel' => 'Profile',
         'profileMenu' => true,
         'breadcrumbs' => [],
         'notifications' => false,
@@ -96,8 +101,9 @@ function renderDashboardLayout(array $options = []): string
     $action = $layout['logoutAction'];
     $actionUrl = is_string($action['url'] ?? null) ? dashboardUrl($action['url']) : '';
     $csrf = $action['csrf'] ?? null;
+    $confirmation = $action['confirmation'] ?? null;
     $layout['logoutAction'] = str_starts_with($actionUrl, '/') && is_string($csrf) && $csrf !== ''
-        ? ['url' => $actionUrl, 'csrf' => $csrf]
+        ? ['url' => $actionUrl, 'csrf' => $csrf, 'confirmation' => is_string($confirmation) ? $confirmation : '']
         : null;
     $layout['user'] += ['name' => '', 'roleLabel' => ucfirst($role), 'avatarUrl' => '', 'initials' => ''];
     $layout['id'] = 'dashboard-' . ++$instance;

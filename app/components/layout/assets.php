@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+const DASHBOARD_CHART_LIBRARY = 'https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js';
+const DASHBOARD_CALENDAR_LIBRARY = 'https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js';
+
 /**
  * Resolve code-owned asset keys for one dashboard document.
  * The catalogue controls ordering and places prerequisites before consumers.
@@ -30,7 +33,7 @@ function renderDashboardAssets(string $role, array $keys = []): string
         'admin-support-css' => ['/assets/css/admin_support.css', ['admin']],
         'receptionist-css' => ['/assets/css/receptionist.css', ['receptionist']],
         'feedback-css' => ['/assets/css/patient-feedback.css', ['patient', 'admin']],
-        'chart-library' => ['https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js'],
+        'chart-library' => [DASHBOARD_CHART_LIBRARY],
         'charts-js' => ['/assets/js/charts.js'],
         'patient-dirty-forms-js' => ['/assets/js/patient-dirty-forms.js', ['patient'], true],
         'icons' => ['https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js'],
@@ -44,7 +47,7 @@ function renderDashboardAssets(string $role, array $keys = []): string
         'availability-js' => ['/assets/js/availability.js', ['doctor']],
         'receptionist-js' => ['/assets/js/receptionist.js', ['receptionist']],
         // Workspace listeners must be installed before the calendar emits its first dates event.
-        'calendar-library' => ['https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js'],
+        'calendar-library' => [DASHBOARD_CALENDAR_LIBRARY],
         'calendar-js' => ['/assets/js/calendar.js'],
     ];
 
