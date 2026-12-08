@@ -39,6 +39,8 @@ final class RegistrationService
     ];
 
     private const GENDERS = ['Male', 'Female', 'Other'];
+    public const REMINDER_LEAD_HOURS = [1, 2, 6, 12, 24, 48, 72];
+    public const DEFAULT_REMINDER_LEAD_HOURS = 24;
     private const UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
     private const ALLOWED_VERIFY_TYPES = ['signup', 'email'];
 
@@ -71,7 +73,147 @@ final class RegistrationService
         return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
-    public function validateProfileFields(array $input, bool $requireEmail = false): array
+    public function getEligiblePreferenceOptions(): array
+    {
+        try {
+            $client = $this->getClient();
+            $raw = method_exists($client, 'listEligiblePreferenceOptionsForRegistration')
+                ? $client->listEligiblePreferenceOptionsForRegistration()
+                : $client->request('POST', '/rest/v1/rpc/list_eligible_preference_options', new stdClass());
+        } catch (SupabaseException|RuntimeException) {
+            return ['available' => false, 'clinics' => [], 'services' => []];
+        }
+
+        if (!is_array($raw)) {
+            return ['available' => false, 'clinics' => [], 'services' => []];
+        }
+
+        $normalize = function (mixed $items): array {
+            if (!is_array($items)) {
+                return [];
+            }
+            $out = [];
+            foreach ($items as $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $id = is_string($item['id'] ?? null) ? strtolower(trim($item['id'])) : '';
+                $name = is_string($item['name'] ?? null) ? trim($item['name']) : '';
+                if (preg_match(self::UUID_PATTERN, $id) && $name !== '') {
+                    $out[$id] = $name;
+                }
+            }
+            return $out;
+        };
+
+        return [
+            'available' => true,
+            'clinics' => $normalize($raw['clinics'] ?? []),
+            'services' => $normalize($raw['services'] ?? []),
+        ];
+    }
+
+    /**
+     * Validates optional appointment preferences for registration and completion.
+     *
+     * @return array{values: array<string, mixed>, errors: array<string, string>}
+     */
+    public function validatePreferenceInput(array $input, ?array $eligibleCatalog = null): array
+    {
+        $errors = [];
+        $formSubmitted = ($input['preferences_submitted'] ?? null) === '1';
+
+        $clinicRaw = $input['preferred_clinic_id'] ?? null;
+        $clinicId = null;
+        if ($clinicRaw !== null && $clinicRaw !== '') {
+            if (!is_string($clinicRaw)) {
+                $errors['preferred_clinic_id'] = 'Select a valid preferred clinic.';
+            } else {
+                $trimmed = strtolower(trim($clinicRaw));
+                if ($trimmed !== '') {
+                    if (!preg_match(self::UUID_PATTERN, $trimmed)) {
+                        $errors['preferred_clinic_id'] = 'Select a valid preferred clinic.';
+                    } elseif ($eligibleCatalog !== null && ($eligibleCatalog['available'] ?? false) === true
+                        && !isset($eligibleCatalog['clinics'][$trimmed])) {
+                        $errors['preferred_clinic_id'] = 'Selected preferred clinic is no longer available.';
+                    } else {
+                        $clinicId = $trimmed;
+                    }
+                }
+            }
+        }
+
+        $serviceRaw = $input['preferred_service_id'] ?? null;
+        $serviceId = null;
+        if ($serviceRaw !== null && $serviceRaw !== '') {
+            if (!is_string($serviceRaw)) {
+                $errors['preferred_service_id'] = 'Select a valid preferred consultation type.';
+            } else {
+                $trimmed = strtolower(trim($serviceRaw));
+                if ($trimmed !== '') {
+                    if (!preg_match(self::UUID_PATTERN, $trimmed)) {
+                        $errors['preferred_service_id'] = 'Select a valid preferred consultation type.';
+                    } elseif ($eligibleCatalog !== null && ($eligibleCatalog['available'] ?? false) === true
+                        && !isset($eligibleCatalog['services'][$trimmed])) {
+                        $errors['preferred_service_id'] = 'Selected preferred consultation type is no longer available.';
+                    } else {
+                        $serviceId = $trimmed;
+                    }
+                }
+            }
+        }
+
+        $remindersEnabled = true;
+        if (array_key_exists('appointment_reminders_enabled', $input)) {
+            $rawRem = $input['appointment_reminders_enabled'];
+            if (is_bool($rawRem)) {
+                $remindersEnabled = $rawRem;
+            } elseif (is_string($rawRem)) {
+                $norm = strtolower(trim($rawRem));
+                if (in_array($norm, ['1', 'true', 'on', 'yes'], true)) {
+                    $remindersEnabled = true;
+                } elseif (in_array($norm, ['0', 'false', 'off', 'no', ''], true)) {
+                    $remindersEnabled = false;
+                } else {
+                    $errors['appointment_reminders_enabled'] = 'Select a valid appointment reminder preference.';
+                }
+            } else {
+                $errors['appointment_reminders_enabled'] = 'Select a valid appointment reminder preference.';
+            }
+        } elseif ($formSubmitted) {
+            $remindersEnabled = false;
+        }
+
+        $leadRaw = $input['reminder_lead_hours'] ?? null;
+        $leadHours = $remindersEnabled ? self::DEFAULT_REMINDER_LEAD_HOURS : null;
+
+        if (!$remindersEnabled) {
+            if (!$formSubmitted && $leadRaw !== null && $leadRaw !== '') {
+                $errors['reminder_lead_hours'] = 'Reminder lead time must be empty when reminders are disabled.';
+            }
+            $leadHours = null;
+        } elseif ($leadRaw !== null && $leadRaw !== '') {
+            if (is_int($leadRaw) && in_array($leadRaw, self::REMINDER_LEAD_HOURS, true)) {
+                $leadHours = $leadRaw;
+            } elseif (is_string($leadRaw) && in_array(trim($leadRaw), ['1', '2', '6', '12', '24', '48', '72'], true)) {
+                $leadHours = (int) trim($leadRaw);
+            } else {
+                $errors['reminder_lead_hours'] = 'Select a valid reminder lead time.';
+            }
+        }
+
+        return [
+            'values' => [
+                'preferred_clinic_id' => $clinicId,
+                'preferred_service_id' => $serviceId,
+                'appointment_reminders_enabled' => $remindersEnabled,
+                'reminder_lead_hours' => $leadHours,
+            ],
+            'errors' => $errors,
+        ];
+    }
+
+    public function validateProfileFields(array $input, bool $requireEmail = false, ?array $eligibleCatalog = null): array
     {
         $values = [];
         $errors = [];
@@ -105,6 +247,11 @@ final class RegistrationService
             $errors['address'] = 'Address must not exceed 500 characters.';
         }
 
+        $prefValidation = $this->validatePreferenceInput($input, $eligibleCatalog);
+        if ($prefValidation['errors'] !== []) {
+            $errors = array_merge($errors, $prefValidation['errors']);
+        }
+
         if ($errors !== []) {
             throw new RegistrationValidationException('Validation failed', 422, null, $errors);
         }
@@ -116,14 +263,14 @@ final class RegistrationService
             'contact_number' => $values['phone'],
             'email' => $values['email'],
             'address' => $values['address'],
-        ];
+        ] + $prefValidation['values'];
     }
 
-    public function validate(array $input): array
+    public function validate(array $input, ?array $eligibleCatalog = null): array
     {
         $errors = [];
         try {
-            $profile = $this->validateProfileFields($input, true);
+            $profile = $this->validateProfileFields($input, true, $eligibleCatalog);
         } catch (RegistrationValidationException $e) {
             $errors = $e->getErrors();
             $profile = [];
@@ -147,6 +294,147 @@ final class RegistrationService
         return $profile + ['password' => $password];
     }
 
+    public function registerDirect(#[SensitiveParameter] array $validated, string $attemptId): void
+    {
+        $client = $this->getClient();
+        $email = strtolower(trim($validated['email']));
+        $preferences = array_intersect_key($validated, array_flip([
+            'preferred_clinic_id',
+            'preferred_service_id',
+            'appointment_reminders_enabled',
+            'reminder_lead_hours',
+        ]));
+
+        try {
+            $intent = $client->getActiveRegistrationIntentByEmail($email, $attemptId);
+            if ($intent === null) {
+                $client->createRegistrationIntent($attemptId, $email, 86400, $preferences);
+                try {
+                    $user = $client->createPatientAuthUserWithIntent(
+                        $email, $validated['password'], $validated['full_name'], $attemptId, true
+                    );
+                } catch (SupabaseException $error) {
+                    // A definitive duplicate on a fresh attempt did not create an Auth user.
+                    // Keep the intent after an ambiguous failure so a retry can reconcile it.
+                    if (in_array($error->apiCode, ['email_exists', 'user_already_exists'], true)) {
+                        $client->revokeUnusedPatientRegistrationIntent($attemptId);
+                    }
+                    throw $error;
+                }
+                $intentId = $attemptId;
+            } else {
+                $intentId = (string) ($intent['id'] ?? '');
+                $user = $this->authenticateDirectRegistration($client, $email, $validated['password']);
+                if ($user === null) {
+                    if (($intent['status'] ?? null) !== 'initiated' || ($intent['auth_user_id'] ?? null) !== null) {
+                        throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                    }
+                    if ($intentId !== $attemptId) {
+                        $storedIntent = $client->getRegistrationIntentById($intentId);
+                        $expiry = strtotime((string) ($storedIntent['expires_at'] ?? ''));
+                        $storedPreferences = $storedIntent['pending_preferences'] ?? null;
+                        $requestedPreferences = $preferences;
+                        if (is_array($storedPreferences)) {
+                            ksort($storedPreferences);
+                            ksort($requestedPreferences);
+                        }
+                        if ($expiry === false || $expiry > time()
+                            || ($storedIntent['status'] ?? null) !== 'initiated'
+                            || ($storedIntent['auth_user_id'] ?? null) !== null
+                            || ($storedIntent['email_normalized'] ?? null) !== $email
+                            || $storedPreferences !== $requestedPreferences) {
+                            throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                        }
+                    }
+                    // Reuse the original intent so a delayed Auth response cannot bind an obsolete intent.
+                    // Auth's unique email constraint arbitrates concurrent identity creation.
+                    try {
+                        $user = $client->createPatientAuthUserWithIntent(
+                            $email, $validated['password'], $validated['full_name'], $intentId, true
+                        );
+                    } catch (SupabaseException $creationError) {
+                        // A concurrent request may have created this identity before this response failed.
+                        $user = $this->authenticateDirectRegistration($client, $email, $validated['password']);
+                        if ($user === null) {
+                            throw $creationError;
+                        }
+                    }
+                }
+            }
+
+            $userId = $user['id'] ?? null;
+            $metadata = $user['app_metadata'] ?? null;
+            if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)
+                || !is_string($user['email'] ?? null) || strtolower(trim($user['email'])) !== $email
+                || empty($user['email_confirmed_at']) || !is_array($metadata)
+                || ($metadata['registration_channel'] ?? null) !== 'patient_self_signup'
+                || ($metadata['patient_direct_registration'] ?? null) !== true
+                || ($metadata['registration_intent_id'] ?? null) !== $intentId) {
+                throw new RegistrationSupabaseException('Registration identity unavailable', 409);
+            }
+
+            if ($intent !== null) {
+                $storedIntent = $client->getRegistrationIntentById($intentId);
+                if ($storedIntent === null || ($storedIntent['email_normalized'] ?? null) !== $email
+                    || !in_array($storedIntent['status'] ?? null, ['initiated', 'bound', 'consumed'], true)
+                    || (($storedIntent['auth_user_id'] ?? null) !== null && $storedIntent['auth_user_id'] !== $userId)) {
+                    throw new RegistrationSupabaseException('Registration cannot be resumed', 409);
+                }
+                if ($storedIntent['status'] !== 'consumed') {
+                    $client->renewDirectPatientRegistrationIntent($intentId, $userId);
+                }
+                // Reuse the choices bound to this Auth identity before the first provisioning attempt.
+                $preferences = is_array($storedIntent['pending_preferences'] ?? null)
+                    ? $storedIntent['pending_preferences'] : [];
+            }
+
+            $profile = array_replace($validated, $preferences, ['user_id' => $userId]);
+            unset($profile['password']);
+            $result = $this->provisionAccount($profile);
+            if (($result['account_id'] ?? null) !== $userId) {
+                throw new RegistrationSupabaseException('Unexpected registration account', 502);
+            }
+        } catch (SupabaseException $error) {
+            $status = $error->getCode();
+            if (in_array($error->apiCode, ['email_exists', 'user_already_exists'], true)) {
+                $status = 409;
+            }
+            throw new RegistrationSupabaseException(
+                'Unable to complete Patient registration',
+                in_array($status, [409, 422], true) ? 409 : 503,
+                $error
+            );
+        }
+    }
+
+    private function authenticateDirectRegistration(object $client, string $email, #[SensitiveParameter] string $password): ?array
+    {
+        try {
+            $tokens = $client->request('POST', '/auth/v1/token?grant_type=password', [
+                'email' => $email,
+                'password' => $password,
+            ]);
+        } catch (SupabaseException $error) {
+            if ($error->apiCode === 'invalid_credentials') {
+                return null;
+            }
+            if ($error->apiCode === 'email_not_confirmed') {
+                throw new RegistrationSupabaseException('Registration cannot be resumed', 409, $error);
+            }
+            throw $error;
+        }
+        $token = $tokens['access_token'] ?? null;
+        if (!is_string($token) || $token === '') {
+            throw new RegistrationSupabaseException('Invalid registration authentication response', 502);
+        }
+        try {
+            $user = $client->request('GET', '/auth/v1/user', null, $token);
+            return is_array($user) ? $user : null;
+        } finally {
+            $this->revokeTemporaryToken($client, $token, localOnly: true);
+        }
+    }
+
     /**
      * Approved V2 Registration Flow:
      * 1. Persist 'initiated' intent BEFORE Auth creation.
@@ -161,12 +449,26 @@ final class RegistrationService
         $normalizedEmail = strtolower(trim((string) $validated['email']));
         $intentId = $this->generateIntentId();
 
+        $pendingPreferences = [
+            'preferred_clinic_id' => $validated['preferred_clinic_id'] ?? null,
+            'preferred_service_id' => $validated['preferred_service_id'] ?? null,
+            'appointment_reminders_enabled' => (bool) ($validated['appointment_reminders_enabled'] ?? true),
+            'reminder_lead_hours' => ($validated['appointment_reminders_enabled'] ?? true)
+                ? (int) ($validated['reminder_lead_hours'] ?? self::DEFAULT_REMINDER_LEAD_HOURS)
+                : null,
+        ];
+
         try {
             if (method_exists($client, 'expireStaleRegistrationIntents')) {
                 $client->expireStaleRegistrationIntents($normalizedEmail);
             }
             if (method_exists($client, 'createRegistrationIntent')) {
-                $client->createRegistrationIntent($intentId, $normalizedEmail);
+                $paramCount = (new ReflectionMethod($client, 'createRegistrationIntent'))->getNumberOfParameters();
+                if ($paramCount >= 4) {
+                    $client->createRegistrationIntent($intentId, $normalizedEmail, 86400, $pendingPreferences);
+                } else {
+                    $client->createRegistrationIntent($intentId, $normalizedEmail);
+                }
             }
         } catch (SupabaseException $error) {
             $status = $error->getCode();
@@ -357,6 +659,10 @@ final class RegistrationService
         $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
         $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
 
+        if (is_array($appMeta) && ($appMeta['patient_direct_registration'] ?? null) === true) {
+            throw new RegistrationSupabaseException('Direct signup resumes through Patient registration', 403);
+        }
+
         if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId)
             || !is_string($email) || $email === ''
             || !is_string($emailConfirmedAt) || $emailConfirmedAt === ''
@@ -373,12 +679,33 @@ final class RegistrationService
         ];
     }
 
-    private function revokeTemporaryToken(object $client, #[SensitiveParameter] string $accessToken): void
+    private function revokeTemporaryToken(object $client, #[SensitiveParameter] string $accessToken, bool $localOnly = false): void
     {
         try {
-            $client->request('POST', '/auth/v1/logout', null, $accessToken);
+            $client->request('POST', $localOnly ? '/auth/v1/logout?scope=local' : '/auth/v1/logout', null, $accessToken);
         } catch (Throwable) {
             // Best-effort revocation; token is never persisted in $_SESSION.
+        }
+    }
+
+    public function syncRecoveryPreferences(string $intentId, string $userId, array $profileData): void
+    {
+        $prefValidation = $this->validatePreferenceInput($profileData);
+        if ($prefValidation['errors'] !== []) {
+            throw new RegistrationValidationException('Recovery preference data is invalid.', 422, null, $prefValidation['errors']);
+        }
+        $client = $this->getClient();
+        if (method_exists($client, 'updateRegistrationIntentPreferences')) {
+            try {
+                $client->updateRegistrationIntentPreferences($intentId, $userId, $prefValidation['values']);
+            } catch (SupabaseException $error) {
+                $status = $error->getCode();
+                throw new RegistrationSupabaseException(
+                    'Unable to update registration preferences',
+                    ($status >= 400 && $status < 600) ? $status : 503,
+                    $error
+                );
+            }
         }
     }
 
@@ -399,7 +726,17 @@ final class RegistrationService
             throw new RegistrationValidationException('Provisioning profile data is incomplete or invalid.', 422);
         }
 
-        $payload = [
+        $prefValidation = $this->validatePreferenceInput($profileData);
+        if ($prefValidation['errors'] !== []) {
+            throw new RegistrationValidationException('Provisioning preference data is invalid.', 422, null, $prefValidation['errors']);
+        }
+        $prefs = $prefValidation['values'];
+        $hasCustomPrefs = $prefs['preferred_clinic_id'] !== null
+            || $prefs['preferred_service_id'] !== null
+            || $prefs['appointment_reminders_enabled'] !== true
+            || $prefs['reminder_lead_hours'] !== self::DEFAULT_REMINDER_LEAD_HOURS;
+
+        $basePayload = [
             'p_account_id' => strtolower($userId),
             'p_full_name' => $fullName,
             'p_date_of_birth' => $dob,
@@ -407,12 +744,24 @@ final class RegistrationService
             'p_contact_number' => $contact,
             'p_address' => $address,
         ];
+        $prefPayload = $basePayload + [
+            'p_preferred_clinic_id' => $prefs['preferred_clinic_id'],
+            'p_preferred_service_id' => $prefs['preferred_service_id'],
+            'p_appointment_reminders_enabled' => $prefs['appointment_reminders_enabled'],
+            'p_reminder_lead_hours' => $prefs['reminder_lead_hours'],
+        ];
 
         try {
             $client = $this->getClient();
-            $response = method_exists($client, 'provisionPatientAccount')
-                ? $client->provisionPatientAccount($payload)
-                : $client->request('POST', '/rest/v1/rpc/provision_patient_account', $payload);
+            if (method_exists($client, 'provisionPatientAccountWithPreferences')) {
+                $response = $client->provisionPatientAccountWithPreferences($prefPayload);
+            } elseif (method_exists($client, 'provisionPatientAccount') && !$hasCustomPrefs) {
+                $response = $client->provisionPatientAccount($basePayload);
+            } elseif (!$hasCustomPrefs) {
+                $response = $client->request('POST', '/rest/v1/rpc/provision_patient_account', $basePayload);
+            } else {
+                $response = $client->request('POST', '/rest/v1/rpc/provision_patient_account_with_preferences', $prefPayload);
+            }
         } catch (SupabaseException $error) {
             if (in_array($error->getCode(), [401, 403], true) || $error->apiCode === '42501') {
                 throw new RegistrationSupabaseException('Provisioning not authorized', 403, $error);
@@ -462,6 +811,11 @@ final class RegistrationService
         $channel = is_array($appMeta) ? ($appMeta['registration_channel'] ?? null) : null;
         $intentId = is_array($appMeta) ? ($appMeta['registration_intent_id'] ?? null) : null;
 
+        if (is_array($appMeta) && ($appMeta['patient_direct_registration'] ?? null) === true) {
+            $this->revokeTemporaryToken($client, $accessToken, localOnly: true);
+            throw new RegistrationSupabaseException('Direct signup resumes through Patient registration', 403);
+        }
+
         if (!is_string($userId) || !preg_match(self::UUID_PATTERN, $userId) || !is_string($email) || $email === '') {
             throw new RegistrationSupabaseException('Invalid authentication identity', 401);
         }
@@ -475,6 +829,7 @@ final class RegistrationService
         $normalizedUid = strtolower($userId);
         $normalizedEmail = strtolower(trim($email));
 
+        $pendingPreferences = null;
         if (method_exists($client, 'getRegistrationIntentById')) {
             $intent = $client->getRegistrationIntentById($intentId);
             if ($intent === null) {
@@ -493,6 +848,9 @@ final class RegistrationService
                 }
             } elseif (strtolower((string) ($intent['auth_user_id'] ?? '')) !== $normalizedUid) {
                 throw new RegistrationSupabaseException('Registration intent UID mismatch', 403);
+            }
+            if (is_array($intent['pending_preferences'] ?? null)) {
+                $pendingPreferences = $intent['pending_preferences'];
             }
         }
 
@@ -518,6 +876,7 @@ final class RegistrationService
             'user_id' => $normalizedUid,
             'email' => $normalizedEmail,
             'intent_id' => strtolower($intentId),
+            'pending_preferences' => $pendingPreferences,
         ];
     }
 

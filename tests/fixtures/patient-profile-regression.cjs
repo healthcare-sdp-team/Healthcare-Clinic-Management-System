@@ -50,9 +50,11 @@ const bookingCalls = [];
 let summaryCalls = 0;
 let doctorCalls = 0;
 let bookingFailure = false;
+let submittedSupport = null;
+const supportId = '09000000-0000-0000-0000-000000000001';
 const doctor = {
     doctor_code: doctorCode, full_name: 'Dr. Fixture <Clinic>', designation: 'Consultant',
-    specialisations: ['Cardiology'], assignments: [{ clinic: 'Synthetic Clinic' }],
+    specialisations: ['Cardiology'], assignments: [{ clinic: 'Synthetic Clinic', service: 'Fixture Service' }],
 };
 const appointmentId = '04000000-0000-0000-0000-000000000001';
 const rescheduleId = '05000000-0000-0000-0000-000000000001';
@@ -111,6 +113,47 @@ async function api(request, response) {
         case '/rest/v1/rpc/mark_patient_notifications_read':
             bulkCalls++;
             return json(response, 1);
+        case '/rest/v1/support_submissions':
+            return json(response, submittedSupport && !other ? [submittedSupport] : [], 200,
+                { 'Content-Range': submittedSupport && !other ? '0-0/1' : '*/0' });
+        case '/rest/v1/rpc/count_patient_support_requests':
+            return json(response, submittedSupport && !other ? 1 : 0);
+        case '/rest/v1/rpc/get_patient_support_requests':
+            return json(response, submittedSupport && !other ? [submittedSupport] : []);
+        case '/rest/v1/rpc/submit_support_request': {
+            const fields = await readJson(request);
+            if (other || fields.p_type !== 'system' || fields.p_category !== 'inquiry') return json(response, {}, 400);
+            submittedSupport = {
+                id: supportId, reference: 'SUP901', type: 'system', request_type: 'inquiry',
+                subject: fields.p_subject, description: fields.p_message, status: 'open', clinic_id: null,
+                appointment_id: null, created_at: dateIn(0), updated_at: dateIn(0),
+            };
+            return json(response, { id: supportId, reference: 'SUP901', duplicate: false });
+        }
+        case '/rest/v1/rpc/create_patient_support_request': {
+            const fields = await readJson(request);
+            if (other || fields.p_request_type !== 'inquiry') return json(response, {}, 400);
+            submittedSupport = {
+                id: supportId, reference: 'SUP901', request_type: 'inquiry', subject: fields.p_subject,
+                description: fields.p_description, status: 'submitted', created_at: dateIn(0), updated_at: dateIn(0),
+            };
+            return json(response, { id: supportId, reference: 'SUP901' });
+        }
+        case '/rest/v1/support_messages':
+        case '/rest/v1/rpc/list_patient_support_status_history':
+            return json(response, []);
+        case '/rest/v1/rpc/get_patient_appointments_bundle':
+            if (!finalReview) return json(response, { code: 'PGRST202' }, 404);
+            return json(response, {
+                profile: { ...identity, account_id: currentId }, unread_count: notificationRead ? 0 : 1,
+                appointments: other ? [] : [{
+                    id: appointmentId, patient_id: identity.id, appointment_code: 'APT001',
+                    doctor_name: 'Dr. Fixture <Clinic>', clinic_name: 'Synthetic Clinic',
+                    service_name: 'Fixture Service', appointment_start: dateIn(2),
+                    appointment_end: dateIn(2.025), status: 'confirmed',
+                }],
+                has_more_appointments: false,
+            });
         case '/rest/v1/rpc/list_scheduling_patient_appointments':
             return json(response, url.searchParams.has('appointment_code') ? [{
                 reschedule_id: rescheduleId, proposed_start: dateIn(4), expires_at: dateIn(1),
@@ -139,10 +182,13 @@ async function api(request, response) {
         }
         case '/rest/v1/rpc/list_patient_consultations': {
             const filter = url.searchParams.get('consultation_id');
-            const id = filter?.slice(3);
-            return json(response, finalReview && !other && id === consultation
-                ? [{ consultation_id: id, consultation_code: 'CON901', completed_at: dateIn(-3), published_at: dateIn(-2) }]
-                : []);
+            const offset = Number(url.searchParams.get('offset') ?? '0');
+            const owned = finalReview && !other && (filter === null || filter === 'eq.' + consultation);
+            const rows = owned && offset === 0
+                ? [{ consultation_id: consultation, consultation_code: 'CON901', appointment_id: appointmentId,
+                    completed_at: dateIn(-3), published_at: dateIn(-2) }]
+                : [];
+            return json(response, rows, 200, { 'Content-Range': owned ? '0-0/1' : '*/0' });
         }
         case '/rest/v1/rpc/get_patient_consultation_summary': {
             const input = await readJson(request);
@@ -159,11 +205,15 @@ async function api(request, response) {
         case '/rest/v1/rpc/list_public_doctors':
             doctorCalls++;
             return json(response, finalReview ? [doctor] : []);
+        case '/rest/v1/rpc/list_patient_services_and_availability':
+            return json(response, { services: [], clinics: [], offerings: [] });
         case '/rest/v1/rpc/list_eligible_clinic_services':
             return json(response, [
                 { clinic_service_id: clinicService, clinic_name: 'Synthetic Clinic', service_name: 'Fixture Service' },
                 { clinic_service_id: '06000000-0000-0000-0000-000000000002',
                     clinic_name: 'Unassigned Clinic', service_name: 'Unassigned Fixture Service' },
+                { clinic_service_id: '06000000-0000-0000-0000-000000000003',
+                    clinic_name: 'Synthetic Clinic', service_name: 'Unassigned Fixture Service' },
             ]);
         case '/rest/v1/rpc/list_doctor_booking_slots':
             return json(response, [{ slot_id: bookingSlot, doctor_code: doctorCode, start_at: dateIn(2), end_at: dateIn(2.025) }]);
@@ -197,6 +247,9 @@ async function api(request, response) {
             return json(response, { status: changed ? 'updated' : 'unchanged' });
         }
         default:
+            if (url.pathname.startsWith('/rest/v1/rpc/get_patient_') && url.pathname.endsWith('_bundle')) {
+                return json(response, { code: 'PGRST202', message: 'Mock fixture does not supply this bundle RPC.' }, 404);
+            }
             return json(response, { message: 'Mock fixture does not supply this route.' }, 404);
     }
 }
@@ -226,7 +279,7 @@ async function startPhp(port, origin, flag, configuredOrigin = origin) {
         env: { ...cleanEnv, SUPABASE_URL: configuredOrigin, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_profile_mock',
             CLINIC_LOGIN_LIMIT_DIR: path.join(runtime, 'login-' + port), CLINIC_PATIENT_PROFILE_MOCK_ORIGIN: origin,
             ...(flag !== '' ? { CLINIC_PATIENT_PROFILE_EDIT_ENABLED: flag } : {}),
-            ...(finalReview && flag === '1' ? { CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED: '1' } : {}),
+            CLINIC_PATIENT_BULK_NOTIFICATION_READ_ENABLED: finalReview && flag === '1' ? '1' : '0',
             CLINIC_PATIENT_UI_PREVIEW: '1' },
     });
     children.push(child);
@@ -345,7 +398,7 @@ async function runTests(origin) {
         mode = 'unauthorized';
         await feedback(await submit({ address: 'No' }), 'not authorized');
         const guest = browser(18162);
-        assert((await guest(profile + '?edit=1')).location === '/auth/login.php' && fields.address === defaultFields.address);
+        assert((await guest(profile + '?edit=1')).location === '/auth/login.php?patient=1' && fields.address === defaultFields.address);
     });
     await test('PROF-15', async () => { assert((await submit({ csrf: 'invalid', address: 'No' })).status === 403 && writes === 0); });
     await test('PROF-16', async () => {
@@ -355,7 +408,7 @@ async function runTests(origin) {
     });
     await test('PROF-17', async () => {
         const page = await request(profile + '?ui_preview=edit&edit=1');
-        assert(page.html.includes('Development preview') && !field(page.html, 'edit_token') && writes === 0);
+        assert(!page.html.includes('Development preview') && field(page.html, 'edit_token') && writes === 0);
         assert((await request(profile + '?ui_preview=edit', { address: 'No' })).status === 400);
         assert((await request(profile, { ui_preview: 'edit', address: 'No' })).status === 400 && writes === 0);
     });
@@ -413,7 +466,7 @@ async function runTests(origin) {
         ['Doctor Profile missing code', 'doctor-profile.php', 'Doctor', 404],
         ['Appointment Booking missing doctor', 'book-appointment.php', 'Book Appointment', 404],
         ['Appointment History', 'appointments.php', 'Appointments'],
-        ['Appointment Details preview', 'appointment-details.php?ui_preview=pending', 'Appointment Details'],
+        ['Appointment Details requires a reference with a legacy preview URL', 'appointment-details.php?ui_preview=pending', 'Appointment reference required', 400],
         ['Consultation History', 'consultations.php', 'Consultation'],
         ['Consultation Details missing ID', 'consultation-details.php', 'Consultation', 400],
         ['My Profile', 'profile.php', 'Alex Example'],
@@ -482,7 +535,7 @@ async function runTests(origin) {
         const page = await off(profile);
         assert(page.html.includes('dashboard-sidebar') && page.html.includes('dashboard-topbar'));
         const logout = await off('/auth/logout.php', { csrf: field(page.html, 'csrf') });
-        assert(logout.location === '/auth/login.php' && (await off(profile)).location === '/auth/login.php');
+        assert(logout.location === '/auth/login.php?patient=1' && (await off(profile)).location === '/auth/login.php?patient=1');
     });
     console.log('Existing Patient HTTP smoke: ' + smokePassed + '/' + (routes.length + 7));
 }
@@ -649,6 +702,12 @@ async function runFinalReview(origin) {
     });
 
     await check('REG-19', async () => {
+        const history = await request('/patient/consultations.php');
+        assert(history.status === 200 && history.html.includes('APT001')
+            && history.html.includes('Dr. Fixture &lt;Clinic&gt;')
+            && history.html.includes('Synthetic Clinic') && history.html.includes('Fixture Service'));
+        const otherHistory = await other('/patient/consultations.php');
+        assert(otherHistory.status === 200 && !otherHistory.html.includes('APT001'));
         const page = await request(consultationUrl + consultation);
         assert(page.status === 200 && page.html.includes('CON901'));
     });
@@ -719,7 +778,7 @@ async function runFinalReview(origin) {
     await check('REG-34', async () => {
         const fresh = await login(18163);
         const logout = await fresh('/auth/logout.php', { csrf: field((await fresh(profile)).html, 'csrf') });
-        assert(logout.location === '/auth/login.php' && (await fresh(profile)).location === '/auth/login.php');
+        assert(logout.location === '/auth/login.php?patient=1' && (await fresh(profile)).location === '/auth/login.php?patient=1');
     });
     await check('REG-35', async () => assert(await startPhp(18164, origin, '', 'https://example.invalid') === 503));
     console.log(JSON.stringify(Object.groupBy(results, result => result), (_, value) => Array.isArray(value) ? value.length : value));
@@ -752,8 +811,10 @@ async function runBrowserSmoke() {
         });
         let sequence = 0;
         const pending = new Map();
+        const browserDialogs = [];
         socket.addEventListener('message', ({ data }) => {
             const reply = JSON.parse(data);
+            if (reply.method === 'Page.javascriptDialogOpening') browserDialogs.push(reply.params);
             const cb = pending.get(reply.id);
             if (cb) {
                 pending.delete(reply.id);
@@ -776,6 +837,7 @@ async function runBrowserSmoke() {
             throw Error('Browser assertion did not become true');
         }
         await send('Network.setBlockedURLs', { urls: ['https://*', 'http://localhost/*'] });
+        await send('Page.enable');
         const origin = 'http://127.0.0.1:18162';
         await send('Page.navigate', { url: origin + '/auth/login.php' });
         await until("!!document.querySelector('input[name=email]')");
@@ -783,6 +845,71 @@ async function runBrowserSmoke() {
             + ";document.querySelector('input[name=password]').value=" + JSON.stringify(syntheticPassword)
             + ";document.querySelector('input[name=email]').form.requestSubmit()");
         await until("location.pathname==='/patient/index.php'");
+        const submitSupport = '/patient/submit-support-request.php';
+        const supportHistory = '/patient/my-support-requests.php';
+        const supportLink = '[href="' + supportHistory + '"]';
+        const openSupport = async () => {
+            await send('Page.navigate', { url: origin + submitSupport });
+            await until("!!window.PatientFeedback && !!document.querySelector('#subject')");
+        };
+        const clickSupportHistory = () => evalJs('document.querySelector(' + JSON.stringify(supportLink) + ').click()');
+        await openSupport();
+        await clickSupportHistory();
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        assert(!await evalJs("!!document.querySelector('.patient-modal')"));
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'Draft support text' });
+        await clickSupportHistory();
+        await until("document.querySelector('#patient-modal-title')?.textContent==='Unsaved Changes'");
+        assert(await evalJs("document.activeElement.textContent==='Stay on Page'"));
+        for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
+            await send('Emulation.setDeviceMetricsOverride', { width, height, mobile: width <= 390, deviceScaleFactor: 1 });
+            await until('innerWidth===' + width);
+            assert(await evalJs("(()=>{const r=document.querySelector('.patient-modal').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})()"));
+        }
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', modifiers: 8, windowsVirtualKeyCode: 9 });
+        await until("document.activeElement.textContent==='Discard Changes'");
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await until("!document.querySelector('.patient-modal')");
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        await clickSupportHistory();
+        await evalJs("document.querySelector('.patient-modal__btn--secondary').click()");
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        assert(await evalJs("!dispatchEvent(new Event('beforeunload',{cancelable:true}))"));
+        await evalJs("document.querySelector('#subject').scrollIntoView({block:'center'})");
+        const point = await evalJs("(()=>{const r=document.querySelector('#subject').getBoundingClientRect();return {x:r.left+10,y:r.top+10};})()");
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+        const reload = send('Page.reload');
+        for (let i = 0; !browserDialogs.length && i < 20; i++) await delay(50);
+        assert(browserDialogs[0]?.type === 'beforeunload', 'Dirty browser refresh was not protected');
+        await send('Page.handleJavaScriptDialog', { accept: false });
+        await reload;
+        assert(await evalJs("document.querySelector('#subject').value==='Draft support text'"));
+        await clickSupportHistory();
+        await evalJs("document.querySelector('.patient-modal__btn--danger').click()");
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'temporary text' });
+        await evalJs("document.querySelector('#subject').select()");
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+        await until("document.querySelector('#subject').value===''");
+        await clickSupportHistory();
+        await until('location.pathname===' + JSON.stringify(supportHistory));
+        console.log('Chromium untouched/restored forms, accessible discard modal and unload protection Passed');
+        browserDialogs.length = 0;
+        await openSupport();
+        await evalJs("document.querySelector('#subject').focus()");
+        await send('Input.insertText', { text: 'Browser support submission' });
+        await evalJs("document.querySelector('#description').value='Local fixture';"
+            + "document.querySelector('#request_type').value='inquiry';document.querySelector('#submit-btn').click()");
+        await until("['/patient/support-request-details.php','/patient/my-support-requests.php'].includes(location.pathname)"
+            + "&&document.body.innerText.includes('SUP901')");
+        assert(browserDialogs.length === 0 && !await evalJs("!!document.querySelector('.patient-modal')"));
+        console.log('Chromium successful support submission without discard prompt Passed');
+
         await send('Page.navigate', { url: origin + profile });
         await until("!!document.querySelector('a[href$=\"?edit=1\"]')");
         await evalJs("document.querySelector('a[href$=\"?edit=1\"]').click()");
@@ -796,6 +923,15 @@ async function runBrowserSmoke() {
             assert(usable, 'Profile form overflow at ' + width);
             console.log('Chromium viewport ' + width + 'x' + height + ' Passed');
         }
+        await evalJs("document.querySelector('#profile-address').focus()");
+        await send('Input.insertText', { text: 'Unsaved address change' });
+        await evalJs("document.querySelector('.patient-profile-edit-form a').click()");
+        await until("document.querySelector('#patient-modal-title')?.textContent==='Unsaved Changes'");
+        await evalJs("document.querySelector('.patient-modal__btn--danger').click()");
+        await until("location.search===''&&!document.querySelector('.patient-profile-edit-form')");
+        assert(!await evalJs("document.body.innerText.includes('Unsaved address change')"));
+        await evalJs(`document.querySelector('a[href$="?edit=1"]').click()`);
+        await until("!!document.querySelector('.patient-profile-edit-form')");
         await evalJs("const a=document.querySelector('#profile-address');a.value='Browser mock save';a.form.requestSubmit()");
         await until("location.search===''&&document.body.innerText.includes('Profile saved.')&&document.body.innerText.includes('Browser mock save')");
         assert(writes === 1 && fields.address === 'Browser mock save', 'Browser save did not update the fixture');

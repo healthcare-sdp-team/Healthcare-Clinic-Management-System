@@ -41,7 +41,7 @@ function requireAccount(?string $role = null, bool $api = false, bool $allowRest
             AuthService::clear();
         }
         if (!$api) {
-            authRedirect(AuthService::LOGIN);
+            authRedirect($role === 'patient' ? AuthService::PATIENT_LOGIN : AuthService::LOGIN);
         }
         http_response_code(401);
         exit('Authentication required.');
@@ -58,6 +58,9 @@ function requireAccount(?string $role = null, bool $api = false, bool $allowRest
         authGuardClient(null, true);
         http_response_code(403);
         exit('Access denied.');
+    }
+    if ($role === 'patient') {
+        $_SESSION['auth']['patient_entry'] = true;
     }
     authGuardClient($client);
     return $account;

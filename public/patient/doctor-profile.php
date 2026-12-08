@@ -18,6 +18,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_
 // Default page values.
 $patientName = 'Patient';
 $selectedDoctor = null;
+$consultationTypeNames = [];
 $profileError = false;
 
 // Get the doctor code from the URL.
@@ -36,6 +37,12 @@ if ($doctorCode !== '' && strlen($doctorCode) <= 100) {
         $selectedDoctor = $patientService->getDoctorByCode(
             $doctorCode
         );
+        if ($selectedDoctor !== null) {
+            foreach ($patientService->getConsultationTypes()[$selectedDoctor['doctor_code']] ?? [] as $offeringTypes) {
+                $consultationTypeNames += $offeringTypes;
+            }
+            asort($consultationTypeNames, SORT_NATURAL | SORT_FLAG_CASE);
+        }
 
     } catch (Throwable $exception) {
 
@@ -98,7 +105,12 @@ $designation = '';
 $specialisations = '';
 $clinicNames = [];
 $assignments = [];
+$servicesByClinic = [];
+$biography = '';
+$qualifications = [];
+$languages = [];
 $bookingUrl = '';
+$doctorAddresses = [];
 
 if ($selectedDoctor !== null) {
 
@@ -119,11 +131,33 @@ if ($selectedDoctor !== null) {
     $assignments = $selectedDoctor['assignments']
         ?? [];
 
+    foreach ($assignments as $assignment) {
+        if (!empty($assignment['clinic']) && !empty($assignment['service'])) {
+            $servicesByClinic[$assignment['clinic']][$assignment['service']] = true;
+        }
+    }
+    $biography = trim($selectedDoctor['biography'] ?? '');
+    $qualifications = $selectedDoctor['qualifications'] ?? [];
+    $languages = $selectedDoctor['languages'] ?? [];
     $clinicNames = array_unique(
         array_filter(
             array_column($assignments, 'clinic')
         )
     );
+
+    $clinicAddresses = $patientService->getClinicAddresses();
+    if ($clinicAddresses !== []) {
+        try {
+            foreach ($patientService->getServicesDirectory()['offerings'] ?? [] as $offering) {
+                $clinicId = strtolower((string) ($offering['clinic_id'] ?? ''));
+                if (($offering['doctor_code'] ?? null) === $doctorCode && isset($clinicAddresses[$clinicId])) {
+                    $doctorAddresses[$clinicId] = ($offering['clinic_name'] ?? '') . ' · ' . $clinicAddresses[$clinicId];
+                }
+            }
+        } catch (SupabaseException) {
+            // The published clinic names remain available from the doctor profile.
+        }
+    }
 }
 
 ob_start();
@@ -299,7 +333,30 @@ ob_start();
 
             </div>
 
+            <?php if ($biography !== ''): ?>
+                <p><?= nl2br(dashboardEscape($biography)) ?></p>
+            <?php endif; ?>
             <div class="doctor-info-list">
+                <?php foreach ($qualifications as $qualification): ?>
+                    <?php if (!empty($qualification['title'])): ?>
+                        <div class="doctor-info-item">
+                            <div class="patient-list-icon"><i data-lucide="graduation-cap"></i></div>
+                            <div>
+                                <span><?= dashboardEscape($qualification['institution'] ?? 'Qualification') ?></span>
+                                <strong><?= dashboardEscape($qualification['title']) ?></strong>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+                <?php if ($languages !== []): ?>
+                    <div class="doctor-info-item">
+                        <div class="patient-list-icon"><i data-lucide="languages"></i></div>
+                        <div>
+                            <span>Languages</span>
+                            <strong><?= dashboardEscape(implode(', ', $languages)) ?></strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
 
                 <div class="doctor-info-item">
 
@@ -374,6 +431,16 @@ ob_start();
 
                 </div>
 
+                <?php if ($consultationTypeNames !== []): ?>
+                    <div class="doctor-info-item">
+                        <div class="patient-list-icon"><i data-lucide="clipboard-list"></i></div>
+                        <div>
+                            <span>Consultation Types</span>
+                            <strong><?= dashboardEscape(implode(', ', $consultationTypeNames)) ?></strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
                 <div class="doctor-info-item">
 
                     <div class="patient-list-icon">
@@ -439,6 +506,9 @@ ob_start();
 
                 <?php endif; ?>
 
+                <?php foreach ($doctorAddresses as $clinicAddress): ?>
+                    <p><?= dashboardEscape($clinicAddress) ?></p>
+                <?php endforeach; ?>
                 <?php foreach ($clinicNames as $clinicName): ?>
 
                     <div class="doctor-session-item">
@@ -461,7 +531,7 @@ ob_start();
 
                             <span>
 
-                                Assigned Clinic
+                                <?= dashboardEscape(implode(', ', array_keys($servicesByClinic[$clinicName] ?? [])) ?: 'Assigned Clinic') ?>
 
                             </span>
 

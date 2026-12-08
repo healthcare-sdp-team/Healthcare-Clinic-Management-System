@@ -54,6 +54,8 @@ function bookingSlotLabel(
 
 $doctorCode = bookingInput($input, 'code');
 $clinicServiceId = bookingInput($input, 'clinic_service');
+$consultationTypeId = bookingInput($input, 'consultation_type');
+$consultationTypes = [];
 $appointmentDate = bookingInput($input, 'appointment_date');
 $slotId = bookingInput($input, 'slot_id');
 $reason = $isPost ? bookingInput($input, 'reason') : '';
@@ -92,6 +94,7 @@ if ($isPost) {
 
     if ($action === 'edit') {
         $clinicServiceId = '';
+        $consultationTypeId = '';
         $appointmentDate = '';
         $slotId = '';
         $reason = '';
@@ -100,6 +103,7 @@ if ($isPost) {
             unset($_SESSION['patient_booking_preview']);
             if (($pending['expires_at'] ?? 0) >= time()) {
                 $clinicServiceId = $pendingData['clinic_service'];
+                $consultationTypeId = $pendingData['consultation_type'] ?? '';
                 $appointmentDate = $pendingData['appointment_date'];
                 $slotId = $pendingData['slot_id'];
                 $reason = $pendingData['reason'];
@@ -116,6 +120,9 @@ if ($isPost) {
         }
 
         if ($clinicServiceId !== bookingInput($input, 'previous_clinic_service')) {
+            if ($action !== 'preview') {
+                $consultationTypeId = '';
+            }
             $appointmentDate = '';
             $slotId = '';
         } elseif ($appointmentDate !== bookingInput($input, 'previous_appointment_date')) {
@@ -142,6 +149,11 @@ if ($isPost) {
     }
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
+
 try {
     if (!$bookingSucceeded) {
         $patientService = new PatientService($account);
@@ -161,21 +173,17 @@ try {
 
     if ($selectedDoctor !== null && $profile !== null) {
 
-        $doctorClinics = array_column(
-            $selectedDoctor['assignments'] ?? [],
-            'clinic'
-        );
+        $assignedServices = [];
+        foreach ($selectedDoctor['assignments'] ?? [] as $assignment) {
+            $assignedServices[$assignment['clinic']][$assignment['service']] = true;
+        }
 
         $allServices =
             $patientService->getEligibleClinicServices();
 
         foreach ($allServices as $service) {
 
-            if (in_array(
-                $service['clinic_name'] ?? '',
-                $doctorClinics,
-                true
-            )) {
+            if (isset($assignedServices[$service['clinic_name'] ?? ''][$service['service_name'] ?? ''])) {
                 $services[] = $service;
             }
         }
@@ -198,6 +206,11 @@ try {
             $slotId = '';
         }
 
+        $consultationTypes = $patientService->getConsultationTypes()[$selectedDoctor['doctor_code']][$clinicServiceId] ?? [];
+        $validConsultationType = $consultationTypeId === ''
+            ? $consultationTypes === []
+            : isset($consultationTypes[$consultationTypeId]);
+
         // Confirm only a previously reviewed booking.
         if ($isPost && $action === 'confirm') {
 
@@ -213,6 +226,9 @@ try {
                 'reason' => $reason,
                 'request_id' => $requestId,
             ];
+            if ($consultationTypeId !== '') {
+                $submitted['consultation_type'] = $consultationTypeId;
+            }
 
             if (
                 !is_array($pending) ||
@@ -222,6 +238,8 @@ try {
                 $error = 'Please preview your appointment again.';
             } elseif ($selectedService === null) {
                 $error = 'The selected service is unavailable.';
+            } elseif (!$validConsultationType) {
+                $error = 'Please select an available consultation type and preview the appointment again.';
             } else {
 
                 $appointmentId =
@@ -229,7 +247,8 @@ try {
                         $requestId,
                         $slotId,
                         $clinicServiceId,
-                        $reason
+                        $reason,
+                        $consultationTypeId !== '' ? $consultationTypeId : null
                     );
 
                 $_SESSION['patient_booking_success'] = [
@@ -246,7 +265,7 @@ try {
                     $account['id'],
                     'success',
                     'Appointment Booked',
-                    'Your appointment' . ($appointmentId !== '' ? ' (' . $appointmentId . ')' : '') . ' has been confirmed.'
+                    'Your appointment request was submitted and is pending confirmation.'
                 );
 
                 header('Location: ' . $bookingUrl, true, 303);
@@ -287,6 +306,10 @@ try {
 
                 $error = 'Please select a valid clinic service.';
 
+            } elseif (!$validConsultationType) {
+
+                $error = 'Please select an available consultation type.';
+
             } elseif ($selectedSlot === null) {
 
                 $error = 'Please select an available time slot.';
@@ -311,6 +334,9 @@ try {
                     ],
                     'expires_at' => time() + 900,
                 ];
+                if ($consultationTypeId !== '') {
+                    $_SESSION['patient_booking_preview']['data']['consultation_type'] = $consultationTypeId;
+                }
 
                 $showPreview = true;
             }
@@ -319,6 +345,7 @@ try {
 
 } catch (InvalidArgumentException $exception) {
 
+    http_response_code($isPost ? 422 : 400);
     $error = $exception->getMessage();
 
 } catch (SupabaseException $exception) {
@@ -327,11 +354,19 @@ try {
 
     if ($exception->apiCode === '40001') {
 
+        http_response_code(409);
         $error = 'This appointment slot is no longer available. '
             . 'Please select another slot.';
 
+    } elseif ($exception->apiCode === '22023' && getenv('CLINIC_PATIENT_CONSULTATION_TYPES_ENABLED') === '1') {
+
+        http_response_code(422);
+        $error = 'The booking selection is no longer valid. Please check the clinic service and consultation type.';
+
     } else {
 
+        $status = $exception->getCode();
+        http_response_code(in_array($status, [401, 403], true) ? $status : 503);
         $error = 'Unable to complete the request. '
             . 'Please try again.';
 
@@ -360,6 +395,7 @@ try {
 
 } catch (Throwable $exception) {
 
+    http_response_code(503);
     error_log('Patient appointment booking failed.');
 
     $error = 'Unable to process your request. '
@@ -380,6 +416,22 @@ $profileUrl = '/patient/doctor-profile.php?code='
 $hasDoctorProfileLink = $selectedDoctor !== null || $bookingSucceeded;
 
 $doctorName = $selectedDoctor['full_name'] ?? '';
+$selectedClinicAddress = '';
+if ($selectedService !== null && isset($patientService)) {
+    $clinicAddresses = $patientService->getClinicAddresses();
+    if ($clinicAddresses !== []) {
+        try {
+            foreach ($patientService->getServicesDirectory()['offerings'] ?? [] as $offering) {
+                if (($offering['clinic_service_id'] ?? null) === ($selectedService['clinic_service_id'] ?? null)) {
+                    $selectedClinicAddress = $clinicAddresses[strtolower((string) ($offering['clinic_id'] ?? ''))] ?? '';
+                    break;
+                }
+            }
+        } catch (SupabaseException) {
+            // The booking service still supplies the clinic name.
+        }
+    }
+}
 
 $doctorSpecialisations = implode(
     ', ',
@@ -475,7 +527,7 @@ ob_start();
 
             <h2>Appointment Created Successfully</h2>
 
-            <p>Your appointment has been saved.</p>
+            <p>Your appointment request is pending confirmation.</p>
 
             <?php if ($appointmentReference === null): ?>
                 <p>Your appointment details could not be loaded. You can find your booking in My Appointments.</p>
@@ -569,6 +621,9 @@ ob_start();
                                 $selectedService['clinic_name'] ?? ''
                             ) ?>
                         </strong>
+                        <?php if ($selectedClinicAddress !== ''): ?>
+                            <span><?= dashboardEscape($selectedClinicAddress) ?></span>
+                        <?php endif; ?>
                     </div>
 
                     <div>
@@ -615,6 +670,10 @@ ob_start();
                 <form method="post"
                       action="/patient/book-appointment.php">
 
+                    <?php if ($consultationTypeId !== ''): ?>
+                        <p>Consultation type: <strong><?= dashboardEscape($consultationTypes[$consultationTypeId] ?? 'Unavailable') ?></strong></p>
+                    <?php endif; ?>
+
                     <input type="hidden" name="csrf"
                            value="<?= dashboardEscape(
                                AuthService::csrf()
@@ -623,6 +682,7 @@ ob_start();
                     <?php foreach ([
                         'code' => $doctorCode,
                         'clinic_service' => $clinicServiceId,
+                        'consultation_type' => $consultationTypeId,
                         'appointment_date' => $appointmentDate,
                         'slot_id' => $slotId,
                         'reason' => $reason,
@@ -691,6 +751,7 @@ ob_start();
 
                             <select id="clinic-service"
                                     name="clinic_service"
+                                    class="patient-form-select"
                                     required>
 
                                 <option value="">
@@ -727,6 +788,20 @@ ob_start();
                                 <?= empty($services) ? 'disabled' : '' ?>>
                             <span class="ui-btn__text">Show Available Dates</span>
                         </button>
+
+                        <?php if ($consultationTypes !== []): ?>
+                            <div class="booking-field">
+                                <label for="consultation-type">Consultation Type</label>
+                                <select id="consultation-type" name="consultation_type" class="patient-form-select" required>
+                                    <option value="">Select consultation type</option>
+                                    <?php foreach ($consultationTypes as $id => $name): ?>
+                                        <option value="<?= dashboardEscape($id) ?>" <?= $id === $consultationTypeId ? 'selected' : '' ?>>
+                                            <?= dashboardEscape($name) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        <?php endif; ?>
 
                         <?php if (empty($services)): ?>
 
@@ -895,6 +970,9 @@ ob_start();
                                 ?? 'Not selected'
                             ) ?>
                         </strong>
+                        <?php if ($selectedClinicAddress !== ''): ?>
+                            <span><?= dashboardEscape($selectedClinicAddress) ?></span>
+                        <?php endif; ?>
 
                     </div>
 

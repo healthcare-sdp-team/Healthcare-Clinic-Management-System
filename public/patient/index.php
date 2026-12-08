@@ -22,10 +22,12 @@ $patientProfile = null;
 $patientService = null;
 $profileError = '';
 
+$dashboardBundle = null;
+
 try {
     $patientService = new PatientService($account);
-    $patientService->prefetch(['profile', 'notifications', 'services', 'appointment_labels', 'appointments'], ['notifications_limit' => 5]);
-    $patientProfile = $patientService->getProfile();
+    $dashboardBundle = $patientService->loadDashboardBundle(5);
+    $patientProfile = $dashboardBundle['profile'];
 
     if ($patientProfile === null) {
         $profileError = 'No patient profile is linked to your account. Please contact the clinic.';
@@ -33,6 +35,7 @@ try {
         $patientName = trim($patientProfile['full_name']) ?: $patientName;
     }
 } catch (RuntimeException $error) {
+    http_response_code(503);
     error_log('[patient_dashboard] Unable to load patient profile.');
     $profileError = 'Unable to load your patient profile. Please try again later.';
 }
@@ -57,7 +60,8 @@ $appointmentError = $profileError !== '' ? 'Your patient profile is unavailable.
 if ($patientProfile !== null) {
     try {
         $completed = 0;
-        foreach ($patientService->getAppointmentHistory() as $record) {
+        $bundleAppointments = $dashboardBundle['appointments'] ?? $patientService->getAppointmentHistory();
+        foreach ($bundleAppointments as $record) {
             $status = $record['status'];
             if ($status === 'completed') {
                 $completed++;
@@ -97,6 +101,7 @@ if ($patientProfile !== null) {
         $upcomingAppointments = count($upcoming);
         $completedAppointments = $completed;
     } catch (Exception $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load appointment history.');
         $appointmentError = 'Unable to load your appointments. Please try again later.';
         $upcoming = [];
@@ -110,26 +115,29 @@ $services = null;
 
 if ($patientService !== null) {
     try {
-        $notifications = $patientService->getNotifications();
+        $notifications = $dashboardBundle['notifications'] ?? $patientService->getNotifications();
         foreach ($notifications as &$notification) {
             $notification['local_time'] = (new DateTimeImmutable($notification['created_at']))
                 ->setTimezone($timezone)->format('d M Y, g:i A');
         }
         unset($notification);
     } catch (Exception $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load recent notifications.');
         $notifications = null;
     }
 
     try {
-        $unreadNotifications = $patientService->getUnreadNotificationCount();
+        $unreadNotifications = $dashboardBundle['unread_count'] ?? $patientService->getUnreadNotificationCount();
     } catch (RuntimeException $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load the unread notification count.');
     }
 
     try {
-        $services = $patientService->getEligibleClinicServices();
+        $services = $dashboardBundle['services'] ?? $patientService->getEligibleClinicServices();
     } catch (RuntimeException $error) {
+        http_response_code(503);
         error_log('[patient_dashboard] Unable to load healthcare services.');
     }
 }
@@ -260,7 +268,7 @@ ob_start();
             </div>
         <?php else: ?>
         <div class="patient-table-wrapper" role="region" aria-label="<?= dashboardEscape($heading) ?>" tabindex="0">
-            <table class="patient-table">
+            <table class="patient-table" role="table">
                 <thead>
                     <tr>
                         <th scope="col">Reference</th>
@@ -273,21 +281,21 @@ ob_start();
                         <th scope="col">Details</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     <?php foreach ($rows as $appointment): ?>
-                        <tr>
-                            <td><?= dashboardEscape($appointment['reference']) ?></td>
-                            <td><?= dashboardEscape($appointment['doctor']) ?></td>
-                            <td><?= dashboardEscape($appointment['service']) ?></td>
-                            <td><?= dashboardEscape($appointment['clinic']) ?></td>
-                            <td><?= dashboardEscape($appointment['date']) ?></td>
-                            <td><?= dashboardEscape($appointment['time']) ?></td>
-                            <td>
+                        <tr role="row">
+                            <td role="cell" data-label="Reference"><?= dashboardEscape($appointment['reference']) ?></td>
+                            <td role="cell" data-label="Doctor"><?= dashboardEscape($appointment['doctor']) ?></td>
+                            <td role="cell" data-label="Healthcare service"><?= dashboardEscape($appointment['service']) ?></td>
+                            <td role="cell" data-label="Clinic"><?= dashboardEscape($appointment['clinic']) ?></td>
+                            <td role="cell" data-label="Date"><?= dashboardEscape($appointment['date']) ?></td>
+                            <td role="cell" data-label="Time"><?= dashboardEscape($appointment['time']) ?></td>
+                            <td role="cell" data-label="Status">
                                 <span class="appointment-status appointment-status--<?= dashboardEscape($appointment['status']) ?>">
                                     <?= dashboardEscape($statusLabels[$appointment['status']] ?? 'Status unavailable') ?>
                                 </span>
                             </td>
-                            <td>
+                            <td role="cell" data-label="Details">
                                 <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
                                    aria-label="<?= dashboardEscape('View details for ' . $appointment['reference']) ?>"
                                    class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
@@ -366,6 +374,8 @@ ob_start();
 
             <h2>Healthcare Services</h2>
 
+            <a href="/patient/services.php">View All Services</a>
+
         </div>
 
         <?php if ($services === null): ?>
@@ -375,7 +385,11 @@ ob_start();
         <?php endif; ?>
 
         <?php foreach ($services ?? [] as $service): ?>
-            <div class="patient-list-item">
+            <a class="patient-list-item patient-list-item--link"
+               href="/patient/doctors.php?<?= dashboardEscape(http_build_query([
+                   'service' => (string) ($service['service_name'] ?? ''),
+                   'clinic' => (string) ($service['clinic_name'] ?? ''),
+               ])) ?>">
                 <div class="patient-list-icon">
                     <i data-lucide="stethoscope"></i>
                 </div>
@@ -383,7 +397,7 @@ ob_start();
                     <h3><?= dashboardEscape($service['service_name']) ?></h3>
                     <p><?= dashboardEscape($service['clinic_name']) ?></p>
                 </div>
-            </div>
+            </a>
         <?php endforeach; ?>
 
         <?php

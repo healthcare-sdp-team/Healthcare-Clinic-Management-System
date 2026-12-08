@@ -10,6 +10,7 @@ final class AuthDenied extends RuntimeException {}
 final class AuthService
 {
     public const LOGIN = '/auth/login.php';
+    public const PATIENT_LOGIN = '/auth/login.php?patient=1';
     public const RESTRICTED = '/auth/password-required.php';
     public const ROUTES = [
         'admin' => '/admin/index.php',
@@ -81,7 +82,7 @@ final class AuthService
 
     public function __construct(private SupabaseClient $client) {}
 
-    public function login(string $email, #[SensitiveParameter] string $password): array
+    public function login(string $email, #[SensitiveParameter] string $password, ?string $expectedRole = null): array
     {
         $tokens = $this->client->request('POST', '/auth/v1/token?grant_type=password', [
             'email' => $email, 'password' => $password,
@@ -90,6 +91,9 @@ final class AuthService
         try {
             $verifiedUser = is_array($tokens['user'] ?? null) ? $tokens['user'] : null;
             $account = $this->account($state['access'], $verifiedUser);
+            if ($expectedRole !== null && $account['role'] !== $expectedRole) {
+                throw new AuthDenied();
+            }
             if (!session_regenerate_id(true)) {
                 throw new RuntimeException('Unable to rotate the session.');
             }
@@ -100,6 +104,9 @@ final class AuthService
         $_SESSION = ['auth' => $state + [
             'id' => $account['id'], 'last' => time(), 'restricted' => $account['must_change_password'],
         ]];
+        if ($expectedRole === 'patient') {
+            $_SESSION['auth']['patient_entry'] = true;
+        }
         return $account;
     }
 

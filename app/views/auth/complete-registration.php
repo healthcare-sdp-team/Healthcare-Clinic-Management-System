@@ -22,6 +22,10 @@ $values = array_merge([
     'gender' => '',
     'phone' => '',
     'address' => '',
+    'preferred_clinic_id' => '',
+    'preferred_service_id' => '',
+    'appointment_reminders_enabled' => '1',
+    'reminder_lead_hours' => (string) RegistrationService::DEFAULT_REMINDER_LEAD_HOURS,
 ], is_array($values ?? null) ? $values : []);
 
 ob_start();
@@ -77,6 +81,8 @@ ob_start();
             <label for="address">Address (Optional)</label>
             <textarea id="address" name="address" autocomplete="street-address" maxlength="500" rows="2" placeholder="Enter your address"><?= authEscape($values['address']) ?></textarea>
         </div>
+
+        <?php require __DIR__ . '/registration-preferences-fields.php'; ?>
 
         <?= renderButton([
             'text' => 'Complete Registration',

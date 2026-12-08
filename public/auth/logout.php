@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 AuthService::verifyCsrf();
+$login = !empty($_SESSION['auth']['patient_entry']) ? AuthService::PATIENT_LOGIN : AuthService::LOGIN;
 try {
     if (isset($_SESSION['auth'])) {
         (new AuthService(SupabaseClient::fromEnvironment()))->logout();
@@ -19,5 +20,5 @@ try {
 } catch (SupabaseException) {
     AuthService::clear();
 }
-authRedirect(AuthService::LOGIN);
+authRedirect($login);
 

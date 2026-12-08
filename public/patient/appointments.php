@@ -11,6 +11,11 @@ require_once __DIR__ . '/../../app/components/ui/button.php';
 // Allow only authenticated patients.
 $account = requireAccount('patient');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+    AuthService::csrf();
+    session_write_close();
+}
+
 $patientName = 'Patient';
 $appointments = [];
 $loadError = '';
@@ -27,74 +32,37 @@ $statusLabels = [
 ];
 
 $appointmentsUrl = '/patient/appointments.php';
-$previewStates = [
-    'history' => 'Sample history',
-    'empty' => 'Empty history',
-    'error' => 'Load error',
-];
-$previewInput = $_GET['ui_preview'] ?? null;
-$previewState = PHP_SAPI === 'cli-server'
-    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
-    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
-    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
-    && is_string($previewInput)
-    && isset($previewStates[$previewInput])
-        ? $previewInput
-        : null;
-$previewQuery = $previewState !== null ? ['ui_preview' => $previewState] : [];
-$resetUrl = $appointmentsUrl . ($previewQuery !== [] ? '?' . http_build_query($previewQuery) : '');
+$resetUrl = $appointmentsUrl;
 
 try {
-    if ($previewState === 'history') {
-        foreach ([
-            ['pending', '25 Jun 2030'],
-            ['confirmed', '18 Jun 2030'],
-            ['in_progress', '-1 day'],
-            ['completed', '-3 days'],
-            ['cancelled', '-7 days'],
-            ['no_show', '-14 days'],
-        ] as $index => [$sampleStatus, $offset]) {
-            $start = $now->modify($offset)->setTime(9, 0);
+    $patientService = new PatientService($account);
+    $appointmentsBundle = $patientService->loadAppointmentsBundle(100);
+    $profile = $appointmentsBundle['profile'];
+
+    if ($profile === null) {
+        $loadError = 'Your account has no linked patient profile. Please contact the clinic.';
+    } else {
+        $patientName = trim($profile['full_name']) ?: $patientName;
+
+        $bookedTypes = $patientService->getBookedConsultationTypes(array_column($appointmentsBundle['appointments'], 'id'));
+        foreach ($appointmentsBundle['appointments'] as $record) {
+            $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
+            $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
             $appointments[] = [
-                'reference' => sprintf('PREVIEW-%02d', $index + 1),
-                'doctor' => 'Sample Doctor ' . ($index + 1),
-                'service' => 'Sample Consultation',
-                'clinic' => 'Sample Clinic',
+                'id' => $record['id'],
+                'reference' => $record['appointment_code'],
+                'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
+                'service' => $record['service_name'] ?? 'Service unavailable',
+                'consultation_type' => $bookedTypes[$record['id']] ?? null,
+                'clinic' => $record['clinic_name'] ?? 'Clinic unavailable',
                 'date' => $start->format('d M Y'),
-                'time' => '9:00 AM – 9:30 AM',
+                'date_ymd' => $start->format('Y-m-d'),
+                'start_ts' => $start->getTimestamp(),
+                'time' => $start->format('g:i A') . ' – '
+                    . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'),
                 'start' => $start,
-                'status' => $sampleStatus,
-                'preview_proposal' => $sampleStatus === 'confirmed',
+                'status' => $record['status'],
             ];
-        }
-    } elseif ($previewState === 'error') {
-        $loadError = 'Unable to load your appointments. Please try again.';
-    } elseif ($previewState === null) {
-        $patientService = new PatientService($account);
-        $patientService->prefetch(['profile', 'unread_count', 'appointment_labels', 'appointments']);
-        $profile = $patientService->getProfile();
-
-        if ($profile === null) {
-            $loadError = 'Your account has no linked patient profile. Please contact the clinic.';
-        } else {
-            $patientName = trim($profile['full_name']) ?: $patientName;
-
-            foreach ($patientService->getAppointmentHistory() as $record) {
-                $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
-                $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
-                $appointments[] = [
-                    'id' => $record['id'],
-                    'reference' => $record['appointment_code'],
-                    'doctor' => $record['doctor_name'] ?? 'Doctor unavailable',
-                    'service' => $record['service_name'] ?? 'Service unavailable',
-                    'clinic' => $record['clinic_name'] ?? 'Clinic unavailable',
-                    'date' => $start->format('d M Y'),
-                    'time' => $start->format('g:i A') . ' – '
-                        . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'),
-                    'start' => $start,
-                    'status' => $record['status'],
-                ];
-            }
         }
     }
 } catch (Exception $error) {
@@ -129,21 +97,84 @@ foreach ($appointments as $appointment) {
     }
 }
 
-// Get search and filter values.
-$search = trim(
-    (string) (filter_input(INPUT_GET, 'search') ?? '')
-);
+// Build filter option lists from loaded appointments.
+$doctorOptions = [];
+$clinicOptions = [];
+$serviceOptions = [];
+foreach ($appointments as $appointment) {
+    $dVal = (string) ($appointment['doctor'] ?? '');
+    $cVal = (string) ($appointment['clinic'] ?? '');
+    $sVal = (string) ($appointment['service'] ?? '');
+    if ($dVal !== '') $doctorOptions[$dVal] = $dVal;
+    if ($cVal !== '') $clinicOptions[$cVal] = $cVal;
+    if ($sVal !== '') $serviceOptions[$sVal] = $sVal;
+}
+natcasesort($doctorOptions);
+natcasesort($clinicOptions);
+natcasesort($serviceOptions);
 
+$timeframeLabels = [
+    'all' => 'All Timeframes',
+    'upcoming' => 'Upcoming',
+    'past' => 'Past',
+];
+$sortLabels = [
+    'date_desc' => 'Newest First',
+    'date_asc' => 'Oldest First',
+];
+
+// Get search and filter values.
+$search = trim((string) (filter_input(INPUT_GET, 'search') ?? ''));
 $status = strtolower((string) (filter_input(INPUT_GET, 'status') ?? 'all'));
 if (!isset($statusLabels[$status])) {
     $status = 'all';
 }
+$timeframe = strtolower((string) (filter_input(INPUT_GET, 'timeframe') ?? 'all'));
+if (!isset($timeframeLabels[$timeframe])) {
+    $timeframe = 'all';
+}
+$validateYmd = static function (string $val) use ($timezone): string {
+    $val = trim($val);
+    if ($val === '') return '';
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $val, $timezone);
+    return ($dt !== false && $dt->format('Y-m-d') === $val) ? $val : '';
+};
+$dateFrom = $validateYmd((string) (filter_input(INPUT_GET, 'date_from') ?? ''));
+$dateTo = $validateYmd((string) (filter_input(INPUT_GET, 'date_to') ?? ''));
+if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+    [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+}
+$doctorFilter = trim((string) (filter_input(INPUT_GET, 'doctor') ?? ''));
+if ($doctorFilter !== '' && !isset($doctorOptions[$doctorFilter])) {
+    $doctorFilter = '';
+}
+$clinicFilter = trim((string) (filter_input(INPUT_GET, 'clinic') ?? ''));
+if ($clinicFilter !== '' && !isset($clinicOptions[$clinicFilter])) {
+    $clinicFilter = '';
+}
+$serviceFilter = trim((string) (filter_input(INPUT_GET, 'service') ?? ''));
+if ($serviceFilter !== '' && !isset($serviceOptions[$serviceFilter])) {
+    $serviceFilter = '';
+}
+$sort = strtolower((string) (filter_input(INPUT_GET, 'sort') ?? 'date_desc'));
+if (!isset($sortLabels[$sort])) {
+    $sort = 'date_desc';
+}
+$perPage = 10;
+$nowTs = $now->getTimestamp();
 
-// Filter appointments.
+// Filter and sort appointments over the complete dataset before pagination.
+$sortedAppointments = $appointments;
+usort($sortedAppointments, static function (array $a, array $b) use ($sort): int {
+    $cmp = $sort === 'date_asc'
+        ? ($a['start_ts'] <=> $b['start_ts'])
+        : ($b['start_ts'] <=> $a['start_ts']);
+    return $cmp !== 0 ? $cmp : strcmp((string) $a['reference'], (string) $b['reference']);
+});
+
 $filteredAppointments = [];
-
-foreach ($appointments as $appointment) {
-
+$matchingRefs = [];
+foreach ($sortedAppointments as $appointment) {
     $searchText = implode(' ', [
         $appointment['reference'],
         $appointment['doctor'],
@@ -151,22 +182,61 @@ foreach ($appointments as $appointment) {
         $appointment['clinic'],
         $appointment['date'],
     ]);
+    $matchesSearch = $search === '' || mb_stripos($searchText, $search, 0, 'UTF-8') !== false;
+    $matchesStatus = $status === 'all' || $appointment['status'] === $status;
+    $isUpcoming = $appointment['start_ts'] > $nowTs
+        && in_array($appointment['status'], ['pending', 'confirmed'], true);
+    $isPast = $appointment['start_ts'] <= $nowTs || $appointment['status'] === 'cancelled';
+    $matchesTimeframe = $timeframe === 'all'
+        || ($timeframe === 'upcoming' && $isUpcoming)
+        || ($timeframe === 'past' && $isPast);
+    $ymd = (string) ($appointment['date_ymd'] ?? '');
+    $matchesFrom = $dateFrom === '' || ($ymd !== '' && $ymd >= $dateFrom);
+    $matchesTo = $dateTo === '' || ($ymd !== '' && $ymd <= $dateTo);
+    $matchesDoctor = $doctorFilter === '' || $appointment['doctor'] === $doctorFilter;
+    $matchesClinic = $clinicFilter === '' || $appointment['clinic'] === $clinicFilter;
+    $matchesService = $serviceFilter === '' || $appointment['service'] === $serviceFilter;
 
-    $matchesSearch =
-        $search === '' ||
-        mb_stripos($searchText, $search, 0, 'UTF-8') !== false;
-
-    $matchesStatus =
-        $status === 'all' ||
-        $appointment['status'] === $status;
-
-    if ($matchesSearch && $matchesStatus) {
+    if ($matchesSearch && $matchesStatus && $matchesTimeframe && $matchesFrom && $matchesTo && $matchesDoctor && $matchesClinic && $matchesService) {
         $filteredAppointments[] = $appointment;
+        $matchingRefs[(string) $appointment['reference']] = count($filteredAppointments) - 1;
     }
 }
 
-$doctorCodes = $previewState === null && $appointments !== []
-    ? $patientService->resolveAppointmentDoctorCodes(array_column($appointments, 'id'))
+$filteredCount = count($filteredAppointments);
+$totalPages = max(1, (int) ceil($filteredCount / $perPage));
+$rawPage = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
+$currentPage = ($rawPage !== false && $rawPage !== null) ? max(1, min($totalPages, (int) $rawPage)) : 1;
+$pageStartIndex = ($currentPage - 1) * $perPage;
+$pageEndIndex = $pageStartIndex + $perPage - 1;
+
+$activeFilterCount = ($search !== '' ? 1 : 0)
+    + ($status !== 'all' ? 1 : 0)
+    + ($timeframe !== 'all' ? 1 : 0)
+    + ($dateFrom !== '' ? 1 : 0)
+    + ($dateTo !== '' ? 1 : 0)
+    + ($doctorFilter !== '' ? 1 : 0)
+    + ($clinicFilter !== '' ? 1 : 0)
+    + ($serviceFilter !== '' ? 1 : 0);
+
+$buildPageUrl = static function (int $targetPage) use ($appointmentsUrl, $search, $status, $timeframe, $dateFrom, $dateTo, $doctorFilter, $clinicFilter, $serviceFilter, $sort): string {
+    $params = array_filter([
+        'search' => $search,
+        'status' => $status !== 'all' ? $status : '',
+        'timeframe' => $timeframe !== 'all' ? $timeframe : '',
+        'date_from' => $dateFrom,
+        'date_to' => $dateTo,
+        'doctor' => $doctorFilter,
+        'clinic' => $clinicFilter,
+        'service' => $serviceFilter,
+        'sort' => $sort !== 'date_desc' ? $sort : '',
+        'page' => $targetPage > 1 ? (string) $targetPage : '',
+    ], static fn(string $v): bool => $v !== '');
+    return $appointmentsUrl . ($params !== [] ? '?' . http_build_query($params) : '');
+};
+
+$doctorCodes = $appointments !== []
+    ? ($appointmentsBundle['doctor_codes'] ?? $patientService->resolveAppointmentDoctorCodes(array_column($appointments, 'id')))
     : [];
 
 ob_start();
@@ -174,26 +244,6 @@ ob_start();
 
 <div class="patient-dashboard">
 
-    <?php if ($previewState !== null): ?>
-        <section class="appointment-detail-action-panel" aria-labelledby="appointment-preview-title">
-            <div>
-                <h2 id="appointment-preview-title">Development preview</h2>
-                <p>Sample appointment states for layout testing. Your live appointments are not shown here.</p>
-            </div>
-            <nav class="appointment-detail-action-buttons" aria-label="Appointment preview states">
-                <?php foreach ($previewStates as $state => $label): ?>
-                    <a href="<?= dashboardEscape($appointmentsUrl . '?ui_preview=' . rawurlencode($state)) ?>"
-                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
-                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>>
-                        <?= dashboardEscape($label) ?>
-                    </a>
-                <?php endforeach; ?>
-                <a href="<?= dashboardEscape($appointmentsUrl) ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
-                    Back to live appointments
-                </a>
-            </nav>
-        </section>
-    <?php endif; ?>
 
     <!-- Appointment summary cards -->
 
@@ -281,11 +331,11 @@ ob_start();
                 <i data-lucide="alert-circle"></i>
                 <h3>Appointments unavailable</h3>
                 <p><?= dashboardEscape($loadError) ?></p>
-                <a href="<?= dashboardEscape($appointmentsUrl . '?' . http_build_query($previewQuery + [
+                <a href="<?= dashboardEscape($appointmentsUrl . '?' . http_build_query([
                     'search' => $search,
                     'status' => $status,
                 ])) ?>" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
-                    <span class="ui-btn__text"><?= $previewState === 'error' ? 'Reload preview' : 'Try Again' ?></span>
+                    <span class="ui-btn__text">Try Again</span>
                 </a>
             </div>
         <?php elseif ($totalAppointments === 0): ?>
@@ -302,9 +352,6 @@ ob_start();
               method="get"
               class="appointment-filter-form">
 
-            <?php if ($previewState !== null): ?>
-                <input type="hidden" name="ui_preview" value="<?= dashboardEscape($previewState) ?>">
-            <?php endif; ?>
 
             <div class="appointment-filter-field">
 
@@ -350,10 +397,78 @@ ob_start();
 
             </div>
 
+            <div class="appointment-filter-field">
+                <label for="appointment-timeframe">Timeframe</label>
+                <select id="appointment-timeframe" name="timeframe">
+                    <?php foreach ($timeframeLabels as $opt => $label): ?>
+                        <option value="<?= dashboardEscape($opt) ?>" <?= $timeframe === $opt ? 'selected' : '' ?>>
+                            <?= dashboardEscape($label) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-doctor">Doctor</label>
+                <select id="appointment-doctor" name="doctor">
+                    <option value="">All Doctors</option>
+                    <?php foreach ($doctorOptions as $dOpt): ?>
+                        <option value="<?= dashboardEscape($dOpt) ?>" <?= $doctorFilter === $dOpt ? 'selected' : '' ?>>
+                            <?= dashboardEscape($dOpt) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-clinic">Clinic</label>
+                <select id="appointment-clinic" name="clinic">
+                    <option value="">All Clinics</option>
+                    <?php foreach ($clinicOptions as $cOpt): ?>
+                        <option value="<?= dashboardEscape($cOpt) ?>" <?= $clinicFilter === $cOpt ? 'selected' : '' ?>>
+                            <?= dashboardEscape($cOpt) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-service">Healthcare Service</label>
+                <select id="appointment-service" name="service">
+                    <option value="">All Services</option>
+                    <?php foreach ($serviceOptions as $sOpt): ?>
+                        <option value="<?= dashboardEscape($sOpt) ?>" <?= $serviceFilter === $sOpt ? 'selected' : '' ?>>
+                            <?= dashboardEscape($sOpt) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-date-from">Date From</label>
+                <input type="date" id="appointment-date-from" name="date_from" value="<?= dashboardEscape($dateFrom) ?>">
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-date-to">Date To</label>
+                <input type="date" id="appointment-date-to" name="date_to" value="<?= dashboardEscape($dateTo) ?>">
+            </div>
+
+            <div class="appointment-filter-field">
+                <label for="appointment-sort">Sort Order</label>
+                <select id="appointment-sort" name="sort">
+                    <?php foreach ($sortLabels as $opt => $label): ?>
+                        <option value="<?= dashboardEscape($opt) ?>" <?= $sort === $opt ? 'selected' : '' ?>>
+                            <?= dashboardEscape($label) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
             <div class="appointment-filter-actions">
 
                 <?= renderButton([
-                    'text' => 'Search',
+                    'text' => 'Apply Filters',
                     'type' => 'submit',
                     'variant' => 'primary',
                 ]) ?>
@@ -362,7 +477,7 @@ ob_start();
                    class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
 
                     <span class="ui-btn__text">
-                        Reset
+                        Clear Filters
                     </span>
 
                 </a>
@@ -371,12 +486,16 @@ ob_start();
 
         </form>
 
-        <p class="appointment-result-count">
-
-            Showing <span id="appointment-result-count"><?= count($filteredAppointments) ?></span>
-            of <?= $totalAppointments ?> appointments
-
-        </p>
+        <div class="appointment-result-meta">
+            <p class="appointment-result-count">
+                Showing <span id="appointment-result-count"><?= $filteredCount ?></span>
+                of <?= $totalAppointments ?> appointments
+                (<span id="appointment-page-summary">Page <?= $currentPage ?> of <?= $totalPages ?></span>)
+            </p>
+            <p class="appointment-active-filters" id="appointment-active-filters"<?= $activeFilterCount === 0 ? ' hidden' : '' ?>>
+                <span id="appointment-active-filter-count"><?= $activeFilterCount ?></span> active filter(s)
+            </p>
+        </div>
 
         <!-- Empty state -->
 
@@ -404,7 +523,7 @@ ob_start();
 
         <div class="appointment-list" id="appointment-list"<?= empty($filteredAppointments) ? ' hidden' : '' ?>>
 
-            <?php foreach ($appointments as $appointment): ?>
+            <?php foreach ($sortedAppointments as $appointment): ?>
 
                 <?php
                 $appointmentSearchText = implode(' ', [
@@ -414,14 +533,19 @@ ob_start();
                     $appointment['clinic'],
                     $appointment['date'],
                 ]);
-                $isInitialMatch =
-                    ($search === '' || mb_stripos($appointmentSearchText, $search, 0, 'UTF-8') !== false) &&
-                    ($status === 'all' || $appointment['status'] === $status);
+                $matchIdx = $matchingRefs[(string) $appointment['reference']] ?? null;
+                $isInitialMatch = $matchIdx !== null && $matchIdx >= $pageStartIndex && $matchIdx <= $pageEndIndex;
                 ?>
 
                 <article class="appointment-card"
                          data-search="<?= dashboardEscape(strtolower($appointmentSearchText)) ?>"
-                         data-status="<?= dashboardEscape((string) $appointment['status']) ?>"<?= $isInitialMatch ? '' : ' style="display:none"' ?>>
+                         data-status="<?= dashboardEscape((string) $appointment['status']) ?>"
+                         data-doctor="<?= dashboardEscape((string) $appointment['doctor']) ?>"
+                         data-clinic="<?= dashboardEscape((string) $appointment['clinic']) ?>"
+                         data-service="<?= dashboardEscape((string) $appointment['service']) ?>"
+                         data-date="<?= dashboardEscape((string) ($appointment['date_ymd'] ?? '')) ?>"
+                         data-start-ts="<?= dashboardEscape((string) ($appointment['start_ts'] ?? 0)) ?>"
+                         data-ref="<?= dashboardEscape((string) $appointment['reference']) ?>"<?= $isInitialMatch ? '' : ' style="display:none"' ?>>
 
                         <div class="appointment-card-header">
 
@@ -446,6 +570,9 @@ ob_start();
                                             $appointment['service']
                                         ) ?>
                                     </p>
+                                    <?php if ($appointment['consultation_type'] !== null): ?>
+                                        <p><?= dashboardEscape($appointment['consultation_type']) ?></p>
+                                    <?php endif; ?>
 
                                     <span class="appointment-reference">
 
@@ -527,15 +654,6 @@ ob_start();
 
                         </div>
 
-                        <?php if (!empty($appointment['preview_proposal'])): ?>
-                            <div class="appointment-proposal-notice">
-                                <i data-lucide="calendar-clock" aria-hidden="true"></i>
-                                <div>
-                                    <strong>Reschedule proposed</strong>
-                                    <p>Review the proposed time and expiry in Appointment Details.</p>
-                                </div>
-                            </div>
-                        <?php endif; ?>
 
                         <div class="appointment-card-actions">
 
@@ -554,21 +672,12 @@ ob_start();
                                 ]) ?>
                             <?php endif; ?>
 
-                            <?php if ($previewState === null): ?>
-                                <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
-                                   class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
-                                    <i data-lucide="eye"></i>
-                                    <span class="ui-btn__text">View Details</span>
-                                </a>
-                            <?php elseif (!empty($appointment['preview_proposal'])): ?>
-                                <a href="/patient/appointment-details.php?ui_preview=pending"
-                                   class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
-                                    <i data-lucide="eye"></i>
-                                    <span class="ui-btn__text">Preview Appointment Details</span>
-                                </a>
-                            <?php else: ?>
-                                <?= renderButton(['text' => 'View Details', 'variant' => 'primary', 'disabled' => true]) ?>
-                            <?php endif; ?>
+                            <a href="/patient/appointment-details.php?reference=<?= dashboardEscape(rawurlencode($appointment['reference'])) ?>"
+                               class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md ui-btn--hover">
+                                <i data-lucide="eye"></i>
+                                <span class="ui-btn__text">View Details</span>
+                            </a>
+
 
                         </div>
 
@@ -577,6 +686,18 @@ ob_start();
                 <?php endforeach; ?>
 
             </div>
+
+            <nav class="appointment-pagination" id="appointment-pagination" aria-label="Appointments pagination"<?= $totalPages <= 1 ? ' hidden' : '' ?>>
+                <a href="<?= dashboardEscape($buildPageUrl(max(1, $currentPage - 1))) ?>"
+                   class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md"
+                   data-page-nav="prev"<?= $currentPage <= 1 ? ' aria-disabled="true"' : '' ?>>Previous</a>
+                <span class="appointment-pagination__info" id="appointment-pagination-info">
+                    Page <?= $currentPage ?> of <?= $totalPages ?>
+                </span>
+                <a href="<?= dashboardEscape($buildPageUrl(min($totalPages, $currentPage + 1))) ?>"
+                   class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md"
+                   data-page-nav="next"<?= $currentPage >= $totalPages ? ' aria-disabled="true"' : '' ?>>Next</a>
+            </nav>
 
         <?php endif; ?>
 
@@ -589,43 +710,127 @@ ob_start();
         const form = document.querySelector('form.appointment-filter-form');
         const searchInput = document.getElementById('appointment-search');
         const statusSelect = document.getElementById('appointment-status');
+        const timeframeSelect = document.getElementById('appointment-timeframe');
+        const dateFromInput = document.getElementById('appointment-date-from');
+        const dateToInput = document.getElementById('appointment-date-to');
+        const doctorSelect = document.getElementById('appointment-doctor');
+        const clinicSelect = document.getElementById('appointment-clinic');
+        const serviceSelect = document.getElementById('appointment-service');
+        const sortSelect = document.getElementById('appointment-sort');
         const listEl = document.getElementById('appointment-list');
         const emptyEl = document.getElementById('appointment-empty-state');
         const countEl = document.getElementById('appointment-result-count');
+        const pageSummaryEl = document.getElementById('appointment-page-summary');
+        const activeFiltersEl = document.getElementById('appointment-active-filters');
+        const activeFilterCountEl = document.getElementById('appointment-active-filter-count');
+        const paginationEl = document.getElementById('appointment-pagination');
+        const paginationInfoEl = document.getElementById('appointment-pagination-info');
+        const prevBtn = paginationEl ? paginationEl.querySelector('[data-page-nav="prev"]') : null;
+        const nextBtn = paginationEl ? paginationEl.querySelector('[data-page-nav="next"]') : null;
         const resetBtn = form ? form.querySelector('a.ui-btn') : null;
         const emptyResetBtn = document.getElementById('appointment-empty-reset');
         if (!form || !searchInput || !statusSelect || !listEl) {
             return;
         }
+        const perPage = 10;
+        let currentPage = <?= (int) $currentPage ?>;
         const cards = Array.from(listEl.querySelectorAll('article.appointment-card'));
 
-        function applyFilters(syncUrl) {
+        function applyFilters(syncUrl, resetPage) {
+            if (resetPage) {
+                currentPage = 1;
+            }
             const q = searchInput.value.trim().toLowerCase();
             const status = statusSelect.value || 'all';
-            let visible = 0;
-            for (let i = 0; i < cards.length; i += 1) {
-                const card = cards[i];
+            const timeframe = timeframeSelect ? timeframeSelect.value : 'all';
+            let dateFrom = dateFromInput ? dateFromInput.value : '';
+            let dateTo = dateToInput ? dateToInput.value : '';
+            if (dateFrom && dateTo && dateFrom > dateTo) {
+                const tmp = dateFrom;
+                dateFrom = dateTo;
+                dateTo = tmp;
+            }
+            const doctor = doctorSelect ? doctorSelect.value : '';
+            const clinic = clinicSelect ? clinicSelect.value : '';
+            const service = serviceSelect ? serviceSelect.value : '';
+            const sort = sortSelect ? sortSelect.value : 'date_desc';
+            const nowSec = Math.floor(Date.now() / 1000);
+
+            const sorted = cards.slice().sort((a, b) => {
+                const ta = Number(a.dataset.startTs || 0);
+                const tb = Number(b.dataset.startTs || 0);
+                const cmp = sort === 'date_asc' ? (ta - tb) : (tb - ta);
+                if (cmp !== 0) return cmp;
+                return (a.dataset.ref || '').localeCompare(b.dataset.ref || '');
+            });
+
+            const matching = [];
+            for (const card of sorted) {
+                listEl.appendChild(card);
                 const haystack = card.dataset.search || '';
                 const cardStatus = card.dataset.status || '';
-                const match = (!q || haystack.includes(q)) && (status === 'all' || cardStatus === status);
-                card.style.display = match ? '' : 'none';
-                if (match) {
-                    visible += 1;
+                const cardTs = Number(card.dataset.startTs || 0);
+                const cardDate = card.dataset.date || '';
+                const matchSearch = !q || haystack.includes(q);
+                const matchStatus = status === 'all' || cardStatus === status;
+                const isUpcoming = cardTs > nowSec && ['pending', 'confirmed'].includes(cardStatus);
+                const isPast = cardTs <= nowSec || cardStatus === 'cancelled';
+                const matchTime = timeframe === 'all'
+                    || (timeframe === 'upcoming' && isUpcoming)
+                    || (timeframe === 'past' && isPast);
+                const matchFrom = !dateFrom || (cardDate !== '' && cardDate >= dateFrom);
+                const matchTo = !dateTo || (cardDate !== '' && cardDate <= dateTo);
+                const matchDoc = !doctor || (card.dataset.doctor || '') === doctor;
+                const matchClinic = !clinic || (card.dataset.clinic || '') === clinic;
+                const matchSvc = !service || (card.dataset.service || '') === service;
+
+                if (matchSearch && matchStatus && matchTime && matchFrom && matchTo && matchDoc && matchClinic && matchSvc) {
+                    matching.push(card);
+                } else {
+                    card.style.display = 'none';
                 }
             }
-            if (countEl) {
-                countEl.textContent = String(visible);
+
+            const totalFiltered = matching.length;
+            const totalPages = Math.max(1, Math.ceil(totalFiltered / perPage));
+            if (currentPage > totalPages) currentPage = totalPages;
+            if (currentPage < 1) currentPage = 1;
+            const startIdx = (currentPage - 1) * perPage;
+            const endIdx = startIdx + perPage;
+
+            for (let i = 0; i < matching.length; i += 1) {
+                matching[i].style.display = (i >= startIdx && i < endIdx) ? '' : 'none';
             }
-            listEl.hidden = visible === 0;
-            if (emptyEl) {
-                emptyEl.hidden = visible > 0;
+
+            if (countEl) countEl.textContent = String(totalFiltered);
+            if (pageSummaryEl) pageSummaryEl.textContent = `Page ${currentPage} of ${totalPages}`;
+            const activeCount = (q ? 1 : 0) + (status !== 'all' ? 1 : 0) + (timeframe !== 'all' ? 1 : 0)
+                + (dateFrom ? 1 : 0) + (dateTo ? 1 : 0) + (doctor ? 1 : 0) + (clinic ? 1 : 0) + (service ? 1 : 0);
+            if (activeFilterCountEl) activeFilterCountEl.textContent = String(activeCount);
+            if (activeFiltersEl) activeFiltersEl.hidden = activeCount === 0;
+
+            listEl.hidden = totalFiltered === 0;
+            if (emptyEl) emptyEl.hidden = totalFiltered > 0;
+
+            if (paginationEl) {
+                paginationEl.hidden = totalPages <= 1;
+                if (paginationInfoEl) paginationInfoEl.textContent = `Page ${currentPage} of ${totalPages}`;
+                if (prevBtn) prevBtn.setAttribute('aria-disabled', currentPage <= 1 ? 'true' : 'false');
+                if (nextBtn) nextBtn.setAttribute('aria-disabled', currentPage >= totalPages ? 'true' : 'false');
             }
+
             if (syncUrl && window.history && typeof window.history.replaceState === 'function') {
                 const params = new URLSearchParams(window.location.search);
-                if (searchInput.value.trim()) params.set('search', searchInput.value.trim());
-                else params.delete('search');
-                if (status && status !== 'all') params.set('status', status);
-                else params.delete('status');
+                if (searchInput.value.trim()) params.set('search', searchInput.value.trim()); else params.delete('search');
+                if (status && status !== 'all') params.set('status', status); else params.delete('status');
+                if (timeframe && timeframe !== 'all') params.set('timeframe', timeframe); else params.delete('timeframe');
+                if (dateFrom) params.set('date_from', dateFrom); else params.delete('date_from');
+                if (dateTo) params.set('date_to', dateTo); else params.delete('date_to');
+                if (doctor) params.set('doctor', doctor); else params.delete('doctor');
+                if (clinic) params.set('clinic', clinic); else params.delete('clinic');
+                if (service) params.set('service', service); else params.delete('service');
+                if (sort && sort !== 'date_desc') params.set('sort', sort); else params.delete('sort');
+                if (currentPage > 1) params.set('page', String(currentPage)); else params.delete('page');
                 const nextUrl = '/patient/appointments.php' + (params.toString() ? '?' + params.toString() : '');
                 window.history.replaceState({}, '', nextUrl);
             }
@@ -635,15 +840,37 @@ ob_start();
             e.preventDefault();
             searchInput.value = '';
             statusSelect.value = 'all';
-            applyFilters(true);
+            if (timeframeSelect) timeframeSelect.value = 'all';
+            if (dateFromInput) dateFromInput.value = '';
+            if (dateToInput) dateToInput.value = '';
+            if (doctorSelect) doctorSelect.value = '';
+            if (clinicSelect) clinicSelect.value = '';
+            if (serviceSelect) serviceSelect.value = '';
+            if (sortSelect) sortSelect.value = 'date_desc';
+            applyFilters(true, true);
         }
 
-        searchInput.addEventListener('input', () => applyFilters(true));
-        statusSelect.addEventListener('change', () => applyFilters(true));
+        searchInput.addEventListener('input', () => applyFilters(true, true));
+        [statusSelect, timeframeSelect, dateFromInput, dateToInput, doctorSelect, clinicSelect, serviceSelect, sortSelect]
+            .filter(Boolean)
+            .forEach((el) => el.addEventListener('change', () => applyFilters(true, true)));
         form.addEventListener('submit', (e) => {
             e.preventDefault();
-            applyFilters(true);
+            applyFilters(true, true);
         });
+        if (prevBtn) {
+            prevBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (currentPage > 1) { currentPage -= 1; applyFilters(true, false); }
+            });
+        }
+        if (nextBtn) {
+            nextBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                currentPage += 1;
+                applyFilters(true, false);
+            });
+        }
         if (resetBtn) resetBtn.addEventListener('click', resetFilters);
         if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetFilters);
     })();
@@ -697,7 +924,7 @@ $content = ob_get_clean();
 
     'content' => $content,
 
-], $previewState === null ? $patientName : null, $patientService ?? null) ?>
+], $patientName, $patientService ?? null) ?>
 
 <script>
 

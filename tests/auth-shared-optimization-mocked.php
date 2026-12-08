@@ -182,6 +182,22 @@ try {
         'SEC-01: AuthService::login() skips duplicate GET /auth/v1/user using verified password-grant user (2 HTTP calls total)'
     );
 
+    setMockState(['user_id' => $uid, 'account_id' => $uid, 'email' => 'doctor@example.com', 'role' => 'doctor', 'status' => 'active', 'restricted' => false, 'has_access' => true, 'access_token' => $tok]);
+    $_SESSION = [];
+    $rejected = false;
+    try {
+        $svc->login('doctor@example.com', 'ValidPassword123!', 'patient');
+    } catch (AuthDenied) {
+        $rejected = true;
+    }
+    $patientEntryDenied = $rejected && !isset($_SESSION['auth'])
+        && in_array('POST /auth/v1/logout?scope=local', mockCalls(), true);
+    $staffAccount = $svc->login('doctor@example.com', 'ValidPassword123!');
+    secAssert(
+        $patientEntryDenied && $staffAccount['role'] === 'doctor',
+        'Patient entry rejects a staff account before creating a PHP session; shared staff sign-in remains available'
+    );
+
     // 2. All 4 roles succeed on current() (2 calls: GET /auth/v1/user + combined RPC)
     foreach (['patient', 'doctor', 'admin', 'receptionist'] as $role) {
         setMockState(['user_id' => $uid, 'account_id' => $uid, 'email' => "$role@example.com", 'role' => $role, 'status' => 'active', 'restricted' => false, 'has_access' => true, 'access_token' => $tok]);

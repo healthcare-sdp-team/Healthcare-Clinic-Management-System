@@ -16,67 +16,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_
 header('Cache-Control: private, no-store');
 
 $historyUrl = '/patient/consultations.php';
-$previewStates = [
-    'history' => 'Consultation history',
-    'published' => 'Summary available',
-    'unavailable' => 'Summary unavailable',
-    'mixed' => 'Mixed availability',
-    'empty' => 'Empty history',
-    'no-match' => 'No matches',
-    'error' => 'Load error',
-];
-$previewInput = $_GET['ui_preview'] ?? null;
-$previewState = PHP_SAPI === 'cli-server'
-    && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET'
-    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
-    && getenv('CLINIC_PATIENT_UI_PREVIEW') === '1'
-    && is_string($previewInput)
-    && isset($previewStates[$previewInput])
-        ? $previewInput
-        : null;
-
 $filters = ['all' => 'All summaries', 'published' => 'Available', 'unavailable' => 'Unavailable'];
-$searchInput = $_GET['search'] ?? ($previewState === 'no-match' ? 'NO-MATCH' : '');
+$searchInput = $_GET['search'] ?? '';
 $search = is_string($searchInput) ? trim($searchInput) : '';
 $filterInput = $_GET['summary'] ?? 'all';
 $filter = is_string($filterInput) && isset($filters[$filterInput]) ? $filterInput : 'all';
-$resetUrl = $previewState === null ? $historyUrl
-    : $historyUrl . '?ui_preview=' . rawurlencode($previewState === 'no-match' ? 'history' : $previewState);
+$resetUrl = $historyUrl;
 
 $consultations = [];
-$loadError = $previewState === 'error';
-if ($previewState === null) {
-    try {
-        $patientService = new PatientService($account);
-        $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
-        $consultations = $patientService->getConsultationHistory();
-    } catch (Exception $error) {
-        error_log('[patient_consultations] Unable to load consultation history.');
-        http_response_code(503);
-        $loadError = true;
-    }
-} elseif (!in_array($previewState, ['empty', 'error'], true)) {
-    $sampleDay = new DateTimeImmutable('today', new DateTimeZone('Asia/Colombo'));
-    foreach ([
-        ['SAMPLE-CON-003', '-3 days', true],
-        ['SAMPLE-CON-002', '-12 days', false],
-        ['SAMPLE-CON-001', '-30 days', true],
-    ] as [$reference, $dayOffset, $summaryAvailable]) {
-        if (($previewState === 'unavailable' && $summaryAvailable)
-            || (in_array($previewState, ['history', 'published', 'no-match'], true) && !$summaryAvailable)) {
-            continue;
-        }
-
-        $completedAt = $sampleDay->modify($dayOffset)->setTime(10, 30);
-        $consultations[] = [
-            'consultation_code' => $reference,
-            'completed_at' => $completedAt,
-            'published_at' => $summaryAvailable ? $completedAt->modify('+1 hour') : null,
-        ];
-    }
-    if ($previewState === 'published') {
-        $consultations = array_slice($consultations, 0, 1);
-    }
+$loadError = false;
+try {
+    $patientService = new PatientService($account);
+    $patientService->prefetch(['profile', 'unread_count', 'consultation_history']);
+    $consultations = $patientService->getConsultationHistory();
+} catch (Exception $error) {
+    error_log('[patient_consultations] Unable to load consultation history.');
+    http_response_code(503);
+    $loadError = true;
 }
 
 $publishedCount = count(array_filter($consultations, static fn(array $consultation): bool => $consultation['published_at'] !== null));
@@ -86,28 +42,23 @@ $visibleConsultations = array_filter($consultations, static function (array $con
         && ($search === '' || stripos($consultation['consultation_code'], $search) !== false);
 });
 
+$appointmentsById = [];
+$appointmentContextUnavailable = false;
+if (array_filter(array_column($visibleConsultations, 'appointment_id')) !== []) {
+    try {
+        $appointmentBundle = $patientService->loadAppointmentsBundle();
+        if ($appointmentBundle['profile'] !== null) {
+            $appointmentsById = array_column($appointmentBundle['appointments'], null, 'id');
+        }
+    } catch (RuntimeException $error) {
+        error_log('[patient_consultations] Unable to load appointment context.');
+        $appointmentContextUnavailable = true;
+    }
+}
 
 ob_start();
 ?>
 <div class="patient-dashboard">
-    <?php if ($previewState !== null): ?>
-        <section class="appointment-detail-action-panel" aria-labelledby="consultation-preview-title">
-            <div>
-                <h2 id="consultation-preview-title">Development preview</h2>
-                <p>Fictional consultation records for layout testing. The unavailable state previews a missing summary.</p>
-            </div>
-            <nav class="appointment-detail-action-buttons" aria-label="Consultation preview states">
-                <?php foreach ($previewStates as $state => $label): ?>
-                    <a href="<?= dashboardEscape($historyUrl . '?ui_preview=' . rawurlencode($state)) ?>"
-                       class="ui-btn ui-btn--<?= $state === $previewState ? 'primary' : 'outline' ?> ui-btn--small ui-btn--rounded-md"
-                       <?= $state === $previewState ? 'aria-current="page"' : '' ?>><?= dashboardEscape($label) ?></a>
-                <?php endforeach; ?>
-                <a href="<?= dashboardEscape($historyUrl) ?>" class="ui-btn ui-btn--outline ui-btn--small ui-btn--rounded-md">
-                    Exit preview
-                </a>
-            </nav>
-        </section>
-    <?php endif; ?>
 
     <?php if (!$loadError): ?>
         <div class="patient-bottom-grid">
@@ -116,7 +67,7 @@ ob_start();
         </div>
     <?php endif; ?>
 
-    <section class="appointment-panel" aria-labelledby="consultation-history-title">
+    <section class="appointment-panel patient-consultation-history" aria-labelledby="consultation-history-title">
         <div class="appointment-panel-header">
             <h2 id="consultation-history-title">Consultation History</h2>
             <p>Review completed consultations and see when a summary was published.</p>
@@ -128,7 +79,7 @@ ob_start();
                 <h3>Consultation history unavailable</h3>
                 <p>Unable to load consultations. Please try again later.</p>
                 <a href="<?= dashboardEscape($resetUrl) ?>" class="ui-btn ui-btn--outline ui-btn--medium ui-btn--rounded-md">
-                    <?= $previewState === null ? 'Try Again' : 'Reload preview' ?>
+                    Try Again
                 </a>
             </div>
         <?php elseif ($consultations === []): ?>
@@ -139,9 +90,6 @@ ob_start();
             </div>
         <?php else: ?>
             <form action="<?= dashboardEscape($historyUrl) ?>" method="get" class="appointment-filter-form">
-                <?php if ($previewState !== null): ?>
-                    <input type="hidden" name="ui_preview" value="<?= dashboardEscape($previewState) ?>">
-                <?php endif; ?>
                 <div class="appointment-filter-field">
                     <label for="consultation-search">Consultation reference</label>
                     <input type="search" name="search" id="consultation-search"
@@ -164,6 +112,9 @@ ob_start();
             </form>
 
             <p class="appointment-result-count">Showing <?= count($visibleConsultations) ?> of <?= count($consultations) ?> consultations</p>
+            <?php if ($appointmentContextUnavailable): ?>
+                <p role="status">Appointment details are temporarily unavailable. Refresh to try again.</p>
+            <?php endif; ?>
             <?php if ($visibleConsultations === []): ?>
                 <div class="appointment-empty">
                     <i data-lucide="filter" aria-hidden="true"></i>
@@ -174,6 +125,7 @@ ob_start();
             <?php else: ?>
                 <div class="appointment-list">
                     <?php foreach ($visibleConsultations as $consultation): ?>
+                        <?php $appointment = $appointmentsById[$consultation['appointment_id'] ?? ''] ?? null; ?>
                         <article class="appointment-card">
                             <div class="appointment-card-header">
                                 <div class="appointment-doctor">
@@ -183,6 +135,22 @@ ob_start();
                                 <span class="appointment-status appointment-status--completed">Completed</span>
                             </div>
                             <div class="appointment-card-details">
+                                <?php foreach ([
+                                    'doctor_name' => 'Doctor',
+                                    'clinic_name' => 'Clinic',
+                                    'service_name' => 'Healthcare service',
+                                    'appointment_code' => 'Appointment reference',
+                                ] as $field => $label): ?>
+                                    <?php $value = $appointment[$field] ?? null; ?>
+                                    <?php if (is_string($value) && trim($value) !== ''): ?>
+                                        <div class="appointment-detail">
+                                            <div>
+                                                <span><?= dashboardEscape($label) ?></span>
+                                                <strong><?= dashboardEscape($value) ?></strong>
+                                            </div>
+                                        </div>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
                                 <div class="appointment-detail">
                                     <i data-lucide="clock" aria-hidden="true"></i>
                                     <div>
@@ -210,15 +178,12 @@ ob_start();
                             <div class="appointment-card-actions">
                                 <?php if ($consultation['published_at'] !== null): ?>
                                     <a href="/patient/consultation-details.php?<?= dashboardEscape(http_build_query(
-                                        $previewState === null ? ['id' => $consultation['consultation_id']] : [
-                                            'ui_preview' => $consultation['consultation_code'] === 'SAMPLE-CON-001' ? 'no-prescriptions' : 'prescriptions',
-                                            'reference' => $consultation['consultation_code'],
-                                        ]
+                                        ['id' => $consultation['consultation_id']]
                                     )) ?>" class="ui-btn ui-btn--primary ui-btn--medium ui-btn--rounded-md">
-                                        <?= $previewState === null ? 'View Consultation Details' : 'Preview Consultation Details' ?>
+                                        View Consultation Details
                                     </a>
                                 <?php else: ?>
-                                    <p class="appointment-doctor-link-note">No published summary is available for this sample.</p>
+                                    <p class="appointment-doctor-link-note">No published summary is available for this consultation.</p>
                                     <?= renderButton(['text' => 'View Consultation Details', 'variant' => 'primary', 'disabled' => true]) ?>
                                 <?php endif; ?>
                             </div>

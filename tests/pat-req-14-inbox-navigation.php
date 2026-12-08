@@ -36,6 +36,8 @@ $deletedAptId = '33333333-3333-4333-8333-333333333333';
 
 $mockDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pat14-suite-' . bin2hex(random_bytes(4));
 mkdir($mockDir, 0777, true);
+$sessionDir = $mockDir . DIRECTORY_SEPARATOR . 'sessions';
+mkdir($sessionDir, 0777, true);
 $router = $mockDir . DIRECTORY_SEPARATOR . 'router.php';
 $logFile = $mockDir . DIRECTORY_SEPARATOR . 'requests.jsonl';
 
@@ -97,6 +99,11 @@ if (str_starts_with($uri, '/rest/v1/patient_profiles')) {
 if (str_starts_with($uri, '/rest/v1/notifications')) {
     header('Content-Type: application/json');
     if (($_SERVER['HTTP_PREFER'] ?? '') === 'count=exact') {
+        if (is_file(__DIR__ . '/unavailable-count')) {
+            http_response_code(503);
+            echo json_encode(['message' => 'Fixture count failure']);
+            exit;
+        }
         header('Content-Range: 0-0/1');
         echo json_encode([]);
         exit;
@@ -120,6 +127,12 @@ if (str_starts_with($uri, '/rest/v1/appointments')) {
     echo json_encode([
         ['id' => '11111111-1111-4111-8111-111111111111', 'patient_id' => '02000000-0000-0000-0000-000000000001', 'appointment_code' => 'APT20260001'],
     ]);
+    exit;
+}
+if ($uri === '/rest/v1/rpc/get_patient_notifications_bundle') {
+    http_response_code(404);
+    header('Content-Type: application/json');
+    echo json_encode(['code' => 'PGRST202', 'message' => 'Could not find the function public.get_patient_notifications_bundle']);
     exit;
 }
 http_response_code(404);
@@ -155,7 +168,7 @@ $env = array_merge(getenv(), [
 ]);
 
 $pSup = proc_open([$phpBin, '-S', "127.0.0.1:{$supPort}", $router], $desc, $pipes1, $mockDir, $env);
-$pApp = proc_open([$phpBin, '-S', "127.0.0.1:{$appPort}", '-t', $docRoot], $desc, $pipes2, $docRoot, $env);
+$pApp = proc_open([$phpBin, '-d', "session.save_path={$sessionDir}", '-S', "127.0.0.1:{$appPort}", '-t', $docRoot], $desc, $pipes2, $docRoot, $env);
 
 foreach ([$supPort, $appPort] as $port) {
     $deadline = microtime(true) + 5.0;
@@ -242,11 +255,17 @@ try {
         curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/support.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $docCookie, CURLOPT_FOLLOWLOCATION => false]);
+        curl_exec($ch);
+        $supportCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
         @unlink($docCookie);
         assertTrue(in_array($code, [302, 303, 403], true), "Doctor must be rejected from patient notifications, got {$code}");
+        assertTrue(in_array($supportCode, [302, 303, 403], true), "Doctor must be rejected from the Support Centre, got {$supportCode}");
     });
 
-    check('PAT14-07: Authenticated Patient sees View Appointment Details for owned ref, safe fallback otherwise, and Mark as Read preserved', function () use ($appPort, $mockDir) {
+    check('PAT14-07: Authenticated Patient sees owned links, safe fallbacks, and an honest unavailable count', function () use ($appPort, $mockDir, $logFile) {
         $patCookie = $mockDir . DIRECTORY_SEPARATOR . 'pat.txt';
         $ch = curl_init("http://127.0.0.1:{$appPort}/auth/login.php");
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $patCookie, CURLOPT_COOKIEFILE => $patCookie]);
@@ -271,6 +290,25 @@ try {
         $hdrs = substr($rawResp, 0, $hdrSize);
         $html = substr($rawResp, $hdrSize);
         curl_close($ch);
+
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/notifications.php?filter=read&category=appointment_cancelled");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $patCookie]);
+        $filteredHtml = (string) curl_exec($ch);
+        curl_close($ch);
+
+        $countFailure = $mockDir . '/unavailable-count';
+        touch($countFailure);
+        $previousRequests = count(file($logFile));
+        $ch = curl_init("http://127.0.0.1:{$appPort}/patient/notifications.php");
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $patCookie]);
+        $unavailableHtml = (string) curl_exec($ch);
+        curl_close($ch);
+        unlink($countFailure);
+        $countRequests = array_filter(array_slice(file($logFile), $previousRequests), static function (string $line): bool {
+            $request = json_decode($line, true);
+            return $request['uri'] === '/rest/v1/notifications'
+                && in_array('limit=1', explode('&', $request['query']), true);
+        });
         @unlink($patCookie);
 
         assertTrue($code === 200, "Expected 200, got {$code} ({$hdrs})");
@@ -278,6 +316,10 @@ try {
         assertTrue(str_contains($html, 'View Appointment Details'), 'Missing View Appointment Details label');
         assertTrue(str_contains($html, '/patient/appointments.php'), 'Missing fallback My Appointments URL');
         assertTrue(str_contains($html, 'name="action" value="mark_read"'), 'Missing preserved Mark as Read form');
+        assertTrue(str_contains($html, 'Reference APT20260001'), 'Missing owned display reference');
+        assertTrue(str_contains($filteredHtml, 'Deleted Update') && !str_contains($filteredHtml, 'Owned Update'), 'Read and category filters must both apply');
+        assertTrue(str_contains($unavailableHtml, 'Unavailable') && str_contains($unavailableHtml, 'Owned Update'), 'An unavailable count must not hide the inbox or become zero');
+        assertTrue(count($countRequests) === 2, 'The page retried the exact count after the bundle had already exhausted its count attempts');
     });
 } finally {
     proc_terminate($pApp);
