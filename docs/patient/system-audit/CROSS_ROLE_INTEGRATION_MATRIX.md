@@ -1,5 +1,7 @@
 # Cross-role integration matrix
 
+**M11.3G update.** Hosted E producer and F schema were applied individually and verified. F remains disabled, with an empty catalog and no Doctor eligibility. G’s check-in window, occurrence, scope and canonical support passed disposable checks and await exact deployment approval. H remains blocked on private staff access.
+
 ## M11.3F verification
 
 M11.3F added concurrent clinical publication, typed booking and clinic check-in evidence, real disposable Patient and Receptionist routes, and exact System Support RPC parity. Hosted cross-role acceptance is still pending. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).

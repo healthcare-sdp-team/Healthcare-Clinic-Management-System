@@ -1,5 +1,9 @@
 # M11 Package H — SUP001 hosted acceptance
 
+The release recheck independently confirmed a system inquiry in Open status with a valid Patient relationship, neither a clinic nor an appointment, zero messages, zero status events and two unread notifications. Administrator inbox visibility and authenticated Patient read-back remain blocked on access to the authorized browser contexts.
+
+**M11.3G hosted result.** Blocked on an inaccessible authorized System Administrator context. The before/after read-only checks agree. SUP001 remains Open, system inquiry, no clinic or appointment, zero replies and status events, and two unread Patient notices. No reply attempt or read-state mutation occurred. Doctor and Administrator authenticated visits and same-appointment comparison remain open.
+
 ## M11.3F verification
 
 M11.3F read-only recheck again found SUP001 open, zero messages or events, and two unread Patient notices. The private System Administrator session remains unavailable. No hosted reply or notification read action ran. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).

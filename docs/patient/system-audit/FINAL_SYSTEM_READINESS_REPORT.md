@@ -1,5 +1,7 @@
 # Final system readiness — M11.1
 
+**M11.3G update.** Hosted ledger is 26 through E and F. F schema is installed with feature flag OFF, empty catalog and no eligibility rows. G remains review-only and H remains blocked. Patient hosted guards passed and authenticated regression remains pending on browser access. Permanent registration runtime/restart, genuine consultation/prescription/reminder delivery, reverse isolation and other foreign-record checks, and synthetic-account audit retention are open. Full-system acceptance remains open.
+
 ## M11.3F verification
 
 M11.3F completed disposable upgrade, concurrency and browser checks. E is ready for exact deployment review. F is eligible for empty-catalog schema review with the flag disabled. Revised G requires owner approval of occurrence behavior and rollout. Hosted staff acceptance and SUP001 remain open. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).

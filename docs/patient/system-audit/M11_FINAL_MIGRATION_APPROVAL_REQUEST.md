@@ -1,5 +1,7 @@
 # M11 final migration approval request
 
+**M11.3G supersession.** E and F were approved and deployed individually. G’s current checksum, exact request and preflight are in the [new Package G approval request](M11_PACKAGE_G_FINAL_DEPLOYMENT_APPROVAL_REQUEST.md). The earlier table below is historical.
+
 Hosted target is healthcare-development (`xkpikqcytpfjezzgaxgf`). No operation below has been executed against hosted. Review exact LF bytes inside [the candidate directory](../shared-migration-candidates/). Deploy E, F, then G if individually approved and ready. Do not infer approval for a later package from an earlier deployment.
 
 | Package | Reviewable candidate | Final SHA-256 | Readiness and explicit approval required |
