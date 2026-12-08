@@ -9,7 +9,7 @@ function renderDashboardTopbar(array $options): string
     $initials = $user['initials'] ?: strtoupper($initial[1] ?? '?');
     $logoutAction = $options['logoutAction'] ?? null;
     $links = array_filter([
-        'Profile' => dashboardUrl($options['profileUrl']),
+        ($options['profileLabel'] ?? 'Profile') => dashboardUrl($options['profileUrl']),
         'Settings' => dashboardUrl($options['settingsUrl']),
         'Log out' => $logoutAction ? '' : dashboardUrl($options['logoutUrl']),
     ]);
