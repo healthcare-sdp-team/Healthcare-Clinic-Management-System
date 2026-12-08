@@ -132,35 +132,11 @@ function renderAdminProfilePage(array $account, string $mode): void
         error_log('[admin_profile] unable to load profile');
         $body = '<p class="au-notice au-notice--error" role="alert">Your profile could not be loaded. Check that the profile migration has been applied, then try again.</p>';
     }
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My Profile | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/doctor-profile.css">
-    <link rel="stylesheet" href="/assets/css/admin_users.css">
-    <link rel="stylesheet" href="/assets/css/admin_profile.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/button.js"></script>
-    <script defer src="/assets/js/doctor-profile.js"></script>
-    <script defer src="/assets/js/admin-profile.js"></script>
-</head>
-<body>
-<?= renderAdminPortalLayout($account, [
-    'activePage' => 'profile', 'pageTitle' => 'My Profile', 'headingTitle' => 'My Profile',
-    'pageDescription' => 'View and update your administrator account details.',
-    'content' => '<div class="au-page">' . $body . '</div>',
-]) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
-    <?php
+
+    $documentBody = renderAdminPortalLayout($account, [
+        'activePage' => 'profile', 'pageTitle' => 'My Profile', 'headingTitle' => 'My Profile',
+        'pageDescription' => 'View and update your administrator account details.',
+        'content' => '<div class="au-page">' . $body . '</div>',
+    ]);
+    echo renderDashboardDocument('admin', 'My Profile | Healthcare Clinic', $documentBody, ['doctor-profile-css', 'admin-users-css', 'admin-profile-css', 'button-js', 'doctor-profile-js', 'admin-profile-js', 'feedback-css', 'feedback-js']);
 }

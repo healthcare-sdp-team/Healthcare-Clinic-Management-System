@@ -162,6 +162,6 @@ receptionPage('doctors', 'Doctor', static function (): void {
         }
         $title = 'Add doctor';
     }
-    renderReceptionistPage('doctors', $title, 'Doctors work at your clinic through the services you assign', (string) ob_get_clean(), '',
+    renderReceptionistPage('doctors', $title, 'Doctors work at your clinic through the services you assign', (string) ob_get_clean(), [],
         '<a href="/receptionist/doctors.php">Back to doctors</a>');
 });

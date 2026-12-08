@@ -173,34 +173,11 @@ function renderAdminSupportPage(array $account, string $mode): void
             : 'The request could not be completed. Check that the support migration has been applied. Nothing was changed.';
     }
     $body = $error !== null ? '<p class="au-notice au-notice--error" role="alert">' . asE($error) . '</p><p><a href="/admin/support.php">Back to inbox</a></p>' : $content;
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Support Inbox | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-    <link rel="stylesheet" href="/assets/css/admin_users.css">
-    <link rel="stylesheet" href="/assets/css/admin_support.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/button.js"></script>
-    <script defer src="/assets/js/table.js"></script>
-</head>
-<body>
-<?= renderAdminPortalLayout($account, [
-    'activePage' => 'support', 'pageTitle' => 'Support Inbox', 'headingTitle' => 'Support Inbox',
-    'pageDescription' => 'Review and respond to system inquiries, complaints and feedback from patients.',
-    'content' => '<div class="au-page">' . $body . '</div>',
-]) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
-    <?php
+
+    $documentBody = renderAdminPortalLayout($account, [
+        'activePage' => 'support', 'pageTitle' => 'Support Inbox', 'headingTitle' => 'Support Inbox',
+        'pageDescription' => 'Review and respond to system inquiries, complaints and feedback from patients.',
+        'content' => '<div class="au-page">' . $body . '</div>',
+    ]);
+    echo renderDashboardDocument('admin', 'Support Inbox | Healthcare Clinic', $documentBody, ['patient-css', 'admin-users-css', 'admin-support-css', 'button-js', 'table-js', 'feedback-css', 'feedback-js']);
 }

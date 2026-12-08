@@ -472,37 +472,15 @@ function renderAdminDashboardPage(): void
     $tabs .= '</nav>';
     $notice = ($passwordChanged ? '<p class="ad-note" role="status">Your password has been updated successfully.</p>' : '')
         . ($error !== null ? '<p class="ad-error" role="alert">' . adE($error) . '</p>' : '');
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Admin Dashboard | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/admin_dashboard.css">
-    <?= renderChartAssets('/assets') ?>
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/button.js"></script>
-    <script defer src="/assets/js/table.js"></script>
-</head>
-<body>
-<?= renderDashboardLayout([
-    'role' => 'admin', 'activePage' => 'dashboard', 'pageTitle' => 'Admin Dashboard', 'headingTitle' => 'System Activity',
-    'pageDescription' => 'Monitor appointment activity, service demand and user activity across the clinic network.',
-    'className' => 'admin-dashboard', 'user' => ['roleLabel' => 'System Admin', 'initials' => 'A'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'content' => '<div class="ad-page">' . $notice . $tabs . $content . '</div>',
-]) ?>
-<script>
-    document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
-    <?php
+
+    $documentBody = renderDashboardLayout([
+        'role' => 'admin', 'activePage' => 'dashboard', 'pageTitle' => 'Admin Dashboard', 'headingTitle' => 'System Activity',
+        'pageDescription' => 'Monitor appointment activity, service demand and user activity across the clinic network.',
+        'className' => 'admin-dashboard', 'user' => ['roleLabel' => 'System Admin', 'initials' => 'A'],
+        'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+        'content' => '<div class="ad-page">' . $notice . $tabs . $content . '</div>',
+    ]);
+    echo renderDashboardDocument('admin', 'Admin Dashboard | Healthcare Clinic', $documentBody, ['admin-dashboard-css', 'button-js', 'table-js', 'charts-js']);
 }
 
 renderAdminDashboardPage();

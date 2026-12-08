@@ -6,16 +6,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/shell.php';
 
-receptionHandlePost('/receptionist/inquiries.php' . (empty($_GET) ? '' : '?' . http_build_query(array_filter($_GET, 'is_string'))),
-    static function (string $action): string {
-        $request = receptionUuidOrNull($_POST, 'request') ?? throw new ReceptionActionError('The request was not valid.');
-        if ($action !== 'assign') {
-            throw new ReceptionActionError('The request was not valid.');
-        }
-        receptionWriteRpc('reception_update_inquiry', ['p_request' => $request, 'p_status' => null, 'p_assign_to_me' => true]);
-        return 'Assigned to you.';
-    });
-
 receptionPage('inquiries', 'Inquiries', static function (): void {
     $status = receptionEnum($_GET, 'status', RECEPTION_INQUIRY_STATUSES);
     $category = receptionEnum($_GET, 'category', RECEPTION_INQUIRY_CATEGORIES);
@@ -41,9 +31,6 @@ receptionPage('inquiries', 'Inquiries', static function (): void {
                 '<a href="/receptionist/inquiry.php?id=' . rawurlencode((string) $r['id']) . '">' . rcE($r['subject']) . '</a>'],
             ['key' => 'patient', 'label' => 'Patient', 'sortable' => true],
             ['key' => 'status', 'label' => 'Status', 'render' => static fn($v, array $r): string => rcBadge((string) $r['status'], RECEPTION_INQUIRY_STATUSES)],
-            ['key' => 'id', 'label' => 'Assigned', 'render' => static fn($v, array $r): string => $r['assigned_to_me'] ? 'You'
-                : ($r['assigned'] ? 'Another staff member' : '<form method="post" class="rc-inline">'
-                    . receptionFormFields('assign', ['request' => $r['id']]) . availabilityButton('Assign to me', 'secondary') . '</form>')],
         ],
         'emptyState' => ['title' => 'No requests', 'description' => 'Inquiries and complaints sent to your clinic will appear here.'],
     ]);

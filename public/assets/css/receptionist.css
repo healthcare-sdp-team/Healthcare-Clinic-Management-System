@@ -12,7 +12,4 @@
 .rc-internal { border-style: dashed; background: var(--surface-muted, transparent); }
 .rc-secret code { font-size: 1.05rem; user-select: all; }
 .rc-day { min-width: 8rem; }
-.rc-button { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .4rem .9rem; border-radius: var(--radius-md);
-    background: var(--primary, #2563eb); color: #fff; text-decoration: none; font-weight: 600; }
-.rc-button:hover, .rc-button:focus-visible { filter: brightness(.92); }
 @media (max-width: 520px) { .rc-pairs { grid-template-columns: 1fr; } .rc-pairs dt { margin-top: .4rem; } }

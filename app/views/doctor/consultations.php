@@ -101,7 +101,6 @@ function renderDoctorConsultationManagement(): void
 function renderDoctorConsultationStart(array $appointment, string $url, bool $showDialog): void
 {
     ?>
-    <link rel="stylesheet" href="/assets/css/doctor-consultations.css">
     <script defer src="/assets/js/doctor-consultations.js"></script>
     <?php if ($showDialog): ?>
         <dialog class="consultation-confirmation" aria-labelledby="start-heading" data-start-dialog></dialog>
@@ -158,7 +157,6 @@ function renderDoctorConsultationWorkspace(array $appointment, array $consultati
     $original = (int) $version['version_number'] === 1;
     $url = doctorConsultationUrl(['appointment' => $appointment['id'], 'version' => $version['id']]);
     ?>
-    <link rel="stylesheet" href="/assets/css/doctor-consultations.css">
     <script defer src="/assets/js/doctor-consultations.js"></script>
     <a href="<?= $e(doctorConsultationUrl(['tab' => $original ? 'progress' : 'history'])) ?>">Back to Consultation Management</a>
     <div class="consultation-workspace">
@@ -311,7 +309,6 @@ function renderDoctorConsultationDetails(array $appointment, array $consultation
         $fields[$label] = $version[$key];
     }
     ?>
-    <link rel="stylesheet" href="/assets/css/doctor-consultations.css">
     <a href="<?= $e(doctorConsultationUrl(['tab' => 'history'])) ?>">Back to Consultation Management</a>
     <section class="av-card">
         <div class="appointment-detail-heading">
