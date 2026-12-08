@@ -1,0 +1,16 @@
+# M11.4B component consumer and ownership matrix
+
+P = Patient, D = Doctor, A = Administrator, R = Receptionist review. The page inventory identifies direct calls per route. Auth is an additional applicable consumer for basic controls, auth layout and feedback.
+
+| Shared contract | P / D / A / R adoption | Existing duplicate or compatibility risk | Owner and regression proof |
+|---|---|---|---|
+| Shell, navigation, account, unread count | P all pages; D all real views; A dashboard, users, support, reports, notices and profile; R all GUI routes | Duplicate head and wrapper composition. Role labels and CSRF/logout must remain correct. | Shared UI plus role owners; all routes, unique asset tags, keyboard nav, cross-role deny. |
+| Cards, headings, details, summaries | P dashboards, booking, appointment/support details; D appointment/profile; A monitor/support; R dashboard, appointment/support/report | `patient.css`, `doctor-profile.css`, `admin_*.css` and Receptionist styles contain local cards/panels. | Shared UI and role owners; radius propagation, semantic headings and responsive detail. |
+| Stat card/activity and date/time | P dashboard/appointments/notices; D dashboard; A monitor/report; R dashboard/report | Custom metric layouts, role timezone formatting and status denominators. | Shared UI and role owners; zero import output, same filtered counts, timezone and links. |
+| Actions, fields and form groups | P booking/reschedule/support/profile; D profile and availability/appointment actions; A filters/users/support; R appointment, clinic, Doctor, leave and support | Role-specific field styles, button aliases and busy behavior. | Shared UI and role owners; 44 px targets, keyboard, validation; existing POST field names, CSRF and replay semantics. |
+| Table, filters, actions, paging | P eligible support/notifications or owned list presentations; D appointments/availability; A monitoring/users/reports/support; R appointments, queue and reports | Patient cards may remain a legitimate narrow layout; Administrator grid can overflow even with responsive table on. | Shared UI and role owners; locally scroll data, keep all columns and URL filters, compare count/empty/no-match. |
+| Badges, avatar, notifications | P appointments/support/inbox; D appointments/profile; A monitoring/inbox/support; R status/check-in/support | Competing status mappings and local avatar/notification markup. | Shared UI and role owners; spelling and colour consistency, recipient security, unread and semantics. |
+| Modal/dropdown/feedback/loading/error | P cancel/reschedule/dirty form and toast; D role dialogs; A admin profile/support; R clinic confirmation and feedback | Repeated handlers and CSS variables; Patient/Admin feedback already share an implementation. | Shared UI and role owners; two instances, Escape/focus, no duplicate submit, no repeated FAQ/render enhancements. |
+| Charts and calendars | P no forced addition; D appointments/schedule/dashboard; A reports/dashboard; R schedule/report | Multiple asset helpers, view constraints and accessible alternatives. | Shared UI plus D/A/R; asset order, localized data, no leaked events. |
+
+The role owner approves only their named file set and business contracts. Removal waits for the last authorized legacy consumer to migrate and pass.
