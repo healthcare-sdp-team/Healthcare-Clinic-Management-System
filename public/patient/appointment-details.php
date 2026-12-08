@@ -564,38 +564,10 @@ ob_start();
 
 </div>
 
-<?php $content = ob_get_clean(); ?>
+<?php $content = ob_get_clean();
 
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-
-    <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
-    <title>
-        <?= dashboardEscape($pageTitle) ?> | Healthcare Clinic
-    </title>
-
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-
-    <script
-        defer
-        src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
-    </script>
-
-    <script defer src="/assets/js/layout.js"></script>
-
-</head>
-
-<body>
-
+ob_start();
+?>
 <?= renderPatientLayout($account, [
 
     'activePage' => 'appointments',
@@ -616,7 +588,6 @@ ob_start();
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-    window.lucide?.createIcons();
 
     document.querySelectorAll('[data-reschedule-dialog]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -685,7 +656,5 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 </script>
-
-</body>
-
-</html>
+<?php
+echo renderPatientDocument($pageTitle . ' | Healthcare Clinic', (string) ob_get_clean());

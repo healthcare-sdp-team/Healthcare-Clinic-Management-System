@@ -151,22 +151,9 @@ ob_start();
     update();
 })();
 </script>
-<?php $content = ob_get_clean(); ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Support Centre | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-</head>
-<body>
-<?= renderPatientLayout($account, [
+<?php $content = ob_get_clean();
+
+$documentBody = renderPatientLayout($account, [
     'activePage' => 'support',
     'pageTitle' => 'Support Centre',
     'pageDescription' => 'Find answers about using the Patient Portal.',
@@ -175,9 +162,5 @@ ob_start();
         ['label' => 'Support Centre'],
     ],
     'content' => $content,
-]) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
+]);
+echo renderPatientDocument('Support Centre | Healthcare Clinic', $documentBody);

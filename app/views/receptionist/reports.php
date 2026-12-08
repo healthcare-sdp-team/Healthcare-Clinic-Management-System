@@ -21,7 +21,7 @@ receptionPage('reports', 'Reports', static function (): void {
         <label>From <input type="date" name="from" value="<?= rcE($from) ?>" required></label>
         <label>To <input type="date" name="to" value="<?= rcE($to) ?>" required></label>
         <?= availabilityButton('Run report', 'secondary') ?>
-        <a class="rc-button" href="/receptionist/report-export.php?<?= rcE(http_build_query(['from' => $from, 'to' => $to])) ?>">Export PDF</a>
+        <a class="ui-btn ui-btn--primary ui-btn--medium" href="/receptionist/report-export.php?<?= rcE(http_build_query(['from' => $from, 'to' => $to])) ?>">Export PDF</a>
     </form>
     <div class="av-stats rc-stats">
         <?= renderStatCard(['label' => 'Appointments', 'value' => (string) (int) $data['total'], 'icon' => 'calendar-days', 'color' => 'blue']) ?>
@@ -54,5 +54,5 @@ receptionPage('reports', 'Reports', static function (): void {
         'emptyState' => ['title' => 'No appointments', 'description' => 'No bookings in this date range.']]) ?>
     <p class="rc-muted">Based on appointment date (clinic time) and each appointment's current status.</p>
     <?php
-    renderReceptionistPage('reports', 'Reports', (string) $data['clinic'], (string) ob_get_clean(), renderChartAssets('/assets'));
+    renderReceptionistPage('reports', 'Reports', (string) $data['clinic'], (string) ob_get_clean(), ['charts-js']);
 });

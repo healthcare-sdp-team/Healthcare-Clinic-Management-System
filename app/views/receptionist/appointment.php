@@ -93,7 +93,7 @@ receptionPage('appointments', 'Appointment', static function () use ($rcId): voi
             <?php if ($a['can_change']): ?>
             <div>
                 <p>Move this booking to another free slot with the same doctor and service.</p>
-                <a class="rc-button" href="/receptionist/reschedule.php?id=<?= rawurlencode($rcId) ?>">Reschedule</a>
+                <a class="ui-btn ui-btn--primary ui-btn--medium" href="/receptionist/reschedule.php?id=<?= rawurlencode($rcId) ?>">Reschedule</a>
             </div>
             <form method="post" data-confirm="Cancel this appointment? The patient and doctor will be notified.">
                 <?= receptionFormFields('cancel', ['version' => $a['version']]) ?>
@@ -129,6 +129,6 @@ receptionPage('appointments', 'Appointment', static function () use ($rcId): voi
         'emptyState' => ['title' => 'No history yet', 'description' => 'Changes to this booking will be listed here.'],
     ]);
 
-    renderReceptionistPage('appointments', 'Appointment ' . $a['code'], 'Booking details', $content, '',
+    renderReceptionistPage('appointments', 'Appointment ' . $a['code'], 'Booking details', $content, [],
         '<a href="/receptionist/appointments.php">Back to appointments</a>');
 });

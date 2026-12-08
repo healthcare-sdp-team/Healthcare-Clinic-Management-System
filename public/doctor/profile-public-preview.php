@@ -222,7 +222,6 @@ try {
             </div>
 
         </article>
-        <script src="/assets/js/doctor-profile.js" defer></script>
         <?php
         $content = ob_get_clean();
     }

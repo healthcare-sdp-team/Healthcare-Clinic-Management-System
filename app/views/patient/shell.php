@@ -6,6 +6,13 @@ require_once __DIR__ . '/../../components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../services/patient-service.php';
 require_once __DIR__ . '/../../services/patient-flash.php';
 
+function renderPatientDocument(string $title, string $body, string $head = ''): string
+{
+    return renderDashboardDocument('patient', $title, $body, [
+        'patient-css', 'feedback-css', 'feedback-js', 'patient-dirty-forms-js',
+    ], $head);
+}
+
 function renderPatientLayout(
     array $account,
     array $page,
@@ -39,8 +46,7 @@ function renderPatientLayout(
 
     $flashHtml = PatientFlash::renderContainer((string) ($account['id'] ?? ''));
 
-    return '<link rel="stylesheet" href="/assets/css/patient-feedback.css">' . "\n"
-        . '<div class="patient-nav-progress" id="patient-nav-progress" aria-hidden="true"></div>' . "\n"
+    return '<div class="patient-nav-progress" id="patient-nav-progress" aria-hidden="true"></div>' . "\n"
         . '<span class="patient-sr-only" id="patient-nav-live" role="status" aria-live="polite"></span>' . "\n"
         . renderDashboardLayout([
             'role' => 'patient',
@@ -48,30 +54,20 @@ function renderPatientLayout(
             'navigation' => require __DIR__ . '/../../config/patient-navigation.php',
             'user' => ['name' => $name, 'roleLabel' => 'Patient', 'initials' => $initials],
             'profileUrl' => '/patient/profile.php',
+            'profileLabel' => 'My Profile',
             'notificationUrl' => '/patient/notifications.php',
-            'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+            'showSidebarUtility' => false,
+            'logoutAction' => [
+                'url' => '/auth/logout.php',
+                'csrf' => AuthService::csrf(),
+                'confirmation' => 'Are you sure you want to sign out of your Patient Portal session?',
+            ],
         ] + $page)
         . "\n" . $flashHtml . "\n"
-        . '<script defer src="/assets/js/patient-feedback.js"></script>' . "\n"
-        . '<script src="/assets/js/patient-dirty-forms.js"></script>' . "\n"
         . <<<'HTML'
 <script>
 {
     const shell = document.querySelector('.patient-shell');
-    // The shared layout also puts its logout form in the sidebar. Remove it
-    // from the drawer's keyboard focus list while keeping the topbar form.
-    shell?.querySelector('.dashboard-sidebar-utility')?.remove();
-    const profileLink = shell?.querySelector('.dashboard-profile-links a[href="/patient/profile.php"]');
-    if (profileLink) profileLink.textContent = 'My Profile';
-    const logoutForm = shell?.querySelector('form[action="/auth/logout.php"]');
-    if (logoutForm && !logoutForm.hasAttribute('data-patient-confirm')) {
-        logoutForm.setAttribute('data-patient-confirm', 'Are you sure you want to sign out of your Patient Portal session?');
-        logoutForm.setAttribute('data-patient-confirm-title', 'Sign Out');
-        logoutForm.setAttribute('data-patient-confirm-type', 'info');
-        logoutForm.setAttribute('data-patient-confirm-button', 'Log out');
-        logoutForm.setAttribute('data-patient-loading', 'Signing out...');
-    }
-
     const navBar = document.getElementById('patient-nav-progress');
     const navLive = document.getElementById('patient-nav-live');
     let navTimer = 0;
