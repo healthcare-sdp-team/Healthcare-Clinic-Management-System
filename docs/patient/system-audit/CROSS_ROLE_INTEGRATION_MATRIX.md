@@ -1,5 +1,26 @@
 # Cross-role integration matrix
 
+## M11.4A current acceptance
+
+E, F and G are deployed on healthcare-development. F remains disabled. The Receptionist application patch is integrated in a separate local review branch. The current authenticated acceptance statuses are below. Historical evidence follows.
+
+| Workflow | Producer → consumer | Canonical contract | Source / disposable | Hosted database | Actual acceptance and owner |
+|---|---|---|---|---|---|
+| Registration and authentication | Patient and Auth → role portals | Auth users, user accounts, sessions, provisioning RPCs | Implemented / harness and registration regressions passed | Provisioning RPCs present | Auth and operations · permanent trusted runtime and restart pending |
+| Directory, healthcare services and clinic locations | Doctor and clinic management → Patient | Directory RPCs, clinic addresses, Doctor assignments and offerings | Implemented / directory suite passed | Available | Patient, Doctor and clinic owner · authenticated directory comparison pending |
+| Booking | Patient → Doctor, clinic and Administrator | Booking RPC, appointment, slot and history | Implemented / lifecycle rehearsed | Available with F off | Patient and Doctor · existing shared appointment pending |
+| Confirmation, rescheduling, cancellation and history | Patient, Doctor or Receptionist → role appointment views | Appointment UUID, version, occurrence, slots and history | Implemented / lifecycle and reschedule checks passed | Available | Role owners · authenticated same-appointment comparison pending |
+| Receptionist check-in | Receptionist → Doctor, Patient and Administrator | Scoped check-in RPC, occurrence and appointment history | Owner patch integrated locally / exact race and route evidence | G deployed | Receptionist owner · approved runtime and profile pending |
+| Doctor consultation start | Doctor → clinical workflow and Patient appointment status | Doctor start RPC, appointment and consultation | Implemented / confirmed check-in compatibility passed | Available | Doctor · hosted read-only comparison pending |
+| Publication, prescription and clinical notices | Doctor → Patient | Published versions, prescription items, recipient notification event | Implemented / E verified in disposable tests | E deployed | Doctor and Patient · genuine publication and prescription pending |
+| Patient notifications and automatic reminders | Role events and scheduler → Patient | Notifications, deduplication key and appointment reminder job | Implemented / disposable evidence available | Active scheduler, latest run succeeded | Patient operations · genuine reminder delivery pending |
+| System inquiry, complaint and feedback | Patient → Administrator | Canonical submission UUID and System Support RPCs | Implemented / system parity passed | Available | Administrator and Patient · authenticated inbox pending |
+| Administrator reply and notifications | Administrator → Patient | Support messages, status events and unread notification | Implemented / exact disposable parity passed | Available | Administrator and Patient · approved SUP001 acceptance pending |
+| Clinic support and appointment-related support | Patient and Receptionist → Patient | Canonical submissions, messages, status events, appointment ownership | Patch integrated locally / clinic routing and scope passed | G deployed | Receptionist and Patient · owner runtime and authenticated checks pending |
+| Support status synchronization and history | Staff → Patient | Canonical status and append-only events | Implemented / system and clinic regressions passed | Available | Administrator and Patient · SUP001 read-back pending |
+| Administrator monitoring and reports | Appointment and support workflows → Administrator | Canonical appointment, clinic and service projections, reports | Implemented / existing contract evidence | Available | Administrator · authenticated monitoring and export pending |
+| Role authorization, ownership and isolation | Shared Auth and database → all roles | Role guards, RLS, Patient ownership, Doctor assignment and clinic scope | Implemented / disposable role and clinic denials observed | Policies and grants verified | Role owners · hosted role checks pending and reverse Patient isolation needs a second context |
+
 **M11.3G update.** Hosted E producer and F schema were applied individually and verified. F remains disabled, with an empty catalog and no Doctor eligibility. G’s check-in window, occurrence, scope and canonical support passed disposable checks and await exact deployment approval. H remains blocked on private staff access.
 
 ## M11.3F verification

@@ -1,5 +1,7 @@
 # Final system readiness — M11.1
 
+**M11.4A checkpoint.** Hosted ledger is 27 through G. E and F remain deployed, and fresh checks found the runtime flag OFF with catalog, eligibility and typed appointment counts all zero. The local Receptionist owner review commit is ready, with its runtime release and hosted acceptance pending. The full clean-install attempt stopped at the historical Doctor media migration. Actual hosted cross-role and SUP001 acceptance await the dedicated browser sign-ins. The active reminder scheduler's latest available run succeeded, with zero reminder notices. Permanent registration, genuine clinical data and full system acceptance remain open. See the [G deployment record](M11_HOSTED_PACKAGE_G_DEPLOYMENT_REPORT.md) and [clean-install report](M11_CLEAN_INSTALL_VERIFICATION_REPORT.md).
+
 **M11.3G update.** Hosted ledger is 26 through E and F. F schema is installed with feature flag OFF, empty catalog and no eligibility rows. G remains review-only and H remains blocked. Patient hosted guards passed and authenticated regression remains pending on browser access. Permanent registration runtime/restart, genuine consultation/prescription/reminder delivery, reverse isolation and other foreign-record checks, and synthetic-account audit retention are open. Full-system acceptance remains open.
 
 ## M11.3F verification

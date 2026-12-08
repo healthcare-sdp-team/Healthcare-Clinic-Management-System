@@ -1,5 +1,7 @@
 # M11 cross-role regression
 
+**M11.4A checkpoint.** G deployed and its final five disposable race orderings passed. Fresh Patient mocks passed Directory 22, Appointment and Filters 32, Read Bundles 19, Preferences 52 and Registration 31. All 16 Patient PHP files linted and signed-out guards returned 303. Hosted authenticated acceptance is pending manual sign-in in the dedicated Chrome profiles.
+
 **M11.3G update.** All 16 hosted-backed PHP routes linted and returned the expected signed-out 303 redirects. The 21 FAQs remain. Existing authorized hosted Patient and staff browsing contexts were inaccessible, so these are guard checks. Shared Auth’s 18/18 prior assertions remain valid for the writable-session harness. The warning occurs when its repeated clear/logout calls invoke session_destroy after the PHP session is already inactive, so the abort symptom and warning have different causes. No shared Auth change was made. Real-world session warning impact remains unverified.
 
 Repository started at Patient HEAD `eb93a40f6f9b04b02dbd85503257f005c130455b`, equal to GitHub. The pre-existing config change and templates were preserved. No team branch was merged. The 16 Patient PHP routes and all 21 FAQ entries remain. The latest 375/768/1440 px FAQ verification is reused from M11.3A.
