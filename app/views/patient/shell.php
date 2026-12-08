@@ -6,6 +6,13 @@ require_once __DIR__ . '/../../components/layout/dashboard-layout.php';
 require_once __DIR__ . '/../../services/patient-service.php';
 require_once __DIR__ . '/../../services/patient-flash.php';
 
+function renderPatientDocument(string $title, string $body, string $head = ''): string
+{
+    return renderDashboardDocument('patient', $title, $body, [
+        'patient-css', 'feedback-css', 'feedback-js', 'patient-dirty-forms-js',
+    ], $head);
+}
+
 function renderPatientLayout(
     array $account,
     array $page,
@@ -39,8 +46,7 @@ function renderPatientLayout(
 
     $flashHtml = PatientFlash::renderContainer((string) ($account['id'] ?? ''));
 
-    return '<link rel="stylesheet" href="/assets/css/patient-feedback.css">' . "\n"
-        . '<div class="patient-nav-progress" id="patient-nav-progress" aria-hidden="true"></div>' . "\n"
+    return '<div class="patient-nav-progress" id="patient-nav-progress" aria-hidden="true"></div>' . "\n"
         . '<span class="patient-sr-only" id="patient-nav-live" role="status" aria-live="polite"></span>' . "\n"
         . renderDashboardLayout([
             'role' => 'patient',
@@ -52,8 +58,6 @@ function renderPatientLayout(
             'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
         ] + $page)
         . "\n" . $flashHtml . "\n"
-        . '<script defer src="/assets/js/patient-feedback.js"></script>' . "\n"
-        . '<script src="/assets/js/patient-dirty-forms.js"></script>' . "\n"
         . <<<'HTML'
 <script>
 {

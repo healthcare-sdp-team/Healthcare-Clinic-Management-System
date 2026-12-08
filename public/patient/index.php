@@ -437,4 +437,4 @@ $body = renderPatientLayout($account, [
 
 ], $patientName, $patientService ?? null);
 
-echo renderDashboardDocument('patient', 'Patient Dashboard | Healthcare Clinic', $body, ['patient-css']);
+echo renderPatientDocument('Patient Dashboard | Healthcare Clinic', $body);

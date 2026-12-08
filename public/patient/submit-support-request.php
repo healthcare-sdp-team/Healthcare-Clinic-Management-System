@@ -221,22 +221,9 @@ ob_start();
         </div>
     </form>
 </section>
-<?php $content = ob_get_clean(); ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Submit Support Request | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-</head>
-<body>
-<?= renderPatientLayout($account, [
+<?php $content = ob_get_clean();
+
+$documentBody = renderPatientLayout($account, [
     'activePage' => 'submit-support-request',
     'pageTitle' => 'Submit Support Request',
     'pageDescription' => 'Send a support request and track its response.',
@@ -246,6 +233,5 @@ ob_start();
         ['label' => 'Submit Request'],
     ],
     'content' => $content,
-]) ?>
-</body>
-</html>
+]);
+echo renderPatientDocument('Submit Support Request | Healthcare Clinic', $documentBody);

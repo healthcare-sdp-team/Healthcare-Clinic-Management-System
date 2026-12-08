@@ -209,22 +209,9 @@ ob_start();
         </section>
     <?php endif; ?>
 </div>
-<?php $content = ob_get_clean(); ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Consultation Details | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-</head>
-<body>
-<?= renderPatientLayout($account, [
+<?php $content = ob_get_clean();
+
+$documentBody = renderPatientLayout($account, [
     'activePage' => 'consultations',
     'pageTitle' => 'Consultation Details',
     'pageDescription' => 'Published consultation summary and prescription information.',
@@ -234,9 +221,5 @@ ob_start();
         ['label' => 'Consultation Details'],
     ],
     'content' => $content,
-], null, $patientService ?? null) ?>
-<script>
-document.addEventListener('DOMContentLoaded', () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
+], null, $patientService ?? null);
+echo renderPatientDocument('Consultation Details | Healthcare Clinic', $documentBody);
