@@ -1,0 +1,5 @@
+# M11.4C functional and security regression
+
+Fresh local checks: 24 foundation assertions, 35 HTTP fixture assertions, 22 directory checks, 32 reschedule/filter checks, 52 preferences checks, 19 read-bundle checks and one Node dirty-form test. The HTTP fixture exercises the existing signed-in Patient flows with mock data, including Patient access, profile, appointments, directory, support, notifications and form behavior. The asset contract rejects cross-role asset requests and the statistic-card contract checks text escaping and link safety. The source inventory still has 16 Patient files, and the unchanged support route has 21 FAQs.
+
+The hosted read-only CLI query targeted `xkpikqcytpfjezzgaxgf` and returned 27 ledger entries through `20261217000007`. No hosted writes, migrations, sends, releases or data changes were performed. SUP001 status/reply, notification read states, Package F flag and consultation catalog/eligibility business state were not queried afresh. Fresh evidence does not establish deployed RLS behavior, Doctor assignment, Administrator monitoring, or Receptionist clinic scope.
