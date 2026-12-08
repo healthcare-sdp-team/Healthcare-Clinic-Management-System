@@ -47,5 +47,5 @@ receptionPage('schedules', 'Doctor schedules', static function (): void {
     </section>
     <?php
     renderReceptionistPage('schedules', 'Doctor schedules', 'Availability, bookings and leave', (string) ob_get_clean(),
-        renderCalendarAssets('/assets'));
+        ['calendar-js']);
 });
