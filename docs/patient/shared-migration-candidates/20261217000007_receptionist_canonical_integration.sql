@@ -223,6 +223,15 @@ begin
         'appointment', (select jsonb_build_object('id', a.id, 'code', a.appointment_code, 'status', a.status,
             'starts_at', a.appointment_start, 'ends_at', a.appointment_end, 'booking_reason', a.booking_reason,
             'checked_in_at', a.checked_in_at,
+            'checked_in_current_occurrence', a.checked_in_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM public.appointment_history h
+                WHERE h.appointment_id = a.id AND h.action = 'appointment_checked_in'
+                  AND h.new_values->>'slot_id' = a.slot_id::text
+            ) AND NOT EXISTS (
+                SELECT 1 FROM public.appointment_history h
+                WHERE h.appointment_id = a.id AND h.action = 'appointment_rescheduled'
+                  AND h.created_at >= a.checked_in_at
+            ),
             'cancellation_reason', a.cancellation_reason, 'version', a.version, 'created_at', a.created_at,
             'doctor', d.full_name, 'doctor_id', d.id, 'service', h.name, 'clinic_service_id', a.clinic_service_id,
             'can_change', a.status in ('pending','confirmed') and a.appointment_start > clock_timestamp(),

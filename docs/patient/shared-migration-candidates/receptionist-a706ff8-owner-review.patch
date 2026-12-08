@@ -250,7 +250,7 @@ diff --git a/app/views/receptionist/inquiries.php b/app/views/receptionist/inqui
 diff --git a/app/views/receptionist/appointment.php b/app/views/receptionist/appointment.php
 --- a/app/views/receptionist/appointment.php
 +++ b/app/views/receptionist/appointment.php
-@@ -11,59 +11,70 @@
+@@ -11,59 +11,71 @@
  
  receptionHandlePost($rcBack, static function (string $action) use ($rcId): string {
      $version = (int) receptionText($_POST, 'version', 10);
@@ -346,7 +346,8 @@ diff --git a/app/views/receptionist/appointment.php b/app/views/receptionist/app
 +            <h2 class="type-card">Booking <?= rcBadge((string) $a['status']) ?></h2>
 +            <?= $pairs([
 +                'Reference' => $a['code'], 'Date and time' => receptionLocal($a['starts_at']) . ' – ' . receptionLocal($a['ends_at'], 'H:i'),
-+                'Checked in' => $a['checked_in_at'] === null ? null : receptionLocal($a['checked_in_at']),
++                ($a['checked_in_current_occurrence'] ? 'Checked in' : 'Check-in for a previous occurrence')
++                    => $a['checked_in_at'] === null ? null : receptionLocal($a['checked_in_at']),
 +                'Doctor' => $a['doctor'], 'Service' => $a['service'], 'Reason for visit' => $a['booking_reason'],
 +                'Cancellation reason' => $a['cancellation_reason'], 'Booked on' => receptionLocal($a['created_at']),
 +            ]) ?>
