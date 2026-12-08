@@ -218,7 +218,6 @@ try {
         </div>
         <section class="av-card" data-availability-calendar
                  data-first-day="<?= $escape($first->format('Y-m-d')) ?>" data-last-day="<?= $escape($last->format('Y-m-d')) ?>">
-            <?= renderCalendarAssets('/assets') ?>
             <?= renderCalendar(['title' => 'Clinic calendar', 'events' => $events, 'initialDate' => $day, 'timeZone' => DOCTOR_CLINIC_TIME_ZONE,
                 'views' => ['dayGridMonth', 'timeGridWeek', 'listWeek'], 'mobileView' => 'listWeek', 'eventClickable' => true]) ?>
         </section>
@@ -426,4 +425,5 @@ try {
     ob_clean();
     $error = availabilityError($failure);
 }
-availabilityShell('doctor', 'availability', 'Availability', 'Manage your schedules, appointment slots and leave across assigned clinics.', ob_get_clean(), $error);
+availabilityShell('doctor', 'availability', 'Availability', 'Manage your schedules, appointment slots and leave across assigned clinics.',
+    ob_get_clean(), $error, ['calendar-js']);

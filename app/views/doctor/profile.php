@@ -813,7 +813,6 @@ function renderDoctorProfile(
         <?php endif; ?>
 
     </article>
-    <script src="/assets/js/doctor-profile.js" defer></script>
     <?php
     return ob_get_clean();
 }
