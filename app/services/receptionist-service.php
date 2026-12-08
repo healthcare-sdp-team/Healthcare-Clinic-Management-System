@@ -16,6 +16,10 @@ const RECEPTION_INQUIRY_CATEGORIES = [
     'inquiry' => 'Inquiry', 'complaint' => 'Complaint', 'feedback' => 'Feedback',
     'appointment_request' => 'Appointment request',
 ];
+const RECEPTION_VISIBILITY = [
+    'awaiting_sign_in' => 'Awaiting first sign-in', 'incomplete' => 'Profile incomplete',
+    'ready' => 'Ready for review', 'public' => 'Public',
+];
 const RECEPTION_LEAVE_STATUSES = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'withdrawn' => 'Withdrawn'];
 
 function receptionSupportRequestKey(): string
