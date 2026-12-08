@@ -167,7 +167,7 @@ function availabilityLeaveSlots(string $doctor, ?string $clinic, string $start, 
         $slot['status'] !== 'held' || availabilityLocal($slot['hold_expires_at']) > new DateTimeImmutable()));
 }
 
-function availabilityShell(string $role, string $page, string $title, string $description, string $content, ?string $error): void
+function availabilityShell(string $role, string $page, string $title, string $description, string $content, ?string $error, array $assetKeys = []): void
 {
     $escape = 'dashboardEscape';
     $notice = $_SESSION['availability_notice'] ?? '';
@@ -181,7 +181,8 @@ function availabilityShell(string $role, string $page, string $title, string $de
     }
     if ($role === 'doctor') {
         require_once __DIR__ . '/doctor/shell.php';
-        renderDoctorPage($page, $title, $description, '', '<div class="av-layout">' . $feedback . $content . '</div>');
+        renderDoctorPage($page, $title, $description, '', '<div class="av-layout">' . $feedback . $content . '</div>',
+            dashboardOptions: ['assetKeys' => $assetKeys]);
         return;
     }
     ?>

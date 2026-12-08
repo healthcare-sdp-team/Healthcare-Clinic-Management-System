@@ -54,12 +54,15 @@ function renderDashboardSidebar(array $options): string
             $navigation[] = $item;
         }
     }
-    $logoutAction = $options['logoutAction'] ?? null;
+    $showUtility = $options['showSidebarUtility'] ?? true;
+    $logoutAction = $showUtility ? ($options['logoutAction'] ?? null) : null;
     $legacyLinks = [
         ['id' => 'settings', 'label' => 'Settings', 'icon' => 'settings', 'url' => dashboardUrl($options['settingsUrl'])],
         ['label' => 'Log out', 'icon' => 'log-out', 'url' => $logoutAction ? '' : dashboardUrl($options['logoutUrl'])],
     ];
-    $links = array_merge($links, array_filter($legacyLinks, static fn(array $link): bool => $link['url'] !== ''));
+    $links = $showUtility
+        ? array_merge($links, array_filter($legacyLinks, static fn(array $link): bool => $link['url'] !== ''))
+        : [];
     ob_start();
     ?>
     <aside class="dashboard-sidebar <?= $e($options['sidebarClassName'] ?? '') ?>"
