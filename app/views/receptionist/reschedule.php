@@ -61,6 +61,6 @@ receptionPage('appointments', 'Reschedule', static function () use ($rcId, $rcDa
         <?php endif; ?>
     </form>
     <?php
-    renderReceptionistPage('appointments', 'Reschedule ' . $a['code'], 'Same doctor and service, new time', (string) ob_get_clean(), '',
+    renderReceptionistPage('appointments', 'Reschedule ' . $a['code'], 'Same doctor and service, new time', (string) ob_get_clean(), [],
         '<a href="/receptionist/appointment.php?id=' . rawurlencode($rcId) . '">Back to the booking</a>');
 });

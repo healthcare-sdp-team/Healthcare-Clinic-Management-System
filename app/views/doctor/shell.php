@@ -39,61 +39,46 @@ function renderDoctorPage(
     $content ??= renderCard([
         'content' => '<h2 class="type-card">Coming soon</h2><p>' . dashboardEscape($placeholder) . '</p>',
     ]);
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= dashboardEscape($title) ?><?= $workspacePage ? '' : ' | Doctor' ?> | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
-    <?php if ($activePage === 'profile'): ?>
-    <link rel="stylesheet" href="/assets/css/doctor-profile.css">
-    <script defer src="/assets/js/doctor-profile.js"></script>
-    <?php elseif ($activePage === 'dashboard'): ?>
-    <?= renderChartAssets('/assets') ?>
-    <?php elseif ($workspacePage): ?>
-    <link rel="stylesheet" href="/assets/css/availability.css">
-    <?php if ($activePage !== 'availability'): ?>
-    <link rel="stylesheet" href="/assets/css/doctor-appointments.css">
-    <?php endif; ?>
-    <?php endif; ?>
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <?php if ($workspacePage): ?>
-    <script defer src="/assets/js/<?= $activePage === 'appointments' ? 'doctor-appointments' : 'availability' ?>.js"></script>
-    <?php endif; ?>
-</head>
-<body>
-<?= renderDashboardLayout([
-    'role' => 'doctor',
-    'activePage' => $activePage,
-    'pageTitle' => $title,
-    'pageDescription' => $description,
-    'className' => 'doctor-shell ' . match ($activePage) {
-        'profile' => 'doctor-profile-dashboard',
-        'dashboard' => 'doctor-overview',
-        default => '',
-    },
-    'user' => [
-        'name' => $profile['full_name'] ?? '',
-        'roleLabel' => implode(', ', $profile['specialisations'] ?? []) ?: 'Doctor',
-        'initials' => '',
-        'avatarUrl' => empty($profile['profile_picture_path']) ? '' : '/doctor/profile-media.php?kind=picture',
-    ],
-    'profileUrl' => '/doctor/profile.php',
-    'settingsUrl' => '/doctor/settings.php',
-    'notificationUrl' => $activePage === 'dashboard' ? '#notifications' : '/doctor/index.php#notifications',
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'content' => $notice . $content,
-] + $dashboardOptions) ?>
-<script>
-    document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
-    <?php
+    $assets = ['doctor-dashboard-css'];
+    if ($activePage === 'profile') {
+        $assets = array_merge($assets, ['doctor-profile-css', 'doctor-profile-js']);
+    } elseif ($activePage === 'dashboard') {
+        $assets[] = 'charts-js';
+    } elseif ($workspacePage) {
+        $assets[] = 'availability-css';
+        if ($activePage !== 'availability') {
+            $assets[] = 'doctor-appointments-css';
+        }
+        if ($activePage === 'consultations') {
+            $assets[] = 'doctor-consultations-css';
+        }
+        $assets[] = $activePage === 'appointments' ? 'doctor-appointments-js' : 'availability-js';
+    }
+    $assets = array_merge($assets, $dashboardOptions['assetKeys'] ?? []);
+    unset($dashboardOptions['assetKeys']);
+
+    $body = renderDashboardLayout([
+        'role' => 'doctor',
+        'activePage' => $activePage,
+        'pageTitle' => $title,
+        'pageDescription' => $description,
+        'className' => 'doctor-shell ' . match ($activePage) {
+            'profile' => 'doctor-profile-dashboard',
+            'dashboard' => 'doctor-overview',
+            default => '',
+        },
+        'user' => [
+            'name' => $profile['full_name'] ?? '',
+            'roleLabel' => implode(', ', $profile['specialisations'] ?? []) ?: 'Doctor',
+            'initials' => '',
+            'avatarUrl' => empty($profile['profile_picture_path']) ? '' : '/doctor/profile-media.php?kind=picture',
+        ],
+        'profileUrl' => '/doctor/profile.php',
+        'settingsUrl' => '/doctor/settings.php',
+        'notificationUrl' => $activePage === 'dashboard' ? '#notifications' : '/doctor/index.php#notifications',
+        'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+        'content' => $notice . $content,
+    ] + $dashboardOptions);
+    $documentTitle = $title . ($workspacePage ? '' : ' | Doctor') . ' | Healthcare Clinic';
+    echo renderDashboardDocument('doctor', $documentTitle, $body, $assets);
 }

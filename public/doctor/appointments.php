@@ -114,4 +114,5 @@ try {
         . '">Reload appointment information</a></p>']);
 }
 
-availabilityShell('doctor', 'appointments', 'Appointments', 'Review your bookings and manage patient attendance.', ob_get_clean(), $error);
+availabilityShell('doctor', 'appointments', 'Appointments', 'Review your bookings and manage patient attendance.',
+    ob_get_clean(), $error, $id === null && $query['view'] === 'calendar' ? ['calendar-js'] : []);

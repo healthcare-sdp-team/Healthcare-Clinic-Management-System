@@ -31,31 +31,18 @@ function renderAdminPortalLayout(array $account, array $page, ?string $name = nu
     $words = preg_split('/\s+/u', $name, 3, PREG_SPLIT_NO_EMPTY) ?: [];
     $initials = mb_strtoupper(implode('', array_map(static fn(string $w): string => mb_substr($w, 0, 1), array_slice($words, 0, 2))));
 
-    return '<link rel="stylesheet" href="/assets/css/patient-feedback.css">' . "\n"
-        . renderDashboardLayout([
+    return renderDashboardLayout([
             'role' => 'admin',
             'className' => 'patient-shell admin-portal-shell',
             'user' => ['name' => $name, 'roleLabel' => 'Administrator', 'initials' => $initials],
             'profileUrl' => '/admin/profile.php',
             'notificationUrl' => '/admin/notifications.php',
-            'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+            'showSidebarUtility' => false,
+            'logoutAction' => [
+                'url' => '/auth/logout.php',
+                'csrf' => AuthService::csrf(),
+                'confirmation' => 'Are you sure you want to sign out of your Administrator session?',
+            ],
         ] + $page)
-        . "\n" . PatientFlash::renderContainer((string) ($account['id'] ?? '')) . "\n"
-        . '<script defer src="/assets/js/patient-feedback.js"></script>' . "\n"
-        . <<<'HTML'
-<script>
-{
-    const shell = document.querySelector('.admin-portal-shell');
-    shell?.querySelector('.dashboard-sidebar-utility')?.remove();
-    const logoutForm = shell?.querySelector('form[action="/auth/logout.php"]');
-    if (logoutForm && !logoutForm.hasAttribute('data-patient-confirm')) {
-        logoutForm.setAttribute('data-patient-confirm', 'Are you sure you want to sign out of your Administrator session?');
-        logoutForm.setAttribute('data-patient-confirm-title', 'Sign Out');
-        logoutForm.setAttribute('data-patient-confirm-type', 'info');
-        logoutForm.setAttribute('data-patient-confirm-button', 'Log out');
-        logoutForm.setAttribute('data-patient-loading', 'Signing out...');
-    }
-}
-</script>
-HTML;
+        . "\n" . PatientFlash::renderContainer((string) ($account['id'] ?? '')) . "\n";
 }

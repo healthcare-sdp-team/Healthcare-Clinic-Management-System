@@ -30,8 +30,8 @@ function rcBadge(string $status, array $labels = RECEPTION_STATUSES): string
     return renderBadge(['status' => $status, 'label' => $labels[$status] ?? ucfirst(str_replace('_', ' ', $status))]);
 }
 
-/** @param string $head Extra tags for <head> (e.g. calendar or chart assets). */
-function renderReceptionistPage(string $activePage, string $title, string $description, string $content, string $head = '', string $actions = ''): void
+/** @param list<string> $featureAssets Additional registered page assets. */
+function renderReceptionistPage(string $activePage, string $title, string $description, string $content, array $featureAssets = [], string $actions = ''): void
 {
     $feedback = '';
     if ($_SESSION['password_change_notice'] ?? false) {
@@ -48,43 +48,20 @@ function renderReceptionistPage(string $activePage, string $title, string $descr
                 . '</code><p>Give it to the doctor in person or through a secure channel. They must change it at first sign-in.</p></div>';
         }
     }
-    ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= rcE($title) ?> | Reception | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/availability.css">
-    <link rel="stylesheet" href="/assets/css/receptionist.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/table.js"></script>
-    <script defer src="/assets/js/receptionist.js"></script>
-    <?= $head ?>
-</head>
-<body>
-<?= renderDashboardLayout([
-    'role' => 'receptionist',
-    'navigation' => RECEPTION_NAVIGATION,
-    'activePage' => $activePage,
-    'pageTitle' => $title,
-    'pageDescription' => $description,
-    'pageActions' => $actions,
-    'className' => 'reception-shell',
-    'user' => ['name' => 'Reception desk', 'roleLabel' => 'Receptionist', 'initials' => 'R'],
-    'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
-    'content' => '<div class="av-layout">' . $feedback . $content . '</div>',
-]) ?>
-<script>
-    document.addEventListener("DOMContentLoaded", () => window.lucide?.createIcons());
-</script>
-</body>
-</html>
-    <?php
+    $body = renderDashboardLayout([
+        'role' => 'receptionist',
+        'navigation' => RECEPTION_NAVIGATION,
+        'activePage' => $activePage,
+        'pageTitle' => $title,
+        'pageDescription' => $description,
+        'pageActions' => $actions,
+        'className' => 'reception-shell',
+        'user' => ['name' => 'Reception desk', 'roleLabel' => 'Receptionist', 'initials' => 'R'],
+        'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
+        'content' => '<div class="av-layout">' . $feedback . $content . '</div>',
+    ]);
+    $assets = array_merge(['availability-css', 'receptionist-css', 'table-js', 'receptionist-js'], $featureAssets);
+    echo renderDashboardDocument('receptionist', $title . ' | Reception | Healthcare Clinic', $body, $assets);
 }
 
 /** Full page shown when the module cannot load clinic data (not deployed, no clinic link, or record not found). */

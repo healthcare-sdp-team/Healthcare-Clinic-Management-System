@@ -878,37 +878,8 @@ ob_start();
 
 <?php
 $content = ob_get_clean();
-?>
 
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-
-    <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
-
-    <title>My Appointments | Healthcare Clinic</title>
-
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/patient.css">
-
-    <script
-        defer
-        src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js">
-    </script>
-
-    <script defer src="/assets/js/layout.js"></script>
-
-</head>
-
-<body>
-
-<?= renderPatientLayout($account, [
+$documentBody = renderPatientLayout($account, [
 
     'activePage' => 'appointments',
 
@@ -924,18 +895,5 @@ $content = ob_get_clean();
 
     'content' => $content,
 
-], $patientName, $patientService ?? null) ?>
-
-<script>
-
-    document.addEventListener('DOMContentLoaded', () => {
-
-        window.lucide?.createIcons();
-
-    });
-
-</script>
-
-</body>
-
-</html>
+], $patientName, $patientService ?? null);
+echo renderPatientDocument('My Appointments | Healthcare Clinic', $documentBody);

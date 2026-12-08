@@ -46,6 +46,6 @@ receptionPage('doctors', 'Doctors', static function (): void {
         'emptyState' => ['title' => 'No doctors yet', 'description' => 'Add a doctor to start taking bookings.'],
     ]);
 
-    renderReceptionistPage('doctors', 'Doctors', 'Doctors working at your clinic', $table, '',
-        '<a class="rc-button" href="/receptionist/doctor-form.php">Add doctor</a>');
+    renderReceptionistPage('doctors', 'Doctors', 'Doctors working at your clinic', $table, [],
+        '<a class="ui-btn ui-btn--primary ui-btn--medium" href="/receptionist/doctor-form.php">Add doctor</a>');
 });

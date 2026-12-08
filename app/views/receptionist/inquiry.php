@@ -96,5 +96,5 @@ receptionPage('inquiries', 'Inquiry', static function () use ($rcId): void {
     <?php endif; ?>
     <?php
     renderReceptionistPage('inquiries', 'Request', (string) $r['reference'],
-        (string) ob_get_clean(), '', '<a href="/receptionist/inquiries.php">Back to inquiries</a>');
+        (string) ob_get_clean(), [], '<a href="/receptionist/inquiries.php">Back to inquiries</a>');
 });

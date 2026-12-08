@@ -308,23 +308,9 @@ function renderAdminUsersPage(string $mode): void
             : 'The request could not be completed. Check that the user-management migration has been applied. Nothing was changed.';
     }
     $body = ($error !== null ? '<p class="au-notice au-notice--error" role="alert">' . auE($error) . '</p><p><a href="/admin/users.php">Back to all users</a></p>' : $content);
+
+    ob_start();
     ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Manage Users | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/admin_users.css">
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/button.js"></script>
-    <script defer src="/assets/js/table.js"></script>
-</head>
-<body>
 <?= renderDashboardLayout([
     'role' => 'admin', 'activePage' => 'users', 'pageTitle' => 'Admin Dashboard', 'headingTitle' => 'Manage Users',
     'pageDescription' => 'View accounts, add administrators, and deactivate or reactivate access.',
@@ -334,7 +320,6 @@ function renderAdminUsersPage(string $mode): void
 ]) ?>
 <script>
     document.addEventListener("DOMContentLoaded", () => {
-        window.lucide?.createIcons();
         document.querySelectorAll("form.au-form").forEach((form) => {
             form.addEventListener("submit", () => {
                 form.querySelectorAll("button[type=submit]").forEach((b) => { b.disabled = true; b.textContent = "Working…"; });
@@ -351,7 +336,6 @@ function renderAdminUsersPage(string $mode): void
         }
     });
 </script>
-</body>
-</html>
-    <?php
+<?php
+    echo renderDashboardDocument('admin', 'Manage Users | Healthcare Clinic', (string) ob_get_clean(), ['admin-users-css', 'button-js', 'table-js']);
 }
