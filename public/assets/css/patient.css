@@ -4,10 +4,6 @@
 
 /* CSS Variables (Theme Tokens) */
 .patient-shell {
-    --pat-sidebar: #102a43;
-    --pat-sidebar-muted: #bcccdc;
-    --pat-sidebar-hover: #243b53;
-    --pat-action-hover: #1e40af;
     --pat-bg-primary: var(--surface);
     --pat-bg-secondary: #f4f7fb;
     --pat-bg-tertiary: #f1f5f9;
@@ -17,15 +13,14 @@
     --pat-border: var(--border);
     --pat-border-strong: #cbd5e1;
     --pat-primary: var(--primary);
-    --pat-primary-hover: var(--pat-action-hover);
     --pat-primary-light: #eff6ff;
-    --pat-success: #16a34a;
+    --pat-success: var(--success);
     --pat-success-light: #dcfce7;
     --pat-warning: #d97706;
     --pat-warning-light: #fef3c7;
-    --pat-error: #dc2626;
+    --pat-error: var(--danger);
     --pat-error-light: #fef2f2;
-    --pat-radius-sm: 6px;
+    --pat-radius-sm: var(--radius-sm);
     --pat-radius-md: var(--radius-md);
     --pat-radius-lg: var(--radius-lg);
     --pat-radius-xl: 16px;
@@ -43,56 +38,6 @@
 
 .dashboard.patient-shell {
     background: var(--pat-bg-secondary);
-}
-
-.patient-shell .dashboard-sidebar {
-    background: var(--pat-sidebar);
-    border-inline-end-color: var(--pat-sidebar-hover);
-    color: #fff;
-}
-
-.patient-shell .dashboard-sidebar :is(.dashboard-nav-link, .dashboard-drawer-close) {
-    min-height: 44px;
-    color: #fff;
-}
-
-.patient-shell .dashboard-sidebar .dashboard-drawer-close {
-    width: 44px;
-    flex-basis: 44px;
-    background: var(--pat-sidebar-hover);
-    border-color: var(--pat-sidebar-muted);
-}
-
-.patient-shell .dashboard-sidebar .dashboard-nav-heading {
-    color: var(--pat-sidebar-muted);
-}
-
-.patient-shell .dashboard-sidebar .dashboard-brand > .dashboard-nav-label {
-    color: #fff;
-}
-
-.patient-shell .dashboard-sidebar :is(.dashboard-nav-link, .dashboard-drawer-close):hover {
-    background: var(--pat-sidebar-hover);
-    color: #fff;
-}
-
-.patient-shell .dashboard-sidebar .dashboard-nav-link[aria-current="page"] {
-    background: var(--pat-primary);
-    color: #fff;
-}
-
-.patient-shell .dashboard-sidebar .dashboard-nav-link[aria-current="page"]::before {
-    background: #bfdbfe;
-    box-shadow: none;
-}
-
-.patient-shell .dashboard-sidebar li:has(> ul [aria-current="page"]) > .dashboard-nav-link {
-    background: var(--pat-sidebar-hover);
-}
-
-.patient-shell .dashboard-sidebar :focus-visible {
-    outline: 2px solid #bfdbfe;
-    outline-offset: 2px;
 }
 
 .patient-shell .dashboard-topbar {
@@ -905,124 +850,6 @@
 
 .patient-page-header__breadcrumbs [aria-hidden="true"] {
     color: var(--pat-text-muted);
-}
-
-/* ==========================================================================
-   Buttons
-   ========================================================================== */
-
-.ui-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--pat-space-sm);
-    padding: var(--pat-space-sm) var(--pat-space-lg);
-    border: none;
-    border-radius: var(--pat-radius-md);
-    font-family: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background-color var(--pat-transition), color var(--pat-transition), border-color var(--pat-transition), box-shadow var(--pat-transition);
-    white-space: nowrap;
-}
-
-.ui-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.ui-btn--primary {
-    background: var(--pat-primary);
-    color: white;
-}
-
-.ui-btn--primary:hover:not(:disabled),
-.ui-btn--primary:focus-visible {
-    background: var(--pat-primary-hover);
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-}
-
-.ui-btn--outline {
-    background: transparent;
-    color: var(--pat-text-secondary);
-    border: 1px solid var(--pat-border-strong);
-}
-
-.ui-btn--outline:hover:not(:disabled),
-.ui-btn--outline:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-    border-color: var(--pat-text-muted);
-}
-
-.ui-btn--ghost {
-    background: transparent;
-    color: var(--pat-text-secondary);
-    border: 1px solid transparent;
-}
-
-.ui-btn--ghost:hover:not(:disabled),
-.ui-btn--ghost:focus-visible {
-    background: var(--pat-bg-tertiary);
-    color: var(--pat-text-primary);
-}
-
-.ui-btn--danger {
-    background: var(--pat-error);
-    color: white;
-}
-
-.ui-btn--danger:hover:not(:disabled),
-.ui-btn--danger:focus-visible {
-    background: #b91c1c;
-    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);
-}
-
-.ui-btn--success {
-    background: var(--pat-success);
-    color: white;
-}
-
-.ui-btn--success:hover:not(:disabled),
-.ui-btn--success:focus-visible {
-    background: #15803d;
-    box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
-}
-
-.ui-btn--small {
-    padding: var(--pat-space-xs) var(--pat-space-md);
-    font-size: 0.8125rem;
-}
-
-.ui-btn--medium {
-    padding: var(--pat-space-sm) var(--pat-space-lg);
-    font-size: 0.875rem;
-}
-
-.ui-btn--large {
-    padding: var(--pat-space-md) var(--pat-space-xl);
-    font-size: 1rem;
-}
-
-.ui-btn--rounded-sm {
-    border-radius: var(--pat-radius-sm);
-}
-
-.ui-btn--rounded-md {
-    border-radius: var(--pat-radius-md);
-}
-
-.ui-btn--rounded-lg {
-    border-radius: var(--pat-radius-lg);
-}
-
-.ui-btn [data-lucide] {
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
 }
 
 /* ==========================================================================
@@ -2872,28 +2699,6 @@
 }
 
 
-/* The shared drawer CSS starts at 900px while layout.js switches at 760px.
-   Keep the desktop rail available in the interval between them. */
-@media (760px < width <= 900px) {
-    .dashboard.patient-shell {
-        display: grid;
-    }
-
-    .patient-shell .dashboard-sidebar {
-        position: sticky;
-        inset: 0 auto auto;
-        width: auto;
-        visibility: visible;
-        transform: none;
-        border-radius: 0;
-        box-shadow: none;
-    }
-
-    .patient-shell .dashboard-drawer-close {
-        display: none;
-    }
-}
-
 .patient-shell .dashboard-notification-link {
     position: relative;
     text-decoration: none;
@@ -3089,10 +2894,6 @@
     gap: 8px;
     border-radius: 8px;
     font-size: var(--font-size-sm);
-}
-
-.patient-shell .dashboard-main .ui-btn--primary:hover:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--pat-primary-hover);
 }
 
 .patient-shell .dashboard-main .ui-btn :is(svg, .ui-btn__icon) {

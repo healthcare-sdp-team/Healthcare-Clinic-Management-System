@@ -372,11 +372,16 @@ final class AuthService
     public static function clear(): void
     {
         $_SESSION = [];
-        $params = session_get_cookie_params();
-        setcookie(session_name(), '', [
-            'expires' => time() - 3600, 'path' => $params['path'], 'secure' => $params['secure'],
-            'httponly' => true, 'samesite' => 'Lax',
-        ]);
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if (ini_get('session.use_cookies') && !headers_sent()) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', [
+                'expires' => time() - 3600, 'path' => $params['path'], 'secure' => $params['secure'],
+                'httponly' => true, 'samesite' => 'Lax',
+            ]);
+        }
         session_destroy();
     }
 
