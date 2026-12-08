@@ -1,0 +1,15 @@
+/* Receptionist module. Layout, cards, forms and messages come from theme, components, layout and availability CSS. */
+.rc-stats { margin-bottom: .25rem; }
+.rc-muted { color: var(--text-secondary); font-size: var(--font-size-sm); }
+.rc-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rc-inline { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
+.rc-pairs { display: grid; grid-template-columns: minmax(8rem, max-content) 1fr; gap: .35rem 1rem; margin: 0; }
+.rc-pairs dt { color: var(--text-secondary); }
+.rc-pairs dd { margin: 0; overflow-wrap: anywhere; }
+.rc-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .4rem; border: 0; padding: 0; margin: 0; }
+.rc-slots legend { margin-bottom: .4rem; }
+.rc-reply { padding: .6rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rc-internal { border-style: dashed; background: var(--surface-muted, transparent); }
+.rc-secret code { font-size: 1.05rem; user-select: all; }
+.rc-day { min-width: 8rem; }
+@media (max-width: 520px) { .rc-pairs { grid-template-columns: 1fr; } .rc-pairs dt { margin-top: .4rem; } }
