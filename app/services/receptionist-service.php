@@ -12,8 +12,19 @@ const RECEPTION_STATUSES = [
     'completed' => 'Completed', 'cancelled' => 'Cancelled', 'no_show' => 'No-show',
 ];
 const RECEPTION_INQUIRY_STATUSES = ['open' => 'Open', 'in_progress' => 'In progress', 'resolved' => 'Resolved', 'closed' => 'Closed'];
-const RECEPTION_INQUIRY_CATEGORIES = ['inquiry' => 'Inquiry', 'complaint' => 'Complaint'];
+const RECEPTION_INQUIRY_CATEGORIES = [
+    'inquiry' => 'Inquiry', 'complaint' => 'Complaint', 'feedback' => 'Feedback',
+    'appointment_request' => 'Appointment request',
+];
 const RECEPTION_LEAVE_STATUSES = ['pending' => 'Pending', 'approved' => 'Approved', 'rejected' => 'Rejected', 'withdrawn' => 'Withdrawn'];
+
+function receptionSupportRequestKey(): string
+{
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+    $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+}
 
 /** Thrown when the receptionist cannot be served: database functions missing or no clinic link. */
 final class ReceptionUnavailable extends RuntimeException {}
