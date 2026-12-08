@@ -1,5 +1,9 @@
 # M11 Package F — Consultation types
 
+## M11.3F verification
+
+The seven authenticated Patient pages passed in Chrome against disposable GoTrue and PostgREST. A browser-created typed appointment passed rescheduling, cancellation, history and notification tests. Competing Patient bookings produced one winner. Doctor detail could read the same record but exposed the healthcare-service label under its legacy consultation_type key. Keep the feature flag off pending owner and catalog decisions. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).
+
 Review-only SQL [20261217000006_consultation_types.sql](../shared-migration-candidates/20261217000006_consultation_types.sql), SHA-256 `23414150ccd211a9fe96c5f442280d62479d11cafca6d16f1bd0541e9062f20e`. No production values, eligibility assignments, or historical type backfill.
 
 Eligibility is keyed by Doctor, clinic service and type, reusing the clinic service's clinic/service mapping and the Doctor assignment contract. Read projections apply canonical Doctor public eligibility, active offering, active assignment and active type. RLS and direct revokes protect catalog and eligibility tables. System Admin-only catalog and assignment RPCs use the existing active application-role gate and System Admin profile scope. The Patient booking wrappers share the deployed booking logic, including the original request lock, Doctor lock, appointment/slot rules and audit. Typed bookings validate the active type for the selected offering and preserve the accepted name as an appointment snapshot. An offering with eligibility mappings requires a valid selected type. Existing unconfigured offerings and untyped records retain the existing path.
