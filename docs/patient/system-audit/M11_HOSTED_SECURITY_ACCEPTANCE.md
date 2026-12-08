@@ -1,0 +1,5 @@
+# M11.4A hosted security acceptance
+
+Hosted catalog checks confirmed appointment and canonical support RLS, the Receptionist RPC grant profile and the active occurrence trigger. Fresh signed-out probes returned 303 on the four role dashboards. Cross-role and foreign-record checks with valid hosted role sessions remain blocked. Reverse Patient isolation additionally needs a second authorized Patient context. Disposable evidence covers wrong-role, wrong-clinic, cross-Patient support and canonical replay denial.
+
+The previous shared Auth harness passed 18/18. A fresh disposable PHP check showed that the first clear removed session state and made the session inactive. A second clear kept it inactive and raised one `session_destroy()` warning for the inactive session. The logout endpoint still issues its 303 when normal PHP warning handling allows execution to continue. Fresh signed-out guards verified the protected destinations redirect. Session invalidation through a live hosted logout was outside this rehearsal. An owner-reviewed correction can guard `session_destroy()` with `PHP_SESSION_ACTIVE` while retaining cookie expiration and state clearing.
