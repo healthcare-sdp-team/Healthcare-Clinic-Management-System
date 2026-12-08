@@ -12,6 +12,8 @@ receptionPage('dashboard', 'Dashboard', static function (): void {
     $counts = (array) ($data['counts'] ?? []);
     $count = static fn(string ...$statuses): string => (string) array_sum(array_map(static fn($s) => (int) ($counts[$s] ?? 0), $statuses));
     $needs = (array) $data['needs_action'];
+    // Counted from the Inquiries list's own Open filter so the card and that list always agree.
+    $openInquiries = count((array) receptionRpc('reception_list_inquiries', ['p_status' => 'open']));
 
     $cards = '<div class="av-stats rc-stats">'
         . renderStatCard(['label' => 'Today\'s bookings', 'value' => (string) count((array) $data['appointments']), 'icon' => 'calendar-days', 'color' => 'blue', 'href' => '/receptionist/appointments.php'])
@@ -19,7 +21,7 @@ receptionPage('dashboard', 'Dashboard', static function (): void {
         . renderStatCard(['label' => 'Pending today', 'value' => $count('pending'), 'icon' => 'clock', 'color' => 'orange'])
         . renderStatCard(['label' => 'Cancelled or no-show today', 'value' => $count('cancelled', 'no_show'), 'icon' => 'calendar-x', 'color' => 'red'])
         . renderStatCard(['label' => 'Pending leave requests', 'value' => (string) (int) $data['pending_leave'], 'icon' => 'calendar-clock', 'color' => 'purple', 'href' => '/receptionist/time-off.php'])
-        . renderStatCard(['label' => 'Open inquiries', 'value' => (string) (int) $data['open_inquiries'], 'icon' => 'bell', 'color' => 'cyan', 'href' => '/receptionist/inquiries.php'])
+        . renderStatCard(['label' => 'Open inquiries', 'value' => (string) $openInquiries, 'icon' => 'bell', 'color' => 'cyan', 'href' => '/receptionist/inquiries.php?status=open'])
         . '</div>';
 
     $openLink = static fn($v, array $row): string => '<a href="/receptionist/appointment.php?id=' . rawurlencode((string) $row['id']) . '">' . rcE($row['code']) . '</a>';
