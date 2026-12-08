@@ -1,6 +1,6 @@
 # M11.4D manual acceptance
 
-Accepted on 8 December 2026. The requester inspected the isolated Patient, Doctor, System Administrator and Receptionist runtime and accepted the Navy design and functionality. The runtime was retired after closure verification. The checklist below records the review procedure. [Controlled closure](M11_4D_CONTROLLED_CLOSURE.md)
+Accepted on 8 December 2026. The requester confirmed completing the 20-item manual checklist across the isolated Patient, Doctor, System Administrator and Receptionist runtime and accepted the Navy design and functionality. The runtime was retired after closure verification. This acceptance covers the original 87-file M11.4D patch. M11.4E has its own manual gate. [Controlled closure](M11_4D_CONTROLLED_CLOSURE.md)
 
 Open the isolated fixture selector at `http://127.0.0.1:18166/__navy-review.php`. Select each role in a separate browser profile or review them sequentially. The selector signs in only to the loopback mock. No production credentials are required. For a repeat run use `tests/fixtures/patient-profile-regression.cjs --manual-navy` with Node and `PATIENT_TEST_PHP` pointing to the local PHP executable.
 
