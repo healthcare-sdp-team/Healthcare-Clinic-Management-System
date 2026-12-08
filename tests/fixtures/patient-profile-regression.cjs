@@ -130,12 +130,29 @@ async function api(request, response) {
             return json(response, []);
         case '/rest/v1/doctor_profiles':
             return json(response, staffRole ? [staffProfile] : []);
+        case '/rest/v1/rpc/admin_is_system_admin':
+            if (role !== 'admin') return json(response, {}, 403);
+            return json(response, true);
+        case '/rest/v1/rpc/admin_users_overview':
+            if (role !== 'admin') return json(response, {}, 403);
+            return json(response, {
+                totals: { total: 1, active: 1, inactive: 0 },
+                matching: 1,
+                rows: [{
+                    id: currentId, name: 'System Admin', reference: 'ADM001',
+                    email: 'admin@example.test', role_label: 'admin', clinics: null,
+                    status: 'active', created: '2026-12-01', signed_in: true, last_login: '2026-12-08',
+                }],
+            });
         case '/rest/v1/rpc/admin_monitor_appointments':
             if (role !== 'admin') return json(response, {}, 403);
             return json(response, { total: 1, list_total: 1, by_status: { confirmed: 1 }, rows: [appointmentRow] });
         case '/rest/v1/rpc/admin_report_bookings':
             if (role !== 'admin') return json(response, {}, 403);
-            return json(response, { total: 1, distinct_patients: 1, by_status: { confirmed: 1 }, series: [], rows: [reportRow] });
+            return json(response, {
+                total: 1, distinct_patients: 1, by_status: { confirmed: 1 },
+                series: [{ period: reportRow.created_at.slice(0, 10), count: 1 }], rows: [reportRow],
+            });
         case '/rest/v1/rpc/list_doctor_appointments':
             if (role !== 'doctor') return json(response, {}, 403);
             return json(response, { rows: [appointmentRow], page_size: 50, total: 1 });
