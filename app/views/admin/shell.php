@@ -31,8 +31,7 @@ function renderAdminPortalLayout(array $account, array $page, ?string $name = nu
     $words = preg_split('/\s+/u', $name, 3, PREG_SPLIT_NO_EMPTY) ?: [];
     $initials = mb_strtoupper(implode('', array_map(static fn(string $w): string => mb_substr($w, 0, 1), array_slice($words, 0, 2))));
 
-    return '<link rel="stylesheet" href="/assets/css/patient-feedback.css">' . "\n"
-        . renderDashboardLayout([
+    return renderDashboardLayout([
             'role' => 'admin',
             'className' => 'patient-shell admin-portal-shell',
             'user' => ['name' => $name, 'roleLabel' => 'Administrator', 'initials' => $initials],
@@ -41,7 +40,6 @@ function renderAdminPortalLayout(array $account, array $page, ?string $name = nu
             'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
         ] + $page)
         . "\n" . PatientFlash::renderContainer((string) ($account['id'] ?? '')) . "\n"
-        . '<script defer src="/assets/js/patient-feedback.js"></script>' . "\n"
         . <<<'HTML'
 <script>
 {
