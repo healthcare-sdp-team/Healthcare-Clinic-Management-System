@@ -18,13 +18,7 @@ foreach (['layout/dashboard-layout.php', 'ui/stat-card.php', 'ui/card.php',
     'ui/button.php', 'ui/badge.php', 'ui/table.php'] as $file) {
     ob_start();
     require_once $components . '/' . $file;
-    $output = ob_get_clean();
-    if ($file === 'ui/stat-card.php' && $output !== '') {
-        echo 'KNOWN import output from stat-card.php, hex ' . bin2hex($output) . "\n";
-        check(in_array($output, ["\r\n", "\n"], true), 'stat-card import emits only its known leading line break');
-    } else {
-        check($output === '', "silent import of {$file}");
-    }
+    check(ob_get_clean() === '', "silent import of {$file}");
 }
 
 $assets = renderDashboardAssets('patient', ['table-js', 'patient-css', 'theme', 'table-js']);
@@ -36,6 +30,11 @@ check(strpos($assets, 'lucide.min.js') < strpos($assets, '/assets/js/layout.js')
     && strpos($assets, '/assets/js/layout.js') < strpos($assets, '/assets/js/table.js'), 'scripts follow prerequisite order');
 check(substr_count(renderDashboardAssets('doctor', ['doctor-profile-js', 'doctor-profile-js']),
     '/assets/js/doctor-profile.js') === 1, 'Doctor profile asset key emits once');
+$calendar = renderDashboardAssets('doctor', ['calendar-js', 'doctor-appointments-js', 'calendar-js']);
+check(substr_count($calendar, '/assets/js/calendar.js') === 1
+    && strpos($calendar, '/assets/js/doctor-appointments.js') < strpos($calendar, 'fullcalendar@')
+    && strpos($calendar, 'fullcalendar@') < strpos($calendar, '/assets/js/calendar.js'),
+    'workspace events and calendar dependency load before calendar boot');
 foreach ([['doctor', 'patient-css'], ['patient', 'doctor-profile-js'], ['admin', '/assets/js/table.js'],
     ['receptionist', 'unknown'], ['unsupported', 'theme']] as [$role, $key]) {
     $rejected = false;
