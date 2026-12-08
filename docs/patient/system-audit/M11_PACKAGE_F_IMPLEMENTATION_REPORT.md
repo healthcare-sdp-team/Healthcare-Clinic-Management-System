@@ -1,5 +1,7 @@
 # M11 Package F — Consultation types
 
+**M11.3G hosted status.** F schema only deployed at version 20261217000006. Catalog and eligibility counts are zero. The running Patient flag was observed OFF before and after. [Hosted schema deployment](M11_HOSTED_PACKAGE_F_SCHEMA_DEPLOYMENT_REPORT.md)
+
 ## M11.3F verification
 
 The seven authenticated Patient pages passed in Chrome against disposable GoTrue and PostgREST. The booking form rejected an unsupported type before exposing confirmation. A browser-created typed appointment passed rescheduling, cancellation, history and notification tests. Competing Patient bookings produced one winner. Doctor detail could read the same record but exposed the healthcare-service label under its legacy consultation_type key. Keep the feature flag off pending owner and catalog decisions. See [final pre-deployment verification](M11_FINAL_PRE_DEPLOYMENT_VERIFICATION.md).
