@@ -32,6 +32,7 @@
         inputs.forEach(input => { input.name = input.name.replace("[new]", "[" + index + "]"); });
         index++;
         medicines.append(row);
+        window.lucide?.createIcons();
         inputs[0].focus();
         updateMedicineLimit();
     });
