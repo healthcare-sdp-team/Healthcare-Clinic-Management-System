@@ -25,11 +25,19 @@ function renderDoctorPage(
     }
     if (!array_key_exists('unreadNotifications', $dashboardOptions)) {
         try {
-            $dashboardOptions['unreadNotifications'] = doctorDashboardUnread(doctorDashboardNotificationScope($accountId));
+            $dashboardOptions['unreadNotifications'] = doctorDashboardUnread(['recipient_id' => 'eq.' . $accountId]);
         } catch (SupabaseException) {
-            // The bell can still link to the dashboard when the count is unavailable.
+            // Keep notification navigation available during a count failure.
         }
     }
+    $unread = $dashboardOptions['unreadNotifications'] ?? null;
+    $navigation = (require __DIR__ . '/../../config/navigation.php')['doctor'];
+    $navigation[] = [
+        'id' => 'notifications',
+        'label' => $unread > 0 ? 'Notifications (' . ($unread > 99 ? '99+' : $unread) . ')' : 'Notifications',
+        'url' => '/doctor/notifications.php',
+        'icon' => 'bell',
+    ];
     $workspacePage = in_array($activePage, ['appointments', 'availability', 'consultations'], true);
     $passwordChanged = $_SESSION['password_change_notice'] ?? false;
     unset($_SESSION['password_change_notice']);
@@ -50,7 +58,10 @@ function renderDoctorPage(
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
     <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
-    <?php if ($activePage === 'profile'): ?>
+    <?php if ($activePage === 'notifications'): ?>
+    <link rel="stylesheet" href="/assets/css/doctor-notifications.css">
+    <script defer src="/assets/js/doctor-notifications.js"></script>
+    <?php elseif ($activePage === 'profile'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-profile.css">
     <script defer src="/assets/js/doctor-profile.js"></script>
     <?php elseif ($activePage === 'dashboard'): ?>
@@ -87,7 +98,8 @@ function renderDoctorPage(
     ],
     'profileUrl' => '/doctor/profile.php',
     'settingsUrl' => '/doctor/settings.php',
-    'notificationUrl' => $activePage === 'dashboard' ? '#notifications' : '/doctor/index.php#notifications',
+    'navigation' => $navigation,
+    'notificationUrl' => '/doctor/notifications.php',
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
     'content' => $notice . $content,
 ] + $dashboardOptions) ?>

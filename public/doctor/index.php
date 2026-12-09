@@ -80,7 +80,7 @@ $notifications = $load('notifications', static fn() => availabilityRequest('GET'
     $notificationQuery + ['select' => 'id,title,message,created_at,is_read,reference_id',
         'order' => 'created_at.desc,id.desc', 'limit' => 5]
 )));
-$unread = $notifications === null ? null : $load('unread', static fn() => doctorDashboardUnread($notificationQuery));
+$unread = $load('unread', static fn() => doctorDashboardUnread(['recipient_id' => 'eq.' . $account['id']]));
 
 $name = $profile['full_name'] ?? '';
 ob_start();
