@@ -13,6 +13,7 @@ function renderButton(array $options = []): string
         'blur' => 'none',
         'border' => true,
         'iconLeft' => '',
+        'lucideIcon' => '',
         'iconRight' => '',
         'loading' => false,
         'disabled' => false,
@@ -30,7 +31,7 @@ function renderButton(array $options = []): string
     $allowed = [
         'variant' => [
             'default', 'primary', 'secondary',
-            'ghost', 'danger', 'success', 'outline'
+            'ghost', 'danger', 'success', 'warning', 'outline'
         ],
         'size' => ['small', 'medium', 'large', 'xl'],
         'rounded' => [
@@ -112,6 +113,9 @@ function renderButton(array $options = []): string
         ? '<span class="ui-btn__icon" aria-hidden="true">' .
           $escape($options['iconLeft']) . '</span>'
         : '';
+    if (is_string($options['lucideIcon']) && preg_match('/\A[a-z][a-z0-9-]*\z/', $options['lucideIcon'])) {
+        $leftIcon = '<i class="ui-btn__icon" data-lucide="' . $escape($options['lucideIcon']) . '" aria-hidden="true"></i>';
+    }
 
     $rightIcon = $options['iconRight'] !== ''
         ? '<span class="ui-btn__icon" aria-hidden="true">' .

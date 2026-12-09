@@ -83,8 +83,7 @@ try {
         $appointment = availabilityRpc('get_doctor_appointment_details', ['appointment' => $id]);
         if (!$appointment) {
             http_response_code(404);
-            echo renderCard(['content' => '<h2>Appointment unavailable</h2><p><a href="' . dashboardEscape($url())
-                . '">Back to appointments</a></p>']);
+            echo renderCard(['content' => '<h2>Appointment unavailable</h2>' . renderAppointmentBackLink($url())]);
         } else {
             $history = [];
             $historyError = false;

@@ -78,6 +78,14 @@
     --btn-focus: var(--success);
 }
 
+.ui-btn--warning {
+    --btn-bg: var(--warning);
+    --btn-color: var(--text-primary);
+    --btn-border: var(--warning);
+    --btn-hover: color-mix(in srgb, var(--warning) 82%, var(--text-primary));
+    --btn-focus: var(--warning);
+}
+
 .ui-btn--outline {
     --btn-bg: transparent;
     --btn-color: var(--primary-dark);

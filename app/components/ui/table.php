@@ -57,10 +57,11 @@ function tableActions(mixed $actions, array $row = []): string
         $disabled = ($action['disabled'] ?? false) === true;
         $command = $action['action'] ?? '';
         $variant = $action['variant'] ?? 'secondary';
-        $variant = in_array($variant, ['primary', 'secondary', 'danger', 'outline'], true) ? $variant : 'secondary';
+        $variant = in_array($variant, ['primary', 'secondary', 'danger', 'success', 'warning', 'outline'], true) ? $variant : 'secondary';
+        $hover = ($action['hover'] ?? false) === true ? ' ui-btn--hover' : '';
         $html .= '<span class="ui-table__action' . ($iconOnly ? ' ui-table__action--icon' : '') . '">';
         if ($url !== '' && !$disabled && empty($action['destructive']) && $command === '') {
-            $html .= '<a class="ui-btn ui-btn--small ui-btn--' . $variant . '" href="' . tableEscape($url) . '" aria-label="' . $title . '" title="' . $title . '">' . $icon . ($iconOnly ? '' : $label) . '</a>';
+            $html .= '<a class="ui-btn ui-btn--small ui-btn--' . $variant . $hover . '" href="' . tableEscape($url) . '" aria-label="' . $title . '" title="' . $title . '">' . $icon . ($iconOnly ? '' : $label) . '</a>';
         } elseif ($icon === '' && $title === $label) {
             $html .= renderButton([
                 'text' => $action['label'] ?? 'Action', 'size' => 'small', 'variant' => $variant,
