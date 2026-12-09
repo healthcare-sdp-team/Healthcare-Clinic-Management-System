@@ -370,19 +370,6 @@
     overflow-wrap: anywhere;
 }
 
-.consultation-page .consultation-confirmation {
-    width: min(37rem, calc(100% - 2rem));
-    max-height: calc(100% - 2rem);
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    color: var(--text-primary);
-    box-shadow: var(--shadow-md);
-}
-
-.consultation-page .consultation-confirmation::backdrop { background: rgb(15 23 42 / 55%); }
-.consultation-page .consultation-confirmation > .av-card { border: 0; box-shadow: none; }
 
 @media (max-width: 1170px) {
     .consultation-page .consultation-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

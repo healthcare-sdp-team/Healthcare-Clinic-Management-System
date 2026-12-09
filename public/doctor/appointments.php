@@ -113,4 +113,5 @@ try {
         . '">Reload appointment information</a></p>']);
 }
 
-availabilityShell('doctor', 'appointments', 'Appointments', 'Review your bookings and manage patient attendance.', ob_get_clean(), $error);
+require_once __DIR__ . '/../../app/views/doctor/shell.php';
+renderDoctorWorkspace('appointments', 'Appointments', 'Review your bookings and manage patient attendance.', ob_get_clean(), $error);

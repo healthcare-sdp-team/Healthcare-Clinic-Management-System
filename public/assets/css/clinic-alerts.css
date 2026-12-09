@@ -1,0 +1,36 @@
+.swal2-popup.clinic-alert {
+    font-family: var(--font-sans, sans-serif);
+    color: var(--text-primary, #0f172a);
+    border-radius: 1rem;
+}
+
+.clinic-alert .swal2-title {
+    font-size: var(--font-size-xl, 1.25rem);
+}
+
+.clinic-alert .swal2-html-container {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+[data-alert-panel][hidden],
+[data-alert-feedback][hidden],
+[data-alert-input-wrap][hidden],
+[data-alert-check-wrap][hidden] {
+    display: none !important;
+}
+
+.clinic-alert .swal2-actions {
+    gap: .5rem;
+}
+
+.clinic-alert .swal2-loader {
+    border-color: var(--primary, #2563eb) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .clinic-alert, .clinic-alert * {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+    }
+}

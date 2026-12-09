@@ -26,9 +26,12 @@ ob_start();
 
     <form class="auth-form clinic-login__form password-setup" method="post"
           action="/auth/password-required.php" id="password-setup"
+          data-alert-inline-loading
           data-max-bytes="<?= AuthService::NEW_PASSWORD_MAX_BYTES ?>">
         <?php if ($error !== ''): ?>
-            <p id="password-setup-error" class="clinic-login__error" role="alert" tabindex="-1"><?= authEscape($error) ?></p>
+            <p id="password-setup-error" class="clinic-login__error" role="alert" tabindex="-1"
+               data-alert-feedback="error" data-alert-title="Unable to update password"
+               data-alert-duration="3500"><?= authEscape($error) ?></p>
         <?php endif; ?>
         <input type="hidden" name="csrf" value="<?= authEscape(AuthService::csrf()) ?>">
 
@@ -101,5 +104,6 @@ ob_start();
     <div class="password-setup__logout"><?php authLogoutForm(); ?></div>
 </section>
 <?php
+require __DIR__ . '/../alert-assets.php';
 $authContent = ob_get_clean();
 require __DIR__ . '/split-layout.php';

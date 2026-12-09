@@ -33,7 +33,8 @@ $types = [
 
 ob_start();
 ?>
-<form method="post" action="<?= $actionUrl ?>" data-doctor-notification-action>
+<form method="post" action="<?= $actionUrl ?>" data-alert-loading="Updating notifications…"
+      data-confirm="Mark all notifications as read?" data-confirm-label="Mark all as read">
     <input type="hidden" name="csrf" value="<?= $csrf ?>">
     <input type="hidden" name="action" value="read_all">
     <button class="ui-btn ui-btn--primary ui-btn--rounded-md" type="submit"
@@ -44,7 +45,9 @@ ob_start();
 <div class="doctor-notifications">
     <p class="dd-empty" role="status" data-doctor-notification-loading hidden>Updating notifications…</p>
     <?php if ($feedback !== null): ?>
-        <p class="dd-empty" role="<?= $feedback['success'] ? 'status' : 'alert' ?>"><?= $e($feedback['message']) ?></p>
+        <p class="dd-empty" role="<?= $feedback['success'] ? 'status' : 'alert' ?>"
+           data-alert-feedback="<?= $feedback['success'] ? 'toast' : 'error' ?>"
+           data-alert-title="Unable to update notifications"><?= $e($feedback['message']) ?></p>
     <?php endif; ?>
 
     <?php if ($counts !== null): ?>
@@ -97,7 +100,7 @@ ob_start();
                                        href="/doctor/appointments.php?appointment=<?= $e(rawurlencode($row['reference_id'])) ?>">View Appointment</a>
                                 <?php endif; ?>
                                 <?php if (!$row['is_read']): ?>
-                                    <form method="post" action="<?= $actionUrl ?>" data-doctor-notification-action>
+                                    <form method="post" action="<?= $actionUrl ?>" data-alert-loading="Updating notifications…">
                                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
                                         <input type="hidden" name="action" value="read">
                                         <input type="hidden" name="notification" value="<?= $e($row['id']) ?>">

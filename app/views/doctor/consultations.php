@@ -11,7 +11,7 @@ function doctorConsultationLink(string $label, string $url, string $icon, string
     bool $current = false, bool $cancel = false): string
 {
     return '<a class="ui-btn ui-btn--' . dashboardEscape($variant) . ' consultation-button" href="'
-        . dashboardEscape($url) . '"' . ($current ? ' aria-current="page"' : '') . ($cancel ? ' data-start-cancel' : '')
+        . dashboardEscape($url) . '"' . ($current ? ' aria-current="page"' : '') . ($cancel ? ' data-alert-back' : '')
         . '>' . doctorConsultationIcon($icon) . '<span>' . dashboardEscape($label) . '</span></a>';
 }
 
@@ -151,18 +151,19 @@ function renderDoctorConsultationManagement(): void
 function renderDoctorConsultationStart(array $appointment, string $url, bool $showDialog): void
 {
     ?>
-    <script defer src="/assets/js/doctor-consultations.js"></script>
-    <?php if ($showDialog): ?>
-        <dialog class="consultation-confirmation" aria-labelledby="start-heading" data-start-dialog></dialog>
-    <?php endif; ?>
-    <section class="av-card" aria-labelledby="start-heading" data-start-panel>
+    <section class="av-card" aria-labelledby="start-heading" <?= $showDialog ? 'data-alert-panel' : '' ?>>
         <h2 id="start-heading" class="consultation-heading"><?= doctorConsultationIcon('stethoscope') ?> Start this consultation?</h2>
+        <div data-alert-description hidden>
+            <?= dashboardEscape($appointment['patient'] . ' | ' . $appointment['appointment_code'] . ' | '
+                . doctorAppointmentTime($appointment)->format('j M Y, H:i T')) ?>
+        </div>
         <?php renderDoctorConsultationPatient($appointment, $appointment['clinic']); ?>
-        <p>Starting opens a clinical draft and marks the appointment In Progress.</p>
-        <form method="post" class="consultation-actions consultation-dialog-actions" action="<?= dashboardEscape($url) ?>">
+        <p data-alert-description>Starting opens a clinical draft and marks the appointment In Progress.</p>
+        <form method="post" class="consultation-actions" action="<?= dashboardEscape($url) ?>"
+              data-confirm="Start this consultation?" data-confirm-label="Start consultation" data-alert-loading="Starting consultation…">
             <?php availabilityForm('start', ['version' => $appointment['version']]); ?>
             <?= doctorConsultationLink('Cancel', doctorConsultationUrl(), 'x', cancel: true) ?>
-            <?= renderButton(['text' => 'Confirm Start', 'variant' => 'primary', 'type' => 'submit',
+            <?= renderButton(['text' => 'Start consultation', 'variant' => 'primary', 'type' => 'submit',
                 'lucideIcon' => 'play', 'className' => 'consultation-button']) ?>
         </form>
     </section>
@@ -252,7 +253,6 @@ function renderDoctorConsultationWorkspace(array $appointment, array $consultati
     $original = (int) $version['version_number'] === 1;
     $url = doctorConsultationUrl(['appointment' => $appointment['id'], 'version' => $version['id']]);
     ?>
-    <script defer src="/assets/js/doctor-consultations.js"></script>
     <?php renderDoctorConsultationBack($original ? 'progress' : 'history'); ?>
     <?php renderDoctorConsultationHeader($consultation, $version, false); ?>
     <div class="consultation-workspace">
@@ -311,7 +311,8 @@ function renderDoctorConsultationWorkspace(array $appointment, array $consultati
                     <?= renderButton(['text' => $original ? 'Save Draft' : 'Save Amendment Draft', 'variant' => 'outline',
                         'type' => 'submit', 'name' => 'action', 'value' => 'save', 'lucideIcon' => 'save', 'className' => 'consultation-button']) ?>
                     <button class="ui-btn ui-btn--primary consultation-button" name="action" value="complete" type="submit"
-                        data-confirm="Publish this permanent consultation version?"><?= doctorConsultationIcon('circle-check') ?>
+                        data-confirm="Publish this permanent consultation version?"
+                        data-confirm-label="<?= $original ? 'Complete consultation' : 'Publish amendment' ?>"><?= doctorConsultationIcon('circle-check') ?>
                         <?= $original ? 'Complete Consultation' : 'Publish Amendment' ?>
                     </button>
                     <span role="status" data-consultation-status></span>
@@ -453,7 +454,7 @@ function renderDoctorConsultationDetails(array $appointment, array $consultation
                     <summary class="ui-btn ui-btn--outline consultation-button"><?= doctorConsultationIcon('file-pen-line') ?> Amend Consultation <?= doctorConsultationIcon('chevron-down') ?></summary>
                     <p class="consultation-muted">The published record stays available while you prepare a new version.</p>
                     <form class="consultation-stack" method="post" action="<?= $e(doctorConsultationUrl($query)) ?>"
-                        data-confirm="Create an amendment draft for this consultation?">
+                        data-confirm="Create an amendment draft for this consultation?" data-confirm-label="Create amendment">
                         <?php availabilityForm('amend', ['version' => $version['version_number']]); ?>
                         <label class="consultation-field"><span>Amendment reason <small>Required</small></span>
                             <input name="reason" maxlength="500" required value="<?= $e(availabilityField('reason')) ?>"

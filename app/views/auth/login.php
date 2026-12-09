@@ -6,6 +6,7 @@ $notice = $notice ?? '';
 $email = $email ?? '';
 $showResendVerification = $showResendVerification ?? false;
 $resendCooldownSeconds = $resendCooldownSeconds ?? 0;
+$passwordResetMessage = 'Your password has been updated successfully. You can now sign in using your new password.';
 
 $pageTitle = 'Sign In';
 
@@ -42,12 +43,22 @@ ob_start();
     <form action="/auth/login.php"
           method="post"
           class="auth-form clinic-login__form"
-          id="login-form"
+          id="login-form" data-alert-inline-loading
           novalidate>
 
-        <?php if ($notice !== ''): ?>
+        <?php if (!empty($passwordResetSuccess)): ?>
+            <p class="clinic-login__notice" role="status" data-alert-feedback="success"
+               data-alert-title="Password reset successful" data-alert-duration="3500">
+                <?= authEscape($passwordResetMessage) ?>
+            </p>
+        <?php endif; ?>
+
+        <?php if ($notice !== '' && (empty($passwordResetSuccess) || $notice !== $passwordResetMessage)): ?>
 
             <p class="clinic-login__notice"
+               data-alert-feedback="info"
+               data-alert-title="Sign-in information"
+               data-alert-duration="3500"
                role="status"
                aria-live="polite">
 
@@ -59,7 +70,7 @@ ob_start();
 
         <?php if ($error !== ''): ?>
 
-            <p class="clinic-login__error"
+            <p class="clinic-login__error" data-alert-feedback="error" data-alert-title="Login Failed!" data-alert-duration="3500"
                role="alert"
                aria-live="polite">
 
@@ -219,47 +230,44 @@ ob_start();
 
     </form>
 
-    <?php if ($showResendVerification): ?>
+    <form action="/auth/login.php"
+          method="post"
+          class="clinic-login__resend"
+          id="resend-verification-form" data-alert-inline-loading
+          <?= $showResendVerification ? '' : 'hidden' ?>
+          data-cooldown="<?= (int) $resendCooldownSeconds ?>">
 
-        <form action="/auth/login.php"
-              method="post"
-              class="clinic-login__resend"
-              id="resend-verification-form"
-              data-cooldown="<?= (int) $resendCooldownSeconds ?>">
+        <input type="hidden"
+               name="csrf"
+               value="<?= authEscape(AuthService::csrf()) ?>">
 
-            <input type="hidden"
-                   name="csrf"
-                   value="<?= authEscape(AuthService::csrf()) ?>">
+        <input type="hidden"
+               name="action"
+               value="resend_verification">
 
-            <input type="hidden"
-                   name="action"
-                   value="resend_verification">
+        <input type="hidden"
+               name="email"
+               value="<?= authEscape($email) ?>">
 
-            <input type="hidden"
-                   name="email"
-                   value="<?= authEscape($email) ?>">
+        <?= renderButton([
+            'text' => 'Resend Verification Email',
+            'id' => 'resend-verification-btn',
+            'type' => 'submit',
+            'variant' => 'outline',
+            'size' => 'medium',
+            'fullWidth' => true,
+            'disabled' => $resendCooldownSeconds > 0,
+        ]) ?>
 
-            <?= renderButton([
-                'text' => 'Resend Verification Email',
-                'id' => 'resend-verification-btn',
-                'type' => 'submit',
-                'variant' => 'outline',
-                'size' => 'medium',
-                'fullWidth' => true,
-                'disabled' => $resendCooldownSeconds > 0,
-            ]) ?>
+        <p id="resend-cooldown-text"
+           class="clinic-login__resend-status"
+           aria-live="polite">
+            <?php if ($resendCooldownSeconds > 0): ?>
+                You can request another email in <?= (int) $resendCooldownSeconds ?>s.
+            <?php endif; ?>
+        </p>
 
-            <p id="resend-cooldown-text"
-               class="clinic-login__resend-status"
-               aria-live="polite">
-                <?php if ($resendCooldownSeconds > 0): ?>
-                    You can request another email in <?= (int) $resendCooldownSeconds ?>s.
-                <?php endif; ?>
-            </p>
-
-        </form>
-
-    <?php endif; ?>
+    </form>
 
     <!-- Patient Registration Link -->
 
@@ -302,18 +310,7 @@ ob_start();
 
 <?php
 
+require __DIR__ . '/../alert-assets.php';
 $authContent = ob_get_clean();
-
-if (!empty($passwordResetSuccess)) {
-    $authContent .= '<link rel="stylesheet" href="/assets/css/patient-feedback.css">'
-        . '<script defer src="/assets/js/patient-feedback.js"></script>'
-        . '<script>document.addEventListener("DOMContentLoaded", () => {'
-        . 'window.PatientFeedback?.showModal({'
-        . 'type: "success",'
-        . 'title: "Password Reset Successful",'
-        . 'message: "Your password has been updated successfully. You can now sign in using your new password.",'
-        . 'confirmText: "Back to Login"'
-        . '});});</script>';
-}
 
 require __DIR__ . '/split-layout.php';

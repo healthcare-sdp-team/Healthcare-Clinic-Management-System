@@ -190,4 +190,5 @@ if (ob_get_length() === 0) {
 }
 $content = '<link rel="stylesheet" href="/assets/css/doctor-consultations.css">'
     . '<div class="consultation-page">' . ob_get_clean() . '</div>';
-availabilityShell('doctor', 'consultations', $title, $description, $content, $error);
+require_once __DIR__ . '/../../app/views/doctor/shell.php';
+renderDoctorWorkspace('consultations', $title, $description, $content, $error);

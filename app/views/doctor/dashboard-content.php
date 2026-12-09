@@ -208,7 +208,9 @@ $next = $upcoming[0] ?? null;
 
         <section class="dd-card" id="notifications" aria-labelledby="dd-notifications">
             <h2 id="dd-notifications">Recent notifications</h2>
-            <?php if ($notificationError !== null): ?><p role="alert"><?= $e($notificationError) ?></p><?php endif; ?>
+            <?php if ($notificationError !== null): ?>
+                <p role="alert" data-alert-feedback="error" data-alert-title="Unable to update notifications"><?= $e($notificationError) ?></p>
+            <?php endif; ?>
             <?php if ($notifications === null): ?>
                 <?= $failure('Notifications are temporarily unavailable.') ?>
             <?php elseif (!$notifications): ?>
@@ -227,7 +229,8 @@ $next = $upcoming[0] ?? null;
                                 <?php endif; ?>
                                 <small><?= $notification['is_read'] ? 'Read' : 'Unread' ?></small>
                                 <?php if (!$notification['is_read']): ?>
-                                    <form method="post" action="<?= $e($dashboardUrl . '#notifications') ?>">
+                                    <form method="post" action="<?= $e($dashboardUrl . '#notifications') ?>"
+                                          data-alert-loading="Updating notification…">
                                         <?php availabilityForm('', ['notification' => $notification['id']]); ?>
                                         <?= availabilityButton('Mark as read', 'outline') ?>
                                     </form>

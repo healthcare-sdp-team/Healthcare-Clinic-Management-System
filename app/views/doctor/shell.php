@@ -42,7 +42,7 @@ function renderDoctorPage(
     $passwordChanged = $_SESSION['password_change_notice'] ?? false;
     unset($_SESSION['password_change_notice']);
     $notice = $passwordChanged
-        ? '<p role="status">Your password has been updated successfully.</p>'
+        ? '<p data-alert-feedback="success" data-alert-title="Password updated" role="status">Your password has been updated successfully.</p>'
         : '';
     $content ??= renderCard([
         'content' => '<h2 class="type-card">Coming soon</h2><p>' . dashboardEscape($placeholder) . '</p>',
@@ -58,6 +58,7 @@ function renderDoctorPage(
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
     <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
+    <?php require __DIR__ . '/../alert-assets.php'; ?>
     <?php if ($activePage === 'notifications'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-notifications.css">
     <script defer src="/assets/js/doctor-notifications.js"></script>
@@ -76,7 +77,7 @@ function renderDoctorPage(
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script defer src="/assets/js/layout.js"></script>
     <?php if ($workspacePage): ?>
-    <script defer src="/assets/js/<?= $activePage === 'appointments' ? 'doctor-appointments' : 'availability' ?>.js"></script>
+    <script defer src="/assets/js/doctor-<?= $activePage ?>.js"></script>
     <?php endif; ?>
 </head>
 <body>
@@ -109,4 +110,17 @@ function renderDoctorPage(
 </body>
 </html>
     <?php
+}
+
+function renderDoctorWorkspace(string $page, string $title, string $description, string $content, ?string $error): void
+{
+    $notice = $_SESSION['availability_notice'] ?? '';
+    unset($_SESSION['availability_notice']);
+    $important = in_array($notice, ['Consultation completed.', 'Amendment published.'], true);
+    $feedback = $error !== null
+        ? '<p class="av-message av-error" role="alert" data-alert-feedback="error" data-alert-title="Unable to complete the request">'
+            . dashboardEscape($error) . '</p>'
+        : ($notice ? '<p class="av-message" role="status" data-alert-feedback="' . ($important ? 'success' : 'toast') . '">'
+            . dashboardEscape($notice) . '</p>' : '');
+    renderDoctorPage($page, $title, $description, '', '<div class="av-layout">' . $feedback . $content . '</div>');
 }

@@ -108,7 +108,7 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                 </a>
             <?php endforeach; ?>
         </nav>
-        <form method="get" class="appointment-filters" data-appointment-submit>
+        <form method="get" class="appointment-filters" data-appointment-submit data-alert-loading="Loading appointments…">
             <?php foreach (array_intersect_key($query, array_flip(['view', 'calendarView', 'sort', 'direction', 'pageSize'])) as $key => $value): ?>
                 <input type="hidden" name="<?= $key ?>" value="<?= $escape((string) $value) ?>">
             <?php endforeach; ?>
@@ -252,21 +252,21 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
     </section>
     <?php if (in_array($confirm, $actions, true)):
         $style = doctorAppointmentActionStyles()[$confirm]; ?>
-        <div data-appointment-confirm>
-            <dialog aria-labelledby="appointment-confirm-heading"></dialog>
+        <div data-alert-panel <?= $confirm === 'cancelled' || $confirm === 'no_show' ? 'data-confirm-danger' : '' ?>>
             <section class="av-card appointment-confirm-panel">
                 <h2 id="appointment-confirm-heading"><?= $labels[$confirm] ?></h2>
-                <p><?= $escape($appointment['appointment_code'] . ' | ' . $appointment['patient'] . ' | ' . $dateTime) ?></p>
-                <form method="post" action="<?= $escape($url($target + ['confirm' => $confirm])) ?>" data-appointment-submit>
+                <p data-alert-description><?= $escape($appointment['appointment_code'] . ' | ' . $appointment['patient'] . ' | ' . $dateTime) ?></p>
+                <form method="post" action="<?= $escape($url($target + ['confirm' => $confirm])) ?>"
+                      data-appointment-submit data-alert-loading="Saving appointment change…">
                     <?php availabilityForm($confirm, ['version' => $appointment['version']]); ?>
                     <?php if ($confirm === 'cancelled'): ?>
                         <label>Cancellation reason
-                            <textarea name="reason" rows="3" maxlength="500" required><?= $escape(availabilityField('reason')) ?></textarea>
+                            <textarea name="reason" rows="3" maxlength="500" required data-alert-input="Cancellation reason"><?= $escape(availabilityField('reason')) ?></textarea>
                         </label>
                     <?php endif; ?>
                     <p data-appointment-progress role="status" hidden>Saving appointment change...</p>
                     <div class="appointment-toolbar appointment-action-group">
-                        <a class="ui-btn ui-btn--small ui-btn--default ui-btn--hover" href="<?= $escape($url($target)) ?>" data-appointment-back>Go back</a>
+                        <a class="ui-btn ui-btn--small ui-btn--default ui-btn--hover" href="<?= $escape($url($target)) ?>" data-alert-back>Go back</a>
                         <?= renderButton(['text' => $confirm === 'cancelled' ? 'Confirm cancellation' : $labels[$confirm],
                             'variant' => $style['variant'], 'lucideIcon' => $style['icon'], 'type' => 'submit', 'size' => 'small']) ?>
                     </div>

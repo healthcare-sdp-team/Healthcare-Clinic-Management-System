@@ -1,15 +1,4 @@
 (() => {
-    const startDialog = document.querySelector("[data-start-dialog]");
-    if (startDialog?.showModal) {
-        const panel = document.querySelector("[data-start-panel]");
-        startDialog.append(panel);
-        startDialog.addEventListener("cancel", event => {
-            event.preventDefault();
-            window.location.assign(panel.querySelector("[data-start-cancel]").href);
-        });
-        startDialog.showModal();
-    }
-
     const form = document.querySelector("[data-consultation-editor]");
     if (!form) return;
 
@@ -37,9 +26,12 @@
         updateMedicineLimit();
     });
 
-    medicines.addEventListener("click", event => {
+    medicines.addEventListener("click", async event => {
         const remove = event.target.closest("[data-remove-medicine]");
         if (!remove) return;
+        if (window.ClinicAlerts && !(await ClinicAlerts.confirm(
+            "Remove this medicine from the draft?", "Remove medicine"
+        )).isConfirmed) return;
         remove.closest("[data-medicine]").remove();
         updateMedicineLimit();
         add.focus();
@@ -52,12 +44,32 @@
             form.querySelector("[data-consultation-status]").textContent = "Saving…";
         });
     });
+    document.addEventListener("submit", (event) => {
+        if (!event.defaultPrevented && event.target.matches('form[action="/auth/logout.php"]')) {
+            submitting = true;
+        }
+    });
     window.addEventListener("pageshow", () => {
         submitting = false;
         form.querySelector("[data-consultation-status]").textContent = "";
     });
+    const hasUnsavedChanges = () => form.hasAttribute("data-unsaved") || snapshot() !== initial;
+    document.addEventListener("click", async (event) => {
+        const link = event.target.closest("a[href]");
+        if (!window.ClinicAlerts || !link || link.origin !== location.origin || link.target || link.hasAttribute("download")
+            || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+            || (link.pathname === location.pathname && link.search === location.search)
+            || submitting || !hasUnsavedChanges()) return;
+        event.preventDefault();
+        const result = await ClinicAlerts.confirm("Discard unsaved consultation changes?", "Discard changes", {
+            cancelButtonText: "Keep editing"
+        });
+        if (!result.isConfirmed) return;
+        submitting = true;
+        location.assign(link.href);
+    });
     window.addEventListener("beforeunload", event => {
-        if (submitting || (!form.hasAttribute("data-unsaved") && snapshot() === initial)) return;
+        if (submitting || !hasUnsavedChanges()) return;
         event.preventDefault();
         event.returnValue = "";
     });
