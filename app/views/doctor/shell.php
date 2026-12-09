@@ -55,6 +55,7 @@ function renderDoctorPage(
     <script defer src="/assets/js/doctor-profile.js"></script>
     <?php elseif ($activePage === 'dashboard'): ?>
     <?= renderChartAssets('/assets') ?>
+    <script defer src="/assets/js/table.js"></script>
     <?php elseif ($workspacePage): ?>
     <link rel="stylesheet" href="/assets/css/availability.css">
     <?php if ($activePage !== 'availability'): ?>
