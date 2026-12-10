@@ -527,6 +527,7 @@ const DP_BOOT = () => {
         /* ---------- Picture validation settings ---------- */
 
         const extensions = /\.(jpe?g|png|webp)$/i;
+        const allowedTypes = new Set(input.dataset.allowedImageTypes.split(','));
 
         const limit = 5 * 1024 * 1024;
 
@@ -534,10 +535,7 @@ const DP_BOOT = () => {
             'data-media-live'
         );
 
-        if (
-            live
-            && typeof DataTransfer !== 'function'
-        ) return;
+        const canRestoreSelection = live && typeof DataTransfer === 'function';
 
         let files = [];
 
@@ -548,11 +546,13 @@ const DP_BOOT = () => {
 
         function sync() {
 
-            if (!live) {
+            if (!live || !files.length) {
 
                 input.value = '';
                 return;
             }
+
+            if (!canRestoreSelection) return;
 
             const transfer = new DataTransfer();
 
@@ -668,17 +668,35 @@ const DP_BOOT = () => {
                 return;
             }
 
-            const next = selection;
+            const invalidType = selection.some(({ name, type }) => {
+                const hasSpecificType = type && type !== 'application/octet-stream';
+                return !extensions.test(name) || (hasSpecificType && !allowedTypes.has(type));
+            });
+            if (invalidType) {
+                files = [];
+                input.value = '';
+                render();
+
+                const { invalidFileTitle, invalidFileMessage, invalidFileDuration } = section.dataset;
+                if (status) {
+                    status.textContent = window.ClinicAlerts ? '' : invalidFileMessage;
+                }
+                window.ClinicAlerts?.notify({
+                    icon: 'error',
+                    titleText: invalidFileTitle,
+                    text: invalidFileMessage,
+                    timer: Number(invalidFileDuration),
+                });
+                return;
+            }
 
             if (
 
-                next.length > 1
+                selection.length > 1
 
                 || selection.some(file =>
 
-                    !extensions.test(file.name)
-
-                    || file.size === 0
+                    file.size === 0
 
                     || file.size > limit
                 )
@@ -690,12 +708,16 @@ const DP_BOOT = () => {
                         'Select one JPG, JPEG, PNG or WebP image up to 5 MB.';
                 }
 
+                if (!canRestoreSelection) {
+                    files = [];
+                    render();
+                }
                 sync();
 
                 return;
             }
 
-            files = next;
+            files = selection;
 
             sync();
 

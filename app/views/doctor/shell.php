@@ -64,7 +64,7 @@ function renderDoctorPage(
     <script defer src="/assets/js/doctor-notifications.js"></script>
     <?php elseif ($activePage === 'profile'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-profile.css">
-    <script defer src="/assets/js/doctor-profile.js"></script>
+    <script defer src="/assets/js/doctor-profile.js?v=<?= (int) filemtime(__DIR__ . '/../../../public/assets/js/doctor-profile.js') ?>"></script>
     <?php elseif ($activePage === 'dashboard'): ?>
     <?= renderChartAssets('/assets') ?>
     <script defer src="/assets/js/table.js"></script>
