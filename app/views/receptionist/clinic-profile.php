@@ -64,7 +64,7 @@ receptionPage('clinic', 'Clinic profile', static function (): void {
             <p class="rc-muted">Doctors' schedules must fit within these hours. If one does not, saving is refused and the schedule is named.</p>
             <?php foreach (RECEPTION_DAYS as $day => $label):
                 $period = $hours[(string) $day][0] ?? null; ?>
-                <div class="av-period">
+                <div class="av-period rc-hour">
                     <label class="av-check rc-day"><input type="checkbox" name="open_<?= $day ?>" value="1"<?= $period ? ' checked' : '' ?>> <?= rcE($label) ?></label>
                     <label>Opens <input type="time" name="start_<?= $day ?>" value="<?= rcE($period['start'] ?? '08:00') ?>"></label>
                     <label>Closes <input type="time" name="end_<?= $day ?>" value="<?= rcE($period['end'] ?? '17:00') ?>"></label>

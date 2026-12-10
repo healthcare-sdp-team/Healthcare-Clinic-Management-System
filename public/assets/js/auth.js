@@ -14,11 +14,88 @@ function bindPasswordToggle(button, input, label) {
     });
 }
 
+function postAuthForm(form) {
+    return fetch(form.action, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: new FormData(form),
+        credentials: 'same-origin',
+        redirect: 'error'
+    });
+}
+
 if (passwordToggle && loginForm) {
     bindPasswordToggle(passwordToggle, document.getElementById('password'), 'password');
     const submit = document.getElementById('login-submit');
-    loginForm.addEventListener('submit', () => setButtonLoading(submit));
-    window.addEventListener('pageshow', () => setButtonLoading(submit, false));
+    let submitting = false;
+    let redirecting = false;
+    const showError = (text) => ClinicAlerts.notify({
+        icon: 'error',
+        titleText: 'Login Failed!',
+        text,
+        timer: 3500
+    });
+    const unavailable = 'Sign-in is temporarily unavailable. Try again later.';
+
+    loginForm.addEventListener('submit', async (event) => {
+        if (!window.ClinicAlerts?.notify || !window.fetch) {
+            setButtonLoading(submit);
+            return;
+        }
+        event.preventDefault();
+        if (submitting || redirecting) return;
+
+        submitting = true;
+        setButtonLoading(submit);
+        try {
+            const response = await postAuthForm(loginForm);
+            if (!response.headers.get('Content-Type')?.includes('application/json')) {
+                showError(response.status === 403
+                    ? 'This request expired. Open the sign-in page and try again.'
+                    : unavailable);
+                return;
+            }
+
+            const result = await response.json();
+            if (result.result === 'error') {
+                loginForm.elements.csrf.value = result.csrf;
+                if (resendForm) {
+                    resendForm.elements.csrf.value = result.csrf;
+                    resendForm.elements.email.value = result.email;
+                    resendForm.hidden = !result.showResendVerification;
+                }
+                showError(result.message);
+                return;
+            }
+
+            if (result.result === 'success') {
+                const notification = await ClinicAlerts.notify({
+                    icon: 'success',
+                    titleText: 'Login Successful!',
+                    text: result.fullName ? `Welcome, ${result.fullName}!` : 'Welcome!',
+                    timer: 2000
+                });
+                if (notification.dismiss !== 'timer') return;
+            } else if (result.result !== 'recovery') {
+                showError(unavailable);
+                return;
+            }
+            redirecting = true;
+            window.location.replace(result.destination);
+        } catch {
+            redirecting = false;
+            showError(unavailable);
+        } finally {
+            submitting = false;
+            if (!redirecting) setButtonLoading(submit, false);
+        }
+    });
+    document.getElementById('resend-verification-form')?.addEventListener('submit', (event) => {
+        if (submitting || redirecting) event.preventDefault();
+    });
+    window.addEventListener('pageshow', () => {
+        if (!submitting && !redirecting) setButtonLoading(submit, false);
+    });
 }
 
 const resendForm = document.getElementById('resend-verification-form');
@@ -49,8 +126,8 @@ if (resendForm) {
         }, 1000);
     }
 
-    resendForm.addEventListener('submit', () => {
-        if (resendBtn) {
+    resendForm.addEventListener('submit', (event) => {
+        if (!event.defaultPrevented && resendBtn) {
             setButtonLoading(resendBtn);
         }
     });
@@ -66,11 +143,21 @@ if (passwordSetup) {
     const submit = document.getElementById('password-setup-submit');
     const submitText = submit.querySelector('.ui-btn__text');
     const defaultText = submitText.textContent.trim();
+    const logoutForm = document.querySelector('.password-setup__logout form');
+    const logoutButton = logoutForm?.querySelector('button[type="submit"]');
     const byteLimit = Number(passwordSetup.dataset.maxBytes);
     const encoder = new TextEncoder();
     const rules = Object.fromEntries([...passwordSetup.querySelectorAll('[data-password-rule]')]
         .map(rule => [rule.dataset.passwordRule, rule.querySelector('span')]));
     let pending = false;
+    let completed = false;
+    const unavailable = 'Password setup is temporarily unavailable. Try again later.';
+    const showError = (text) => ClinicAlerts.notify({
+        icon: 'error',
+        titleText: 'Unable to update password',
+        text,
+        timer: 3500
+    });
 
     for (const button of passwordSetup.querySelectorAll('[data-password-toggle]')) {
         bindPasswordToggle(button, document.getElementById(button.dataset.passwordToggle), button.dataset.passwordLabel);
@@ -115,7 +202,7 @@ if (passwordSetup) {
     }
 
     passwordSetup.addEventListener('input', updatePasswordGuidance);
-    passwordSetup.addEventListener('submit', event => {
+    passwordSetup.addEventListener('submit', async (event) => {
         if (pending) {
             event.preventDefault();
             return;
@@ -128,11 +215,66 @@ if (passwordSetup) {
         pending = true;
         submitText.textContent = 'Updating password...';
         setButtonLoading(submit);
+        if (!window.ClinicAlerts?.notify || !window.fetch) return;
+
+        event.preventDefault();
+        setButtonLoading(logoutButton);
+        try {
+            const response = await postAuthForm(passwordSetup);
+            if (!response.headers.get('Content-Type')?.includes('application/json')) {
+                showError(response.status === 401 || response.status === 403
+                    ? 'This session or request expired. Sign in again to continue.'
+                    : unavailable);
+                return;
+            }
+            const result = await response.json();
+            if (!response.ok) {
+                if (result.csrf) {
+                    passwordSetup.elements.csrf.value = result.csrf;
+                    if (logoutForm) logoutForm.elements.csrf.value = result.csrf;
+                }
+                showError(result.message || unavailable);
+                return;
+            }
+            if (!result.destination) {
+                showError(unavailable);
+                return;
+            }
+
+            completed = true;
+            passwordSetup.reset();
+            updatePasswordGuidance();
+            submitText.textContent = 'Password updated';
+            const notification = await ClinicAlerts.notify({
+                icon: 'success',
+                titleText: 'Password Updated Successfully!',
+                text: 'Please log in again using your new password.',
+                timer: 2000
+            });
+            if (notification.dismiss === 'timer') window.location.replace(result.destination);
+        } catch {
+            if (!completed) showError(unavailable);
+        } finally {
+            if (!completed) {
+                pending = false;
+                submitText.textContent = defaultText;
+                setButtonLoading(submit, false);
+                setButtonLoading(logoutButton, false);
+            }
+        }
     });
-    window.addEventListener('pageshow', () => {
+    document.addEventListener('submit', (event) => {
+        if (pending && event.target === logoutForm) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
         pending = false;
         submitText.textContent = defaultText;
         setButtonLoading(submit, false);
+        setButtonLoading(logoutButton, false);
         updatePasswordGuidance();
     });
     updatePasswordGuidance();
