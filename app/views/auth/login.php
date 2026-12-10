@@ -6,7 +6,11 @@ $notice = $notice ?? '';
 $email = $email ?? '';
 $showResendVerification = $showResendVerification ?? false;
 $resendCooldownSeconds = $resendCooldownSeconds ?? 0;
+
 $passwordResetMessage = 'Your password has been updated successfully. You can now sign in using your new password.';
+
+$patientEntry = $patientEntry ?? false;
+$loginAction = $loginAction ?? '/auth/login.php';
 
 $pageTitle = 'Sign In';
 
@@ -40,18 +44,30 @@ ob_start();
 
     </header>
 
-    <form action="/auth/login.php"
+    <form action="<?= authEscape($loginAction) ?>"
           method="post"
           class="auth-form clinic-login__form"
-          id="login-form" data-alert-inline-loading
+          id="login-form"
+          data-alert-inline-loading
           novalidate>
 
+        <!-- Password Reset Success Notification -->
+
         <?php if (!empty($passwordResetSuccess)): ?>
-            <p class="clinic-login__notice" role="status" data-alert-feedback="success"
-               data-alert-title="Password reset successful" data-alert-duration="3500">
+
+            <p class="clinic-login__notice"
+               role="status"
+               data-alert-feedback="success"
+               data-alert-title="Password reset successful"
+               data-alert-duration="3500">
+
                 <?= authEscape($passwordResetMessage) ?>
+
             </p>
+
         <?php endif; ?>
+
+        <!-- Information Notification -->
 
         <?php if ($notice !== '' && (empty($passwordResetSuccess) || $notice !== $passwordResetMessage)): ?>
 
@@ -68,9 +84,14 @@ ob_start();
 
         <?php endif; ?>
 
+        <!-- Login Error Notification -->
+
         <?php if ($error !== ''): ?>
 
-            <p class="clinic-login__error" data-alert-feedback="error" data-alert-title="Login Failed!" data-alert-duration="3500"
+            <p class="clinic-login__error"
+               data-alert-feedback="error"
+               data-alert-title="Login Failed!"
+               data-alert-duration="3500"
                role="alert"
                aria-live="polite">
 
@@ -79,6 +100,8 @@ ob_start();
             </p>
 
         <?php endif; ?>
+
+        <!-- CSRF Protection -->
 
         <input type="hidden"
                name="csrf"
@@ -133,12 +156,16 @@ ob_start();
                     Password
                 </label>
 
-                <a class="clinic-login__link"
-                   href="/auth/forgot-password.php">
+                <?php if (!$patientEntry): ?>
 
-                    Forgot password?
+                    <a class="clinic-login__link"
+                       href="/auth/forgot-password.php">
 
-                </a>
+                        Forgot password?
+
+                    </a>
+
+                <?php endif; ?>
 
             </div>
 
@@ -149,6 +176,7 @@ ob_start();
                      stroke="currentColor"
                      stroke-width="1.6"
                      stroke-linecap="round"
+                     stroke-linejoin="round"
                      aria-hidden="true">
 
                     <rect x="4" y="10"
@@ -230,44 +258,55 @@ ob_start();
 
     </form>
 
-    <form action="/auth/login.php"
-          method="post"
-          class="clinic-login__resend"
-          id="resend-verification-form" data-alert-inline-loading
-          <?= $showResendVerification ? '' : 'hidden' ?>
-          data-cooldown="<?= (int) $resendCooldownSeconds ?>">
+    <!-- Resend Verification Email Form -->
 
-        <input type="hidden"
-               name="csrf"
-               value="<?= authEscape(AuthService::csrf()) ?>">
+    <?php if (!$patientEntry): ?>
 
-        <input type="hidden"
-               name="action"
-               value="resend_verification">
+        <form action="/auth/login.php"
+              method="post"
+              class="clinic-login__resend"
+              id="resend-verification-form"
+              data-alert-inline-loading
+              <?= $showResendVerification ? '' : 'hidden' ?>
+              data-cooldown="<?= (int) $resendCooldownSeconds ?>">
 
-        <input type="hidden"
-               name="email"
-               value="<?= authEscape($email) ?>">
+            <input type="hidden"
+                   name="csrf"
+                   value="<?= authEscape(AuthService::csrf()) ?>">
 
-        <?= renderButton([
-            'text' => 'Resend Verification Email',
-            'id' => 'resend-verification-btn',
-            'type' => 'submit',
-            'variant' => 'outline',
-            'size' => 'medium',
-            'fullWidth' => true,
-            'disabled' => $resendCooldownSeconds > 0,
-        ]) ?>
+            <input type="hidden"
+                   name="action"
+                   value="resend_verification">
 
-        <p id="resend-cooldown-text"
-           class="clinic-login__resend-status"
-           aria-live="polite">
-            <?php if ($resendCooldownSeconds > 0): ?>
-                You can request another email in <?= (int) $resendCooldownSeconds ?>s.
-            <?php endif; ?>
-        </p>
+            <input type="hidden"
+                   name="email"
+                   value="<?= authEscape($email) ?>">
 
-    </form>
+            <?= renderButton([
+                'text' => 'Resend Verification Email',
+                'id' => 'resend-verification-btn',
+                'type' => 'submit',
+                'variant' => 'outline',
+                'size' => 'medium',
+                'fullWidth' => true,
+                'disabled' => $resendCooldownSeconds > 0,
+            ]) ?>
+
+            <p id="resend-cooldown-text"
+               class="clinic-login__resend-status"
+               aria-live="polite">
+
+                <?php if ($resendCooldownSeconds > 0): ?>
+
+                    You can request another email in <?= (int) $resendCooldownSeconds ?>s.
+
+                <?php endif; ?>
+
+            </p>
+
+        </form>
+
+    <?php endif; ?>
 
     <!-- Patient Registration Link -->
 
@@ -310,7 +349,9 @@ ob_start();
 
 <?php
 
+// Load shared SweetAlert2 assets for all login roles.
 require __DIR__ . '/../alert-assets.php';
+
 $authContent = ob_get_clean();
 
 require __DIR__ . '/split-layout.php';

@@ -218,7 +218,6 @@ try {
         </div>
         <section class="av-card" data-availability-calendar
                  data-first-day="<?= $escape($first->format('Y-m-d')) ?>" data-last-day="<?= $escape($last->format('Y-m-d')) ?>">
-            <?= renderCalendarAssets('/assets') ?>
             <?= renderCalendar(['title' => 'Clinic calendar', 'events' => $events, 'initialDate' => $day, 'timeZone' => DOCTOR_CLINIC_TIME_ZONE,
                 'views' => ['dayGridMonth', 'timeGridWeek', 'listWeek'], 'mobileView' => 'listWeek', 'eventClickable' => true]) ?>
         </section>

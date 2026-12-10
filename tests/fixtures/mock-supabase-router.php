@@ -156,5 +156,11 @@ if ($method === 'GET' && $path === '/rest/v1/user_accounts') {
     exit;
 }
 
+if (str_starts_with($path, '/rest/v1/rpc/get_patient_') && str_ends_with($path, '_bundle')) {
+    http_response_code(404);
+    echo json_encode(['code' => 'PGRST202', 'message' => 'Function not yet deployed in mock router', 'path' => $path]);
+    exit;
+}
+
 http_response_code(404);
 echo json_encode(['error' => 'not_found', 'path' => $path]);

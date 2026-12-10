@@ -851,7 +851,7 @@ a.ui-stat-card:focus-visible {
     --table-focus-ring: 0 0 0 3px color-mix(in srgb, var(--primary) 30%, transparent);
     --table-shadow-sm: 0 1px 2px rgba(15, 23, 42, .04);
     --table-shadow-md: 0 12px 28px -18px rgba(15, 23, 42, .22), 0 2px 6px -2px rgba(15, 23, 42, .05);
-    --table-radius: 16px;
+    --table-radius: var(--radius-lg);
 
     position: relative;
     min-width: 0;

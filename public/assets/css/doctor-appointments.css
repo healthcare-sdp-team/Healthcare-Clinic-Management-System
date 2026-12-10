@@ -1,3 +1,13 @@
+.av-layout > section,
+.appointment-stats,
+.appointment-controls,
+.appointment-section-heading,
+.appointment-detail-heading,
+.appointment-detail-grid {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .appointment-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));

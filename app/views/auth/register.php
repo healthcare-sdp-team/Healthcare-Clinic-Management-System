@@ -30,7 +30,11 @@ $values = array_merge([
     'gender' => '',
     'phone' => '',
     'email' => '',
-    'address' => ''
+    'address' => '',
+    'preferred_clinic_id' => '',
+    'preferred_service_id' => '',
+    'appointment_reminders_enabled' => '1',
+    'reminder_lead_hours' => (string) RegistrationService::DEFAULT_REMINDER_LEAD_HOURS,
 ], is_array($values) ? $values : []);
 
 ob_start();
@@ -194,6 +198,8 @@ ob_start();
 
         </div>
 
+        <?php require __DIR__ . '/registration-preferences-fields.php'; ?>
+
         <!-- Password -->
 
         <div class="clinic-login__field">
@@ -291,7 +297,7 @@ ob_start();
         Already have an account?
 
         <a class="clinic-login__link"
-           href="/auth/login.php">
+           href="<?= authEscape(AuthService::PATIENT_LOGIN) ?>">
             Sign In
         </a>
 

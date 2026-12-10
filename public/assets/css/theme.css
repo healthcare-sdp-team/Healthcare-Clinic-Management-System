@@ -18,6 +18,18 @@
     --background: #F8FAFC;
     --surface: #FFFFFF;
 
+    /* Application sidebar and mobile drawer */
+    --sidebar-background: #0F172A;
+    --sidebar-foreground: #F8FAFC;
+    --sidebar-muted: #CBD5E1;
+    --sidebar-icon: #CBD5E1;
+    --sidebar-border: #475569;
+    --sidebar-hover-background: #1E293B;
+    --sidebar-hover-foreground: #FFFFFF;
+    --sidebar-active-background: color-mix(in srgb, var(--primary) 55%, var(--sidebar-background));
+    --sidebar-active-foreground: #FFFFFF;
+    --sidebar-focus: #BFDBFE;
+
     /* Typography */
     --text-primary: #0F172A;
     --text-secondary: #64748B;
@@ -57,7 +69,7 @@
     /* Status Colors */
     --success: #16A34A;
     --success-strong: #15803D;
-    --warning: #F59E0B;
+    --warning: #D97706;
     --danger: #DC2626;
     --info: #0284C7;
     --info-strong: #0369A1;

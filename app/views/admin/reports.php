@@ -369,26 +369,11 @@ function renderAdminReportsPage(): void
     } elseif ($f !== null) {
         $body .= arHeader($f) . '<div class="ar-report" aria-live="polite">' . $content . '</div>' . arDefinitions($f['report']);
     }
+
+    ob_start();
     ?>
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Operational Insights | Healthcare Clinic</title>
-    <link rel="stylesheet" href="/assets/css/theme.css">
-    <link rel="stylesheet" href="/assets/css/components.css">
-    <link rel="stylesheet" href="/assets/css/layout.css">
-    <link rel="stylesheet" href="/assets/css/admin_reports.css">
-    <?= renderChartAssets('/assets') ?>
-    <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
-    <script defer src="/assets/js/layout.js"></script>
-    <script defer src="/assets/js/button.js"></script>
-    <script defer src="/assets/js/table.js"></script>
-</head>
-<body>
 <?= renderDashboardLayout([
-    'role' => 'admin', 'activePage' => 'insights', 'pageTitle' => 'Operational Insights',
+    'role' => 'admin', 'activePage' => 'insights', 'pageTitle' => 'Admin Dashboard', 'headingTitle' => 'Operational Insights',
     'pageDescription' => 'Generate booking, cancellation, clinic activity and service trend reports, and export them as PDF.',
     'className' => 'admin-reports', 'user' => ['roleLabel' => 'System Admin', 'initials' => 'A'],
     'logoutAction' => ['url' => '/auth/logout.php', 'csrf' => AuthService::csrf()],
@@ -396,7 +381,6 @@ function renderAdminReportsPage(): void
 ]) ?>
 <script>
     document.addEventListener("DOMContentLoaded", () => {
-        window.lucide?.createIcons();
         const form = document.getElementById("ar-form");
         if (!form) return;
         const preset = form.elements["range"];
@@ -410,9 +394,8 @@ function renderAdminReportsPage(): void
         });
     });
 </script>
-</body>
-</html>
-    <?php
+<?php
+    echo renderDashboardDocument('admin', 'Operational Insights | Healthcare Clinic', (string) ob_get_clean(), ['admin-reports-css', 'button-js', 'table-js', 'charts-js']);
 }
 
 renderAdminReportsPage();

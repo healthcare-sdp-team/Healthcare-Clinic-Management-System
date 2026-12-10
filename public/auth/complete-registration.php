@@ -44,14 +44,21 @@ if (!$recoveryValid) {
 }
 
 $registration = $registrationService ?? new RegistrationService();
+$preferenceCatalog = $registration->getEligiblePreferenceOptions();
 $error = '';
+$preferenceNotice = '';
 $pendingProfile = $_SESSION['pending_registration'] ?? null;
+$sessionMatches = is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '');
 $values = [
-    'full_name' => (is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '')) ? (string) ($pendingProfile['full_name'] ?? '') : '',
-    'date_of_birth' => (is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '')) ? (string) ($pendingProfile['date_of_birth'] ?? '') : '',
-    'gender' => (is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '')) ? (string) ($pendingProfile['gender'] ?? '') : '',
-    'phone' => (is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '')) ? (string) ($pendingProfile['contact_number'] ?? '') : '',
-    'address' => (is_array($pendingProfile) && ($pendingProfile['user_id'] ?? '') === ($recovery['user_id'] ?? '')) ? (string) ($pendingProfile['address'] ?? '') : '',
+    'full_name' => $sessionMatches ? (string) ($pendingProfile['full_name'] ?? '') : '',
+    'date_of_birth' => $sessionMatches ? (string) ($pendingProfile['date_of_birth'] ?? '') : '',
+    'gender' => $sessionMatches ? (string) ($pendingProfile['gender'] ?? '') : '',
+    'phone' => $sessionMatches ? (string) ($pendingProfile['contact_number'] ?? '') : '',
+    'address' => $sessionMatches ? (string) ($pendingProfile['address'] ?? '') : '',
+    'preferred_clinic_id' => '',
+    'preferred_service_id' => '',
+    'appointment_reminders_enabled' => '1',
+    'reminder_lead_hours' => (string) RegistrationService::DEFAULT_REMINDER_LEAD_HOURS,
 ];
 
 try {
@@ -65,18 +72,53 @@ try {
     exit;
 }
 
+$recoveredPrefs = is_array($verified['pending_preferences'] ?? null)
+    ? $verified['pending_preferences']
+    : ($sessionMatches ? $pendingProfile : null);
+
+if ($method === 'GET') {
+    if (is_array($recoveredPrefs)) {
+        $savedClinic = is_string($recoveredPrefs['preferred_clinic_id'] ?? null) ? strtolower(trim($recoveredPrefs['preferred_clinic_id'])) : '';
+        $savedService = is_string($recoveredPrefs['preferred_service_id'] ?? null) ? strtolower(trim($recoveredPrefs['preferred_service_id'])) : '';
+        $savedReminders = ($recoveredPrefs['appointment_reminders_enabled'] ?? true) ? '1' : '0';
+        $savedLead = isset($recoveredPrefs['reminder_lead_hours']) && $recoveredPrefs['reminder_lead_hours'] !== null
+            ? (string) $recoveredPrefs['reminder_lead_hours']
+            : (string) RegistrationService::DEFAULT_REMINDER_LEAD_HOURS;
+
+        if ($savedClinic !== '' && ($preferenceCatalog['available'] ?? false) === true && !isset($preferenceCatalog['clinics'][$savedClinic])) {
+            $preferenceNotice = 'Your previously selected clinic is no longer available. Please choose another clinic or leave it as No preference.';
+            $savedClinic = '';
+        }
+        if ($savedService !== '' && ($preferenceCatalog['available'] ?? false) === true && !isset($preferenceCatalog['services'][$savedService])) {
+            $preferenceNotice = trim($preferenceNotice . ' Your previously selected consultation type is no longer available. Please choose another or leave it as No preference.');
+            $savedService = '';
+        }
+
+        $values['preferred_clinic_id'] = $savedClinic;
+        $values['preferred_service_id'] = $savedService;
+        $values['appointment_reminders_enabled'] = $savedReminders;
+        $values['reminder_lead_hours'] = $savedLead;
+    } elseif ($verified['pending_preferences'] === null && !$sessionMatches) {
+        $preferenceNotice = 'If you selected appointment preferences on another device, review and confirm them below before completing registration.';
+    }
+}
+
 if ($method === 'POST') {
     AuthService::verifyCsrf();
 
-    foreach ($values as $key => $val) {
+    foreach (['full_name', 'date_of_birth', 'gender', 'phone', 'address', 'preferred_clinic_id', 'preferred_service_id', 'reminder_lead_hours'] as $key) {
         $values[$key] = is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
     }
+    $values['appointment_reminders_enabled'] = isset($_POST['appointment_reminders_enabled']) ? '1' : '0';
 
     try {
-        $profile = $registration->validateProfileFields($values, false);
+        $profile = $registration->validateProfileFields(array_merge($values, [
+            'preferences_submitted' => is_string($_POST['preferences_submitted'] ?? null) ? $_POST['preferences_submitted'] : '1',
+        ]), false, $preferenceCatalog);
         $profile['user_id'] = $verified['user_id'];
         $profile['email'] = $verified['email'];
 
+        $registration->syncRecoveryPreferences($verified['intent_id'], $verified['user_id'], $profile);
         $provisionResult = $registration->provisionAccount($profile);
         unset($_SESSION['registration_recovery']);
 

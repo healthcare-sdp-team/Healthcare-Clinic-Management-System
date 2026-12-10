@@ -28,7 +28,7 @@ $port = (int) $argv[3];
 PHP;
 
 // Simpler: verify Reflection properties & static/instance isolation + loopback HTTP mock server
-$port = 8038;
+$port = 18000 + random_int(1, 500);
 $countFile = sys_get_temp_dir() . '/pat_cache_count_' . getmypid() . '.txt';
 $modeFile = sys_get_temp_dir() . '/pat_cache_mode_' . getmypid() . '.txt';
 file_put_contents($countFile, '0');
@@ -74,8 +74,16 @@ if (str_starts_with(\$uri, '/rest/v1/rpc/update_patient_profile')) {
 http_response_code(404);
 PHP);
 
-$descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-$proc = proc_open("C:\\xampp\\php\\php.exe -S 127.0.0.1:{$port} {$router}", $descriptors, $pipes);
+$devNull = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+$descriptors = [0 => ['pipe', 'r'], 1 => ['file', $devNull, 'w'], 2 => ['file', $devNull, 'w']];
+$proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:{$port}", $router], $descriptors, $pipes);
+if (!is_resource($proc)) {
+    @unlink($countFile);
+    @unlink($modeFile);
+    @unlink($router);
+    fwrite(STDERR, "Could not start the profile cache mock server.\n");
+    exit(1);
+}
 usleep(400000);
 
 try {
@@ -141,14 +149,18 @@ try {
     $emptyRes = $svcEmpty->getProfile();
     assertCheck('CACHE-06: Missing profile returns null cleanly', $emptyRes === null);
 
-    echo "\n=== PAT Profile Cache Security Summary: {$passed} passed, {$failed} failed ===\n";
-    exit($failed > 0 ? 1 : 0);
 } finally {
     foreach ($pipes as $p) {
         if (is_resource($p)) fclose($p);
     }
-    if (is_resource($proc)) proc_terminate($proc);
+    if (is_resource($proc)) {
+        proc_terminate($proc);
+        proc_close($proc);
+    }
     @unlink($countFile);
     @unlink($modeFile);
     @unlink($router);
 }
+
+echo "\n=== PAT Profile Cache Security Summary: {$passed} passed, {$failed} failed ===\n";
+exit($failed > 0 ? 1 : 0);

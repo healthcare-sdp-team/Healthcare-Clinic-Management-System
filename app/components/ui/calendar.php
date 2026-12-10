@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/badge.php';
+require_once __DIR__ . '/../layout/assets.php';
 
 /**
  * Return the deferred Standard bundle and local initializer once per page.
@@ -16,7 +17,7 @@ function renderCalendarAssets(string $assetBase = 'assets'): string
 
     $rendered = true;
     $source = htmlspecialchars(rtrim($assetBase, '/') . '/js/calendar.js', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    return '<script defer src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js"></script>'
+    return '<script defer src="' . DASHBOARD_CALENDAR_LIBRARY . '"></script>'
         . '<script defer src="' . $source . '"></script>';
 }
 

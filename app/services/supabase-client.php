@@ -166,6 +166,58 @@ final class SupabaseClient
         return $result;
     }
 
+    public function provisionPatientAccountWithPreferences(array $payload): array
+    {
+        try {
+            $result = $this->provisioningAdminClient()->request(
+                'POST',
+                '/rest/v1/rpc/provision_patient_account_with_preferences',
+                $payload
+            );
+        } catch (SupabaseException $error) {
+            if (in_array($error->apiCode, ['PGRST202', '42883'], true)) {
+                $hasNonDefaultPreferences = ($payload['p_preferred_clinic_id'] ?? null) !== null
+                    || ($payload['p_preferred_service_id'] ?? null) !== null
+                    || ($payload['p_appointment_reminders_enabled'] ?? true) !== true
+                    || ($payload['p_reminder_lead_hours'] ?? 24) !== 24;
+                if ($hasNonDefaultPreferences) {
+                    throw new SupabaseException(
+                        'Preference-aware provisioning function unavailable.',
+                        503,
+                        $error,
+                        $error->apiCode
+                    );
+                }
+                return $this->provisionPatientAccount([
+                    'p_account_id' => $payload['p_account_id'],
+                    'p_full_name' => $payload['p_full_name'],
+                    'p_date_of_birth' => $payload['p_date_of_birth'],
+                    'p_gender' => $payload['p_gender'],
+                    'p_contact_number' => $payload['p_contact_number'],
+                    'p_address' => $payload['p_address'] ?? '',
+                ]);
+            }
+            throw $error;
+        }
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid provisioning RPC response.', 502);
+        }
+        return $result;
+    }
+
+    public function listEligiblePreferenceOptionsForRegistration(): array
+    {
+        $result = $this->provisioningAdminClient()->request(
+            'POST',
+            '/rest/v1/rpc/list_eligible_preference_options',
+            new stdClass()
+        );
+        if (!is_array($result)) {
+            throw new SupabaseException('Invalid preference options response.', 502);
+        }
+        return $result;
+    }
+
     public function expireStaleRegistrationIntents(string $normalizedEmail): void
     {
         $nowIso = gmdate('Y-m-d\TH:i:s\Z');
@@ -174,40 +226,108 @@ final class SupabaseClient
         $this->provisioningAdminClient()->request('PATCH', $path, ['status' => 'expired']);
     }
 
-    public function createRegistrationIntent(string $intentId, string $normalizedEmail, int $ttlSeconds = 86400): void
-    {
+    public function createRegistrationIntent(
+        string $intentId,
+        string $normalizedEmail,
+        int $ttlSeconds = 86400,
+        ?array $pendingPreferences = null
+    ): void {
         if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)) {
             throw new SupabaseException('Invalid intent identifier.', 400);
         }
         $expiresIso = gmdate('Y-m-d\TH:i:s\Z', time() + $ttlSeconds);
-        $this->provisioningAdminClient()->request('POST', '/rest/v1/patient_registration_intents', [
+        $record = [
             'id' => strtolower($intentId),
             'email_normalized' => $normalizedEmail,
             'status' => 'initiated',
             'expires_at' => $expiresIso,
-        ], null, 'return=minimal');
+        ];
+        if ($pendingPreferences !== null) {
+            $record['pending_preferences'] = $pendingPreferences;
+        }
+        try {
+            $this->provisioningAdminClient()->request(
+                'POST',
+                '/rest/v1/patient_registration_intents',
+                $record,
+                null,
+                'return=minimal'
+            );
+        } catch (SupabaseException $error) {
+            if ($pendingPreferences !== null && in_array($error->apiCode, ['PGRST204', '42703'], true)) {
+                $hasNonDefaultPreferences = ($pendingPreferences['preferred_clinic_id'] ?? null) !== null
+                    || ($pendingPreferences['preferred_service_id'] ?? null) !== null
+                    || ($pendingPreferences['appointment_reminders_enabled'] ?? true) !== true
+                    || ($pendingPreferences['reminder_lead_hours'] ?? 24) !== 24;
+                if ($hasNonDefaultPreferences) {
+                    throw new SupabaseException(
+                        'Registration preference storage unavailable.',
+                        503,
+                        $error,
+                        $error->apiCode
+                    );
+                }
+                unset($record['pending_preferences']);
+                $this->provisioningAdminClient()->request(
+                    'POST',
+                    '/rest/v1/patient_registration_intents',
+                    $record,
+                    null,
+                    'return=minimal'
+                );
+                return;
+            }
+            throw $error;
+        }
     }
 
     public function createPatientAuthUserWithIntent(
         string $email,
         #[SensitiveParameter] string $password,
         string $fullName,
-        string $intentId
+        string $intentId,
+        bool $directRegistration = false
     ): array {
+        $registrationMetadata = [
+            'registration_channel' => 'patient_self_signup',
+            'registration_intent_id' => strtolower($intentId),
+        ];
+        if ($directRegistration) {
+            $registrationMetadata['patient_direct_registration'] = true;
+        }
         $result = $this->provisioningAdminClient()->request('POST', '/auth/v1/admin/users', [
             'email' => $email,
             'password' => $password,
-            'email_confirm' => false,
+            'email_confirm' => $directRegistration,
             'user_metadata' => ['full_name' => $fullName],
-            'app_metadata' => [
-                'registration_channel' => 'patient_self_signup',
-                'registration_intent_id' => strtolower($intentId),
-            ],
+            'app_metadata' => $registrationMetadata,
         ]);
         if (!is_array($result)) {
             throw new SupabaseException('Invalid Auth user creation response.', 502);
         }
         return $result;
+    }
+
+    public function revokeUnusedPatientRegistrationIntent(string $intentId): void
+    {
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . rawurlencode($intentId)
+            . '&status=eq.initiated&auth_user_id=is.null';
+        $this->provisioningAdminClient()->request('PATCH', $path, [
+            'status' => 'revoked',
+            'revoked_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ]);
+    }
+
+    /** Called after password authentication and exact registration metadata checks. */
+    public function renewDirectPatientRegistrationIntent(string $intentId, string $userId): void
+    {
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . rawurlencode($intentId)
+            . '&status=in.(initiated,bound)'
+            . '&expires_at=lte.' . rawurlencode(gmdate('Y-m-d\TH:i:s\Z'))
+            . '&or=(auth_user_id.is.null,auth_user_id.eq.' . rawurlencode($userId) . ')';
+        $this->provisioningAdminClient()->request('PATCH', $path, [
+            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400),
+        ]);
     }
 
     public function bindRegistrationIntent(string $intentId, string $authUserId): void
@@ -222,6 +342,43 @@ final class SupabaseClient
             'status' => 'bound',
             'bound_at' => gmdate('Y-m-d\TH:i:s\Z'),
         ]);
+    }
+
+    public function updateRegistrationIntentPreferences(string $intentId, string $authUserId, array $pendingPreferences): void
+    {
+        if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)
+            || !preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $authUserId)) {
+            throw new SupabaseException('Invalid identifier for intent preferences.', 400);
+        }
+        $nowIso = gmdate('Y-m-d\TH:i:s\Z');
+        $path = '/rest/v1/patient_registration_intents?id=eq.' . strtolower($intentId)
+            . '&status=in.(initiated,bound)'
+            . '&expires_at=gt.' . rawurlencode($nowIso)
+            . '&or=(auth_user_id.is.null,auth_user_id.eq.' . strtolower($authUserId) . ')';
+        try {
+            $rows = $this->provisioningAdminClient()->request(
+                'PATCH',
+                $path,
+                ['pending_preferences' => $pendingPreferences],
+                null,
+                'return=representation'
+            );
+        } catch (SupabaseException $error) {
+            if (in_array($error->apiCode, ['PGRST204', '42703'], true)) {
+                $hasNonDefault = ($pendingPreferences['preferred_clinic_id'] ?? null) !== null
+                    || ($pendingPreferences['preferred_service_id'] ?? null) !== null
+                    || ($pendingPreferences['appointment_reminders_enabled'] ?? true) !== true
+                    || ($pendingPreferences['reminder_lead_hours'] ?? 24) !== 24;
+                if ($hasNonDefault) {
+                    throw new SupabaseException('Registration preference storage unavailable.', 503, $error, $error->apiCode);
+                }
+                return;
+            }
+            throw $error;
+        }
+        if (!is_array($rows) || count($rows) !== 1) {
+            throw new SupabaseException('Registration intent could not be updated.', 409);
+        }
     }
 
     public function sendSignupVerificationEmail(string $email, string $redirectTo): void
@@ -250,16 +407,30 @@ final class SupabaseClient
         if (!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $intentId)) {
             return null;
         }
-        $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&id=eq.'
+        $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at,pending_preferences&id=eq.'
             . strtolower($intentId) . '&limit=1';
-        $rows = $this->provisioningAdminClient()->request('GET', $path);
+        try {
+            $rows = $this->provisioningAdminClient()->request('GET', $path);
+        } catch (SupabaseException $error) {
+            if (!in_array($error->apiCode, ['PGRST204', '42703'], true)) {
+                throw $error;
+            }
+            $fallbackPath = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&id=eq.'
+                . strtolower($intentId) . '&limit=1';
+            $rows = $this->provisioningAdminClient()->request('GET', $fallbackPath);
+        }
         return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
     }
 
-    public function getActiveRegistrationIntentByEmail(string $normalizedEmail): ?array
+    public function getActiveRegistrationIntentByEmail(string $normalizedEmail, ?string $attemptId = null): ?array
     {
+        $stateFilter = '&status=in.(initiated,bound)';
+        // Direct signup may replay a consumed intent from the same server-side attempt.
+        if ($attemptId !== null && preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $attemptId)) {
+            $stateFilter = '&or=(status.in.(initiated,bound),and(status.eq.consumed,id.eq.' . strtolower($attemptId) . '))';
+        }
         $path = '/rest/v1/patient_registration_intents?select=id,auth_user_id,email_normalized,status,expires_at&email_normalized=eq.'
-            . rawurlencode($normalizedEmail) . '&status=in.(initiated,bound)&order=created_at.desc&limit=1';
+            . rawurlencode($normalizedEmail) . $stateFilter . '&order=created_at.desc&limit=1';
         $rows = $this->provisioningAdminClient()->request('GET', $path);
         return is_array($rows) && isset($rows[0]) && is_array($rows[0]) ? $rows[0] : null;
     }
