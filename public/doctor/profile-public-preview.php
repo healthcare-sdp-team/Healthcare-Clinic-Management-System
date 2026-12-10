@@ -55,7 +55,7 @@ try {
         <article class="doctor-profile doctor-preview-page">
 
             <?php /* ---------- Preview banner ---------- */ ?>
-            <div class="doctor-toast doctor-toast--info" role="note">
+            <div class="doctor-preview-notice doctor-preview-notice--info" role="note">
                 <i data-lucide="eye" aria-hidden="true"></i>
                 <span>
                     <strong>Preview only.</strong>

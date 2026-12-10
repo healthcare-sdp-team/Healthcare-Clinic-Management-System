@@ -40,8 +40,8 @@ function renderDoctorPictureManagement(array $profile): string
 
         <?php if ($notice !== null): ?>
             <div role="<?= $notice['success'] ? 'status' : 'alert' ?>"
-                 class="doctor-toast <?= $notice['success'] ? 'doctor-toast--success' : 'doctor-toast--error' ?>">
-                <i data-lucide="<?= $notice['success'] ? 'check-circle-2' : 'alert-circle' ?>" aria-hidden="true"></i>
+                 data-alert-feedback="<?= $notice['success'] ? 'toast' : 'error' ?>"
+                 data-alert-title="Profile picture update">
                 <span><?= dashboardEscape($notice['message']) ?></span>
             </div>
         <?php endif; ?>
@@ -72,7 +72,8 @@ function renderDoctorPictureManagement(array $profile): string
                     </div>
                 <?php else: ?>
                     <form action="/doctor/profile-picture.php" method="post" enctype="multipart/form-data"
-                          class="doctor-picture__form" data-doctor-picture-form data-picture-action="upload">
+                          class="doctor-picture__form" data-doctor-picture-form data-picture-action="upload" data-alert-loading="Uploading profile picture…"
+                          <?= $hasPicture ? 'data-confirm="Replace your current profile picture?" data-confirm-label="Replace picture"' : '' ?>>
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
                         <input type="hidden" name="picture_action" value="picture">
                         <input type="hidden" name="picture_ticket" value="<?= dashboardEscape($_SESSION['doctor_picture_intents']['picture']['operation']) ?>">
@@ -91,11 +92,13 @@ function renderDoctorPictureManagement(array $profile): string
                     <?php if ($hasPicture): ?>
                         <form action="/doctor/profile-picture.php" method="post"
                               class="doctor-picture__form doctor-picture__form--danger"
-                              data-doctor-picture-form data-picture-action="remove">
+                              data-doctor-picture-form data-picture-action="remove" data-alert-loading="Removing profile picture…"
+                              data-confirm="Remove your current profile picture?" data-confirm-label="Remove picture"
+                              data-confirm-danger data-alert-check="confirm_remove">
                             <input type="hidden" name="csrf" value="<?= $csrf ?>">
                             <input type="hidden" name="picture_action" value="remove_picture">
                             <input type="hidden" name="picture_ticket" value="<?= dashboardEscape($_SESSION['doctor_picture_intents']['remove_picture']['operation']) ?>">
-                            <label class="doctor-picture__confirm">
+                            <label class="doctor-picture__confirm" data-alert-check-wrap>
                                 <input type="checkbox" name="confirm_remove" value="1" required>
                                 <span>I confirm I want to remove my current picture</span>
                             </label>

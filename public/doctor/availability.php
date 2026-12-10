@@ -254,11 +254,13 @@ try {
                                 <?= renderBadge(['status' => $appointments[$slot['id']]['status']]) ?>
                             <?php endif; ?>
                             <?php if (in_array($slot['status'], ['available', 'blocked'], true)): ?>
-                                <form method="post" class="av-inline" data-confirm="Change this slot’s booking availability?">
+                                <form method="post" class="av-inline" data-confirm="<?= $slot['status'] === 'blocked' ? 'Make this slot bookable again?' : 'Block this appointment slot?' ?>"
+                                      data-confirm-label="<?= $slot['status'] === 'blocked' ? 'Unblock slot' : 'Block slot' ?>">
                                     <?php availabilityForm('slot', ['slot' => $slot['id'], 'version' => $slot['version'],
                                         'mode' => $slot['status'] === 'blocked' ? 'unblock' : 'block']); ?>
                                     <?php if ($slot['status'] === 'available'): ?>
-                                        <input name="reason" maxlength="200" aria-label="Block reason" placeholder="Block reason">
+                                        <span data-alert-input-wrap><input name="reason" maxlength="200" aria-label="Block reason"
+                                            placeholder="Block reason" data-alert-input="Block reason (optional)"></span>
                                     <?php else: ?><small><?= $escape($slot['blocked_reason'] ?? '') ?></small><?php endif; ?>
                                     <?= availabilityButton($slot['status'] === 'blocked' ? 'Unblock' : 'Block', 'outline') ?>
                                 </form>
@@ -310,7 +312,8 @@ try {
                     <?= renderButton(['text' => 'Save', 'type' => 'submit', 'name' => 'action', 'value' => $kind, 'variant' => 'primary', 'size' => 'small']) ?>
                     <?php if ($exception && $row): ?>
                         <button class="ui-btn ui-btn--outline ui-btn--small" name="action" value="remove"
-                                data-confirm="Remove this exception and restore the usual schedule?">Remove exception</button>
+                                data-confirm="Remove this exception and restore the usual schedule?"
+                                data-confirm-label="Remove exception" data-confirm-danger>Remove exception</button>
                     <?php endif; ?>
                 </div>
             </form>
@@ -378,7 +381,8 @@ try {
             </section>
         <?php endif; ?>
         <?php if ($clinics): ?>
-        <form method="post" class="av-card">
+        <form method="post" class="av-card" data-confirm="Submit this leave request for approval?"
+              data-confirm-label="Submit leave request">
             <?php availabilityForm('leave'); ?>
             <h2>Request clinic leave</h2>
             <p>Pending requests pause new bookings. <a href="/doctor/appointments.php">Review appointments</a> before submitting.</p>
@@ -388,7 +392,7 @@ try {
                 <label>First day <input type="date" name="starts" min="<?= $today->format('Y-m-d') ?>" value="<?= $escape(availabilityField('starts')) ?>" required></label>
                 <label>Last day <input type="date" name="ends" min="<?= $today->format('Y-m-d') ?>" value="<?= $escape(availabilityField('ends')) ?>" required></label>
             </div>
-            <label>Reason <textarea name="reason" maxlength="1000" required><?= $escape(availabilityField('reason')) ?></textarea></label>
+            <label data-alert-input-wrap>Reason <textarea name="reason" maxlength="1000" required data-alert-input="Leave reason"><?= $escape(availabilityField('reason')) ?></textarea></label>
             <?= availabilityButton('Submit for approval') ?>
         </form>
         <?php endif; ?>
@@ -413,7 +417,7 @@ try {
                             <?= $escape($leave['rejection_reason'] ?? '') ?></p>
                     <?php endif; ?>
                     <?php if ($leave['status'] === 'pending'): ?>
-                        <form method="post" data-confirm="Withdraw this pending leave request?">
+                        <form method="post" data-confirm="Withdraw this pending leave request?" data-confirm-label="Withdraw request" data-confirm-danger>
                             <?php availabilityForm('withdraw', ['request' => $leave['id']]); ?><?= availabilityButton('Withdraw request', 'outline') ?>
                         </form>
                     <?php endif; ?>
@@ -425,5 +429,5 @@ try {
     ob_clean();
     $error = availabilityError($failure);
 }
-availabilityShell('doctor', 'availability', 'Availability', 'Manage your schedules, appointment slots and leave across assigned clinics.',
-    ob_get_clean(), $error, ['calendar-js']);
+require_once __DIR__ . '/../../app/views/doctor/shell.php';
+renderDoctorWorkspace('availability', 'Availability', 'Manage your schedules, appointment slots and leave across assigned clinics.', ob_get_clean(), $error);

@@ -5,30 +5,45 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../app/middleware/auth-guard.php';
 require_once __DIR__ . '/../../app/views/auth/shell.php';
 
-if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
+$method = $_SERVER['REQUEST_METHOD'];
+if (!in_array($method, ['GET', 'POST'], true)) {
     header('Allow: GET, POST', true, 405);
     exit;
 }
-$account = requireAccount(allowRestricted: true);
+$async = $method === 'POST' && ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+$respond = static function (array $body, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($body, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+    exit;
+};
+$account = requireAccount(api: $async, allowRestricted: true);
 if (!$account['must_change_password']) {
+    if ($async) {
+        $respond(['message' => 'Password setup is no longer required for this account.'], 409);
+    }
     authRedirect(AuthService::destination($account));
 }
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($method === 'POST') {
     AuthService::verifyCsrf();
     unset($_SESSION['csrf']);
     $reference = bin2hex(random_bytes(8));
     header('X-Clinic-Password-Setup-Reference: ' . $reference);
     try {
         [$current, $new] = AuthService::firstLoginPasswords($_POST);
-        $service = new AuthService(SupabaseClient::fromEnvironment());
-        authRedirect(AuthService::destination($service->changeFirstLoginPassword($current, $new, $reference)));
+        $service = new AuthService(authGuardClient());
+        $service->changeFirstLoginPassword($current, $new, $reference);
+        if ($async) {
+            $respond(['destination' => AuthService::LOGIN]);
+        }
+        authRedirect(AuthService::LOGIN);
     } catch (InvalidArgumentException $failure) {
         http_response_code(422);
         $error = $failure->getMessage();
     } catch (AuthDenied) {
-        if (!isset($_SESSION['auth'])) {
+        if (!$async && !isset($_SESSION['auth'])) {
             authRedirect(AuthService::LOGIN);
         }
         http_response_code(429);
@@ -57,6 +72,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (session_status() !== PHP_SESSION_ACTIVE) {
         AuthService::start();
+    }
+    if ($async) {
+        $respond(['message' => $error, 'csrf' => AuthService::csrf()], http_response_code());
     }
 }
 require __DIR__ . '/../../app/views/auth/password-change.php';

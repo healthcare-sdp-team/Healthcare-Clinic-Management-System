@@ -19,13 +19,18 @@ function doctorDashboardNotificationScope(string $accountId): array
 
 function doctorDashboardUnread(array $scope): int
 {
+    return doctorNotificationCount(['is_read' => 'eq.false'] + $scope);
+}
+
+function doctorNotificationCount(array $scope): int
+{
     $range = null;
     SupabaseClient::fromEnvironment()->request(
-        'HEAD', '/rest/v1/notifications?' . http_build_query($scope + ['select' => 'id', 'is_read' => 'eq.false']),
+        'HEAD', '/rest/v1/notifications?' . http_build_query($scope + ['select' => 'id']),
         null, $_SESSION['auth']['access'], 'count=exact', $range
     );
     if (!is_string($range) || !preg_match('~/([0-9]+)$~D', $range, $matches)) {
-        throw new SupabaseException('Unread notification count unavailable');
+        throw new SupabaseException('Notification count unavailable');
     }
     return (int) $matches[1];
 }

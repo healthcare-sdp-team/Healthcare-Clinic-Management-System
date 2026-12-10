@@ -17,6 +17,27 @@ function doctorAppointmentActionLabels(): array
     return ['confirmed' => 'Confirm appointment', 'cancelled' => 'Cancel appointment', 'no_show' => 'Mark as no-show'];
 }
 
+function doctorAppointmentActionLinks(array $actions, callable $url, array $target, ?string $code = null): array
+{
+    $styles = doctorAppointmentActionStyles();
+    $labels = doctorAppointmentActionLabels();
+    return array_map(static fn(string $action): array => [
+        'label' => $code === null ? $labels[$action] : $styles[$action]['short'],
+        'accessibleLabel' => $labels[$action] . ($code === null ? '' : ' for ' . $code),
+        'url' => $url($target + ['confirm' => $action]),
+        'hover' => true,
+    ] + $styles[$action], $actions);
+}
+
+function doctorAppointmentActionStyles(): array
+{
+    return [
+        'confirmed' => ['short' => 'Confirm', 'variant' => 'success', 'icon' => 'circle-check'],
+        'cancelled' => ['short' => 'Cancel', 'variant' => 'danger', 'icon' => 'circle-x'],
+        'no_show' => ['short' => 'No-show', 'variant' => 'warning', 'icon' => 'user-x'],
+    ];
+}
+
 function doctorAppointmentActions(array $appointment, DateTimeImmutable $now): array
 {
     $status = $appointment['status'];
@@ -73,8 +94,10 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
     natcasesort($optionSets['clinic']);
     natcasesort($optionSets['type']);
     $types = ['status' => 'Status', 'clinic' => 'Clinic', 'type' => 'Consultation type'];
-    renderDoctorAppointmentStatistics($data['statistics']);
     ?>
+    <div class="appointment-summary">
+        <?php renderDoctorAppointmentStatistics($data['statistics']); ?>
+    </div>
     <section class="av-card appointment-controls" aria-label="Appointment views and filters">
         <nav class="appointment-switch" aria-label="Appointment view">
             <?php foreach (['table' => 'Table view', 'calendar' => 'Calendar view'] as $mode => $label): ?>
@@ -85,7 +108,7 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                 </a>
             <?php endforeach; ?>
         </nav>
-        <form method="get" class="appointment-filters" data-appointment-submit>
+        <form method="get" class="appointment-filters" data-appointment-submit data-alert-loading="Loading appointments…">
             <?php foreach (array_intersect_key($query, array_flip(['view', 'calendarView', 'sort', 'direction', 'pageSize'])) as $key => $value): ?>
                 <input type="hidden" name="<?= $key ?>" value="<?= $escape((string) $value) ?>">
             <?php endforeach; ?>
@@ -128,7 +151,7 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
             </div>
         </section>
     <?php endif; ?>
-    <section aria-label="Matching appointments">
+    <section class="appointment-results" aria-label="Matching appointments">
         <div class="appointment-section-heading">
             <h2 class="type-card"><?= $calendar ? $escape(doctorLocalTime($query['date'])->format('l, j F Y')) : 'Appointment records' ?></h2>
             <p><?= number_format($data['total']) ?> matching <?= $data['total'] === 1 ? 'appointment' : 'appointments' ?></p>
@@ -147,14 +170,12 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                 ['key' => 'status', 'label' => 'Status', 'render' => 'doctorAppointmentBadge'],
             ],
             'actions' => static function (array $row) use ($url, $now): array {
-                $actions = [['label' => 'View details', 'accessibleLabel' => 'View details for ' . $row['appointment_code'],
-                    'url' => $url(['appointment' => $row['id']]), 'variant' => 'outline']];
-                foreach (doctorAppointmentActions($row, $now) as $action) {
-                    $actions[] = ['label' => doctorAppointmentActionLabels()[$action],
-                        'accessibleLabel' => doctorAppointmentActionLabels()[$action] . ' for ' . $row['appointment_code'],
-                        'url' => $url(['appointment' => $row['id'], 'confirm' => $action]), 'variant' => 'secondary'];
-                }
-                return $actions;
+                $target = ['appointment' => $row['id']];
+                return [
+                    ['label' => 'View', 'icon' => 'eye', 'accessibleLabel' => 'View appointment details for ' . $row['appointment_code'],
+                        'url' => $url($target), 'variant' => 'primary', 'hover' => true],
+                    ...doctorAppointmentActionLinks(doctorAppointmentActions($row, $now), $url, $target, $row['appointment_code']),
+                ];
             },
             'pagination' => ['enabled' => true, 'currentPage' => $data['page'], 'totalRecords' => $data['total'],
                 'pageSize' => $data['page_size'], 'pageSizeOptions' => [10, 25, 50]],
@@ -165,69 +186,88 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
     <?php
 }
 
-function renderAppointmentFields(array $fields): void
+function renderAppointmentFields(array $fields, array $wide = [], ?string $status = null): void
 {
     ?>
     <dl class="appointment-fields">
         <?php foreach ($fields as $label => $value): ?>
-            <div><dt><?= dashboardEscape($label) ?></dt><dd><?= dashboardEscape($value ?: 'Not recorded') ?></dd></div>
+            <div<?= in_array($label, $wide, true) ? ' class="appointment-field-wide"' : '' ?>>
+                <dt><?= dashboardEscape($label) ?></dt>
+                <dd><?= $label === 'Status' && $status !== null
+                    ? doctorAppointmentBadge($status) : dashboardEscape($value ?: 'Not recorded') ?></dd>
+            </div>
         <?php endforeach; ?>
     </dl>
     <?php
+}
+
+function renderAppointmentBackLink(string $url): string
+{
+    return '<a class="ui-btn ui-btn--small ui-btn--ghost ui-btn--hover appointment-back" href="' . dashboardEscape($url)
+        . '">' . tableIcon('arrow-left') . 'Back to appointments</a>';
 }
 
 function renderDoctorAppointmentDetails(array $appointment, array $care, bool $careError, callable $url, string $confirm, DateTimeImmutable $now): void
 {
     $escape = 'dashboardEscape';
     $start = doctorAppointmentTime($appointment);
-    $dateTime = $start->format('D, j M Y, H:i') . ' - ' . doctorAppointmentTime($appointment, 'appointment_end')->format('H:i T');
+    $date = $start->format('D, j M Y');
+    $time = $start->format('H:i') . '–' . doctorAppointmentTime($appointment, 'appointment_end')->format('H:i');
+    $dateTime = $date . ' · ' . $time . ' (clinic local time)';
     $target = ['appointment' => $appointment['id']];
     $actions = doctorAppointmentActions($appointment, $now);
     $labels = doctorAppointmentActionLabels();
+    $links = doctorAppointmentActionLinks($actions, $url, $target);
+    $consultationUrl = '/doctor/consultations.php?appointment=' . rawurlencode($appointment['id']);
+    if ($appointment['has_consultation']) {
+        $continuing = $appointment['status'] === 'in_progress';
+        $links[] = ['label' => $continuing ? 'Continue consultation' : 'View consultation',
+            'icon' => $continuing ? 'arrow-right' : 'eye', 'variant' => 'primary', 'hover' => true,
+            'url' => $consultationUrl . ($appointment['status'] === 'completed' ? '&view=published' : '')];
+    } elseif ($appointment['status'] === 'confirmed' && $start <= $now) {
+        $links[] = ['label' => 'Start consultation', 'icon' => 'stethoscope', 'variant' => 'primary',
+            'hover' => true, 'url' => $consultationUrl];
+    }
     ?>
-    <a href="<?= $escape($url()) ?>">Back to appointments</a>
-    <section class="av-card">
+    <div class="appointment-detail">
+    <?= renderAppointmentBackLink($url()) ?>
+    <section class="av-card appointment-detail-header">
         <div class="appointment-detail-heading">
             <div>
                 <h2><?= $escape($appointment['appointment_code']) ?></h2>
-                <p><?= $escape($dateTime . ' | ' . $appointment['clinic']) ?></p>
+                <ul class="appointment-metadata">
+                    <li><?= tableIcon('calendar-days') ?><time datetime="<?= $start->format('Y-m-d') ?>"><?= $escape($date) ?></time></li>
+                    <li><?= tableIcon('clock') ?><?= $escape($time) ?> <span>clinic local time</span></li>
+                    <li><?= tableIcon('building-2') ?><?= $escape($appointment['clinic']) ?></li>
+                </ul>
             </div>
             <?= doctorAppointmentBadge($appointment['status']) ?>
         </div>
-        <?php if ($actions): ?>
-            <nav class="appointment-toolbar" aria-label="Appointment actions">
-                <?php foreach ($actions as $action): ?>
-                    <a class="ui-btn ui-btn--small ui-btn--outline" href="<?= $escape($url($target + ['confirm' => $action])) ?>"><?= $labels[$action] ?></a>
-                <?php endforeach; ?>
+        <?php if ($links): ?>
+            <nav class="appointment-toolbar appointment-action-group" aria-label="Appointment actions">
+                <?= tableActions($links) ?>
             </nav>
         <?php endif; ?>
-        <?php if ($appointment['has_consultation']): ?>
-            <a href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?><?= $appointment['status'] === 'completed' ? '&amp;view=published' : '' ?>">
-                <?= $appointment['status'] === 'in_progress' ? 'Continue consultation' : 'View consultation' ?>
-            </a>
-        <?php elseif ($appointment['status'] === 'confirmed' && $start <= $now): ?>
-            <a class="ui-btn ui-btn--small ui-btn--primary"
-                href="/doctor/consultations.php?appointment=<?= $escape($appointment['id']) ?>">Start Consultation</a>
-        <?php endif; ?>
     </section>
-    <?php if (in_array($confirm, $actions, true)): ?>
-        <div data-appointment-confirm>
-            <dialog aria-labelledby="appointment-confirm-heading"></dialog>
+    <?php if (in_array($confirm, $actions, true)):
+        $style = doctorAppointmentActionStyles()[$confirm]; ?>
+        <div data-alert-panel <?= $confirm === 'cancelled' || $confirm === 'no_show' ? 'data-confirm-danger' : '' ?>>
             <section class="av-card appointment-confirm-panel">
                 <h2 id="appointment-confirm-heading"><?= $labels[$confirm] ?></h2>
-                <p><?= $escape($appointment['appointment_code'] . ' | ' . $appointment['patient'] . ' | ' . $dateTime) ?></p>
-                <form method="post" action="<?= $escape($url($target + ['confirm' => $confirm])) ?>" data-appointment-submit>
+                <p data-alert-description><?= $escape($appointment['appointment_code'] . ' | ' . $appointment['patient'] . ' | ' . $dateTime) ?></p>
+                <form method="post" action="<?= $escape($url($target + ['confirm' => $confirm])) ?>"
+                      data-appointment-submit data-alert-loading="Saving appointment change…">
                     <?php availabilityForm($confirm, ['version' => $appointment['version']]); ?>
                     <?php if ($confirm === 'cancelled'): ?>
                         <label>Cancellation reason
-                            <textarea name="reason" rows="3" maxlength="500" required><?= $escape(availabilityField('reason')) ?></textarea>
+                            <textarea name="reason" rows="3" maxlength="500" required data-alert-input="Cancellation reason"><?= $escape(availabilityField('reason')) ?></textarea>
                         </label>
                     <?php endif; ?>
                     <p data-appointment-progress role="status" hidden>Saving appointment change...</p>
-                    <div class="appointment-toolbar">
-                        <a class="ui-btn ui-btn--small ui-btn--ghost" href="<?= $escape($url($target)) ?>" data-appointment-back>Go back</a>
-                        <?= availabilityButton($confirm === 'cancelled' ? 'Confirm cancellation' : $labels[$confirm],
-                            $confirm === 'cancelled' ? 'danger' : 'primary') ?>
+                    <div class="appointment-toolbar appointment-action-group">
+                        <a class="ui-btn ui-btn--small ui-btn--default ui-btn--hover" href="<?= $escape($url($target)) ?>" data-alert-back>Go back</a>
+                        <?= renderButton(['text' => $confirm === 'cancelled' ? 'Confirm cancellation' : $labels[$confirm],
+                            'variant' => $style['variant'], 'lucideIcon' => $style['icon'], 'type' => 'submit', 'size' => 'small']) ?>
                     </div>
                 </form>
             </section>
@@ -236,64 +276,85 @@ function renderDoctorAppointmentDetails(array $appointment, array $care, bool $c
         <p class="av-message" role="status">This action is unavailable for the current appointment.</p>
     <?php endif; ?>
     <div class="appointment-detail-grid">
-        <section class="av-card">
-            <h2>Patient information</h2>
-            <?php renderAppointmentFields(['Patient ID' => $appointment['patient_code'], 'Patient name' => $appointment['patient'],
-                'Date of birth' => $appointment['date_of_birth'], 'Gender' => $appointment['gender'],
-                'Contact number' => $appointment['contact_number']]); ?>
-        </section>
-        <section class="av-card">
-            <h2>Appointment information</h2>
-            <?php renderAppointmentFields([
-                'Appointment ID' => $appointment['appointment_code'], 'Date and time' => $dateTime, 'Clinic' => $appointment['clinic'],
-                'Consultation type' => $appointment['consultation_type'],
-                'Status' => doctorAppointmentStatuses()[$appointment['status']],
-                'Booking source' => ucfirst($appointment['booking_source']),
-                'Booking date' => doctorAppointmentTime($appointment, 'created_at')->format('j M Y, H:i T'),
-                'Reason for visit' => $appointment['booking_reason'],
-            ] + ($appointment['status'] === 'cancelled' ? ['Cancellation reason' => $appointment['cancellation_reason']] : [])); ?>
-        </section>
-        <section class="av-card">
-            <h2>Consultation history</h2>
-            <?php if ($careError): ?><p role="status">Consultation history is currently unavailable.</p>
-            <?php elseif (!$care): ?><p>No previous published consultations are available.</p><?php endif; ?>
-            <?php foreach ($care as $visit): ?>
-                <details class="appointment-history-entry">
-                    <summary><?= $escape($visit['consultation_code'] . ' | ' . doctorAppointmentTime(
-                        $visit, 'published_at')->format('j M Y')) ?></summary>
-                    <?php renderAppointmentFields(['Patient summary' => $visit['patient_summary'], 'Medical advice' => $visit['medical_advice']]); ?>
-                    <?php if ($visit['prescriptions']): ?>
-                        <h3 class="type-card">Prescriptions</h3>
-                        <ul><?php foreach ($visit['prescriptions'] as $item): ?>
-                            <li><?= $escape(implode(' | ', array_filter([$item['medicine_name'], $item['dosage'], $item['frequency'], $item['duration'], $item['instructions']]))) ?></li>
-                        <?php endforeach; ?></ul>
-                    <?php endif; ?>
-                </details>
-            <?php endforeach; ?>
-        </section>
-        <section class="av-card">
-            <h2>Appointment change history</h2>
-            <?php if (!$appointment['history']): ?><p>No changes have been recorded.</p><?php endif; ?>
-            <?php
-            $eventLabels = ['appointment_no_show' => 'Appointment marked as no-show', 'appointment_completed' => 'Consultation completed'];
-            $statuses = doctorAppointmentStatuses();
-            ?>
-            <ol class="appointment-timeline">
-                <?php foreach ($appointment['history'] as $event): ?>
-                    <li>
-                        <strong><?= $escape($eventLabels[$event['action']] ?? ucfirst(str_replace('_', ' ', $event['action']))) ?></strong>
-                        <p><?= $escape(doctorAppointmentTime($event, 'at')->format('j M Y, H:i T')
-                            . ' | ' . ucfirst($event['role'])) ?>
-                            <span title="<?= $escape($event['actor']) ?>"><?= $escape($event['by_me'] ? '(you)' : substr($event['actor'], 0, 8)) ?></span>
-                        </p>
-                        <?php if (isset($statuses[$event['status']])): ?>
-                            <p><?= $escape((isset($statuses[$event['previous']]) ? $statuses[$event['previous']] . ' to ' : '') . $statuses[$event['status']]) ?></p>
+        <div class="appointment-detail-column">
+            <section class="av-card">
+                <h2>Patient information</h2>
+                <?php renderAppointmentFields(['Patient ID' => $appointment['patient_code'], 'Patient name' => $appointment['patient'],
+                    'Date of birth' => $appointment['date_of_birth']
+                        ? doctorAppointmentTime($appointment, 'date_of_birth')->format('j M Y') : null,
+                    'Gender' => $appointment['gender'],
+                    'Contact number' => $appointment['contact_number']]); ?>
+            </section>
+            <section class="av-card">
+                <h2>Consultation history</h2>
+                <?php if ($careError): ?><p class="appointment-empty" role="status">Consultation history is currently unavailable.</p>
+                <?php elseif (!$care): ?><p class="appointment-empty">No previous published consultations are available.</p><?php endif; ?>
+                <?php foreach ($care as $visit): ?>
+                    <details class="appointment-history-entry">
+                        <summary>
+                            <strong><?= $escape($visit['consultation_code']) ?></strong>
+                            <time datetime="<?= $escape(doctorAppointmentTime($visit, 'published_at')->format(DATE_ATOM)) ?>"><?= $escape(doctorAppointmentTime($visit, 'published_at')->format('j M Y')) ?></time>
+                            <?= tableIcon('chevron-down') ?>
+                        </summary>
+                        <div class="appointment-history-body">
+                        <?php renderAppointmentFields(['Patient summary' => $visit['patient_summary'], 'Medical advice' => $visit['medical_advice']],
+                            ['Patient summary', 'Medical advice']); ?>
+                        <?php if ($visit['prescriptions']): ?>
+                            <h3 class="type-card">Prescriptions</h3>
+                            <ul><?php foreach ($visit['prescriptions'] as $item): ?>
+                                <li><?= $escape(implode(' | ', array_filter([$item['medicine_name'], $item['dosage'], $item['frequency'], $item['duration'], $item['instructions']]))) ?></li>
+                            <?php endforeach; ?></ul>
                         <?php endif; ?>
-                        <?php if ($event['reason']): ?><p><?= $escape($event['reason']) ?></p><?php endif; ?>
-                    </li>
+                        </div>
+                    </details>
                 <?php endforeach; ?>
-            </ol>
-        </section>
+            </section>
+        </div>
+        <div class="appointment-detail-column">
+            <section class="av-card">
+                <h2>Appointment information</h2>
+                <?php renderAppointmentFields([
+                    'Appointment ID' => $appointment['appointment_code'], 'Date and time' => $dateTime, 'Clinic' => $appointment['clinic'],
+                    'Consultation type' => $appointment['consultation_type'],
+                    'Status' => doctorAppointmentStatuses()[$appointment['status']],
+                    'Booking source' => ucfirst($appointment['booking_source']),
+                    'Booking date' => doctorAppointmentTime($appointment, 'created_at')->format('j M Y, H:i'),
+                ] + array_filter([
+                    'Reason for visit' => $appointment['booking_reason'],
+                    'Cancellation reason' => $appointment['status'] === 'cancelled' ? $appointment['cancellation_reason'] : null,
+                ], static fn($value) => $value !== null && trim($value) !== ''),
+                    ['Reason for visit', 'Cancellation reason'], $appointment['status']); ?>
+            </section>
+            <section class="av-card">
+                <h2>Appointment change history</h2>
+                <?php if (!$appointment['history']): ?><p class="appointment-empty">No changes have been recorded.</p><?php endif; ?>
+                <?php
+                $eventLabels = ['appointment_no_show' => 'Appointment marked as no-show', 'appointment_completed' => 'Consultation completed'];
+                $statuses = doctorAppointmentStatuses();
+                ?>
+                <ol class="appointment-timeline">
+                    <?php foreach ($appointment['history'] as $event): ?>
+                        <li>
+                            <strong><?= $escape($eventLabels[$event['action']] ?? ucfirst(str_replace('_', ' ', $event['action']))) ?></strong>
+                            <p><time datetime="<?= $escape(doctorAppointmentTime($event, 'at')->format(DATE_ATOM)) ?>"><?= $escape(doctorAppointmentTime($event, 'at')->format('j M Y, H:i')) ?></time>
+                                · <?= $escape(ucfirst($event['role'])) ?>
+                                <span title="<?= $escape($event['actor']) ?>"><?= $escape($event['by_me'] ? '(you)' : substr($event['actor'], 0, 8)) ?></span>
+                            </p>
+                            <?php if (isset($statuses[$event['status']])): ?>
+                                <div class="appointment-status-change">
+                                    <?php if (isset($statuses[$event['previous']])): ?>
+                                        <?= doctorAppointmentBadge($event['previous']) ?> <span>to</span>
+                                    <?php endif; ?>
+                                    <?= doctorAppointmentBadge($event['status']) ?>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($event['reason']): ?><p class="appointment-event-reason"><?= $escape($event['reason']) ?></p><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
+            </section>
+        </div>
+    </div>
     </div>
     <?php
 }

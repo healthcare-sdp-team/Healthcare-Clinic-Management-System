@@ -1,30 +1,393 @@
-.av-layout > section,
-.av-layout > .av-card,
-.av-card > *,
-.av-inline,
-.consultation-workspace,
-.consultation-record,
-.consultation-visit {
-    min-width: 0;
-    max-width: 100%;
+/* Consultation pages share the Doctor shell and the application UI primitives. */
+.dashboard-main:has(.consultation-page) .dashboard-page-heading {
+    margin-bottom: clamp(1rem, 2.5vw, 1.6rem);
 }
 
-.consultation-workspace {
+.dashboard-main:has(.consultation-page) .dashboard-page-heading h1 {
+    font-size: var(--font-size-page);
+    letter-spacing: var(--letter-spacing-heading);
+}
+
+.av-layout:has(> .consultation-page) > .av-message {
+    border-inline-start: 3px solid var(--success);
+    background: color-mix(in srgb, var(--success) 5%, var(--surface));
+}
+
+.av-layout:has(> .consultation-page) > .av-error {
+    border-inline-start-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+}
+
+.consultation-page {
+    --consultation-subtle: color-mix(in srgb, var(--background) 80%, var(--surface));
+    --consultation-control: color-mix(in srgb, var(--text-secondary) 42%, var(--surface));
+    --consultation-space: clamp(.9rem, 2vw, 1.35rem);
+    display: grid;
+    gap: var(--consultation-space);
+    min-width: 0;
+}
+
+.consultation-page .av-card {
+    border-radius: var(--radius-lg);
+    padding: var(--consultation-space);
+    gap: .9rem;
+}
+
+.consultation-page .consultation-muted {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
+.consultation-page :is(.consultation-actions, .consultation-header-row, .consultation-header, .consultation-pagination) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+    align-items: center;
+}
+
+.consultation-page .consultation-header-row,
+.consultation-page .consultation-header,
+.consultation-page .consultation-pagination { justify-content: space-between; }
+
+.consultation-page .consultation-heading {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    min-width: 0;
+    letter-spacing: var(--letter-spacing-heading);
+}
+
+.consultation-page :is(.consultation-heading, .consultation-button, .consultation-tabs, .consultation-empty, .consultation-private) :is(svg, i) {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+}
+
+.consultation-page .consultation-heading > :is(svg, i) {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: .4rem;
+    box-sizing: border-box;
+    border-radius: var(--radius-sm);
+    background: var(--primary-light);
+    color: var(--primary-dark);
+}
+
+.consultation-page .consultation-button {
+    min-height: 2.5rem;
+    max-width: 100%;
+    padding: .45rem .75rem;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-sm);
+    white-space: normal;
+}
+
+.consultation-page .consultation-button.ui-btn--outline {
+    --btn-bg: var(--surface);
+    --btn-border: var(--consultation-control);
+    --btn-hover: var(--primary-light);
+}
+
+.consultation-page :is(a, summary).consultation-button {
+    color: var(--btn-color);
+    text-decoration: none;
+}
+
+.consultation-page .consultation-button:not(:disabled):hover {
+    background: var(--btn-hover);
+    color: var(--btn-color);
+    text-decoration: none;
+}
+
+.consultation-page .consultation-button:not(:disabled):active {
+    box-shadow: inset 0 1px 3px color-mix(in srgb, var(--text-primary) 24%, transparent);
+}
+
+.consultation-page .consultation-button[aria-current="page"] {
+    background: var(--primary-light);
+    border-color: var(--primary);
+}
+
+.consultation-page .consultation-button:disabled {
+    cursor: not-allowed;
+    opacity: .64;
+}
+
+.consultation-page :is(.consultation-button, .consultation-tabs a, input, select, textarea, .ui-table__scroll):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.consultation-page .consultation-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .85rem;
+}
+
+.consultation-page .consultation-stats .ui-stat-card { min-width: 0; }
+
+.consultation-page .consultation-tabs {
+    justify-self: start;
+    padding: .25rem;
+    gap: .25rem;
+}
+
+.consultation-page .consultation-tabs a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 2.5rem;
+}
+
+.consultation-page .consultation-tabs a[aria-current="page"] {
+    box-shadow: inset 0 -2px var(--primary);
+}
+
+.consultation-page .consultation-filters {
+    display: grid;
+    grid-template-columns: minmax(10rem, 1.5fr) repeat(2, minmax(8rem, 1fr)) auto;
+    align-items: end;
+    gap: .75rem;
+}
+
+.consultation-page :is(.consultation-filters, .consultation-field, .consultation-recovery) :is(input, select, textarea) {
+    min-height: 2.5rem;
+    width: 100%;
+    border-color: var(--consultation-control);
+    border-radius: var(--radius-sm);
+    font-weight: var(--font-weight-regular);
+}
+
+.consultation-page input::placeholder { color: var(--text-secondary); opacity: 1; }
+
+.consultation-page .consultation-queue > div { min-width: 0; }
+
+.consultation-page .consultation-queue .ui-table__scroll > table > :is(thead, tbody) > tr > :is(th, td) {
+    padding: .65rem .7rem;
+}
+
+.consultation-page .consultation-queue :is(.consultation-button, .ui-badge, .consultation-scheduled) { white-space: nowrap; }
+
+.consultation-page .consultation-scheduled {
+    display: grid;
+    gap: .12rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.consultation-page .consultation-scheduled strong { font-weight: var(--font-weight-semibold); }
+
+.consultation-page .consultation-pagination {
+    padding-block-start: .75rem;
+    border-block-start: 1px solid var(--border);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
+.consultation-page .consultation-header {
+    border-inline-start: 3px solid var(--primary);
+}
+
+.consultation-page .consultation-header h2 { font-size: var(--font-size-xl); }
+
+.consultation-page .consultation-header .consultation-heading p {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-secondary);
+}
+
+.consultation-page .consultation-amendment-reason {
+    flex-basis: 100%;
+    padding-block-start: .65rem;
+    border-block-start: 1px solid var(--border);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+}
+
+.consultation-page .consultation-amendment-reason strong { margin-inline-end: .5rem; }
+
+.consultation-page .consultation-workspace {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 1rem;
+    gap: var(--consultation-space);
     align-items: start;
 }
-.consultation-stack { display: grid; gap: .75rem; min-width: 0; }
-.consultation-medicine { display: grid; gap: .65rem; margin: 0; }
-.consultation-medicine button, [data-add-medicine] { justify-self: start; }
-.consultation-visit { padding: .55rem 0; border-top: 1px solid var(--border); }
-.consultation-visit summary { margin-bottom: .55rem; }
-.consultation-record dd { white-space: pre-wrap; }
-.consultation-workspace [aria-invalid="true"] { border-color: var(--text-error); }
-.consultation-workspace [aria-invalid="true"] + small { color: var(--text-error); }
-.consultation-confirmation { width: min(36rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--surface); color: var(--text-primary); }
-.consultation-confirmation::backdrop { background: rgb(10 24 35 / 50%); }
+
+.consultation-page .consultation-stack {
+    display: grid;
+    gap: .8rem;
+    min-width: 0;
+}
+
+.consultation-page :is(.consultation-context, [data-start-panel]) .appointment-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem .85rem;
+    margin: 0;
+    padding-block-start: .75rem;
+    border-block-start: 1px solid var(--border);
+}
+
+.consultation-page :is(.consultation-context, [data-start-panel]) .appointment-fields dd {
+    margin: .18rem 0 0;
+    overflow-wrap: anywhere;
+}
+
+.consultation-page .consultation-field > span,
+.consultation-page .consultation-private > p {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .25rem .5rem;
+}
+
+.consultation-page .consultation-field > span > small { font-weight: var(--font-weight-regular); }
+
+.consultation-page .consultation-field textarea { min-height: 4.5rem; }
+
+.consultation-page .consultation-field-error { color: var(--text-error); }
+
+.consultation-page :is(input, textarea)[aria-invalid="true"] { border-color: var(--danger); }
+
+.consultation-page .consultation-private {
+    display: grid;
+    gap: .6rem;
+    padding: .8rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--consultation-subtle);
+}
+
+.consultation-page .consultation-private > p {
+    align-items: center;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+
+.consultation-page .consultation-follow-up { max-width: 20rem; }
+
+.consultation-page .consultation-medicine {
+    display: grid;
+    gap: .7rem;
+    margin: 0;
+    background: var(--consultation-subtle);
+}
+
+.consultation-page .consultation-medicine-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+}
+
+.consultation-page .consultation-medicine-instructions { grid-column: 1 / -1; }
+
+.consultation-page .consultation-remove {
+    --btn-color: var(--text-error);
+    justify-self: start;
+}
+
+.consultation-page .consultation-remove.ui-btn--outline {
+    --btn-hover: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
+.consultation-page .consultation-empty {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .65rem .8rem;
+    background: var(--consultation-subtle);
+    border: 1px dashed var(--consultation-control);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.consultation-page [data-medicines]:not(:has([data-medicine])),
+.consultation-page [data-medicines]:has([data-medicine]) + .consultation-medicine-empty,
+.consultation-page [data-medicine-status]:empty,
+.consultation-page [data-consultation-status]:empty { display: none; }
+
+.consultation-page .consultation-form-footer .consultation-actions,
+.consultation-page .consultation-dialog-actions {
+    justify-content: flex-end;
+    padding-block-start: .8rem;
+    border-block-start: 1px solid var(--border);
+}
+
+.consultation-page :is(.consultation-disclosure, .consultation-visit) > summary {
+    justify-self: start;
+    list-style: none;
+    margin: 0;
+}
+
+.consultation-page :is(.consultation-disclosure, .consultation-visit) > summary::-webkit-details-marker { display: none; }
+.consultation-page :is(.consultation-disclosure, .consultation-visit)[open] > summary { margin-block-end: .65rem; }
+.consultation-page .consultation-disclosure[open] > summary > svg:last-child { transform: rotate(180deg); }
+
+.consultation-page .consultation-visit {
+    padding-block: .65rem;
+    border-block-start: 1px solid var(--border);
+}
+
+.consultation-page .consultation-versions,
+.consultation-page .consultation-record-fields {
+    display: grid;
+    gap: .65rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.consultation-page .consultation-version {
+    display: grid;
+    gap: .4rem;
+    justify-items: start;
+    padding: .7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+}
+
+.consultation-page .consultation-version-current {
+    border-inline-start: 3px solid var(--success);
+    background: var(--consultation-subtle);
+}
+
+.consultation-page .consultation-record-fields > div {
+    border-block-start: 1px solid var(--border);
+    padding-block-start: .65rem;
+}
+
+.consultation-page .consultation-record-fields dt {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+}
+
+.consultation-page .consultation-record-fields dd {
+    margin: .25rem 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+
+@media (max-width: 1170px) {
+    .consultation-page .consultation-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .consultation-page .consultation-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 1000px) {
-    .consultation-workspace { grid-template-columns: minmax(0, 1fr); }
+    .consultation-page .consultation-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 540px) {
+    .consultation-page :is(.consultation-filters, .consultation-medicine-fields) { grid-template-columns: minmax(0, 1fr); }
+    .consultation-page .consultation-tabs { justify-self: stretch; }
+    .consultation-page .consultation-tabs a { flex: 1 1 auto; }
+    .consultation-page .consultation-form-footer .consultation-actions > button { flex: 1 1 12rem; }
+    .consultation-page .consultation-stats .ui-stat-card__layout { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .consultation-page :is(.consultation-button, .ui-stat-card) { transition: none; }
 }

@@ -410,6 +410,10 @@
     gap: .5rem;
 }
 
+.clinic-login__resend[hidden] {
+    display: none;
+}
+
 .clinic-login__resend-status {
     margin: 0;
     text-align: center;

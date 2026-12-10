@@ -186,6 +186,9 @@ try {
         : 'Consultation information is currently unavailable. Please try again.';
 }
 if (ob_get_length() === 0) {
-    echo '<a href="' . dashboardEscape(doctorConsultationUrl()) . '">Back to Consultation Management</a>';
+    renderDoctorConsultationBack();
 }
-availabilityShell('doctor', 'consultations', $title, $description, ob_get_clean(), $error);
+$content = '<link rel="stylesheet" href="/assets/css/doctor-consultations.css">'
+    . '<div class="consultation-page">' . ob_get_clean() . '</div>';
+require_once __DIR__ . '/../../app/views/doctor/shell.php';
+renderDoctorWorkspace('consultations', $title, $description, $content, $error);

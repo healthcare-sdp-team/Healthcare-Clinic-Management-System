@@ -379,7 +379,7 @@ const DP_BOOT = () => {
 
             qualificationList.addEventListener(
                 'click',
-                (event) => {
+                async (event) => {
 
                     const removeButton = event.target.closest(
                         '[data-doctor-remove-qualification]'
@@ -392,6 +392,10 @@ const DP_BOOT = () => {
                     );
 
                     if (!row) return;
+
+                    if (window.ClinicAlerts && !(await ClinicAlerts.confirm(
+                        'Remove this qualification from the profile draft?', 'Remove qualification'
+                    )).isConfirmed) return;
 
                     row.remove();
 
@@ -431,6 +435,18 @@ const DP_BOOT = () => {
             refreshQualifications();
         }
 
+        const snapshot = () => JSON.stringify([...new FormData(form)]);
+        const initial = snapshot();
+        const cancel = form.querySelector('[data-doctor-profile-cancel]');
+        cancel?.addEventListener('click', async (event) => {
+            if (!window.ClinicAlerts || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+                || (snapshot() === initial && !form.querySelector('[data-alert-feedback="error"]'))) return;
+            event.preventDefault();
+            const result = await ClinicAlerts.confirm('Discard unsaved profile changes?', 'Discard changes', {
+                cancelButtonText: 'Keep editing'
+            });
+            if (result.isConfirmed) window.location.assign(cancel.href);
+        });
 
         /* ---------- Profile form submission ---------- */
 
@@ -606,7 +622,11 @@ const DP_BOOT = () => {
 
                     /* ---------- Remove selected picture ---------- */
 
-                    remove.addEventListener('click', () => {
+                    remove.addEventListener('click', async () => {
+
+                        if (window.ClinicAlerts && !(await ClinicAlerts.confirm(
+                            'Remove the selected file?', 'Remove file'
+                        )).isConfirmed) return;
 
                         files.splice(index, 1);
 
@@ -884,29 +904,6 @@ const DP_BOOT = () => {
     });
 
 
-    /* 
-       6. Auto-hide Success Toast Notifications
-        */
-
-    document.querySelectorAll(
-        '.doctor-toast--success[data-doctor-toast]'
-    ).forEach((toast) => {
-
-        setTimeout(() => {
-
-            toast.style.transition =
-                'opacity .3s ease';
-
-            toast.style.opacity = '0';
-
-            setTimeout(() => {
-
-                toast.remove();
-
-            }, 350);
-
-        }, 5000);
-    });
 };
 
 

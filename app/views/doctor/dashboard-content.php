@@ -82,99 +82,101 @@ $next = $upcoming[0] ?? null;
         <?php endif; ?>
     </section>
 
-    <div class="dd-grid">
-        <section class="dd-card" aria-labelledby="dd-today">
-            <header class="dd-heading">
-                <h2 id="dd-today">Today’s appointments</h2>
-                <a href="<?= $e($appointmentPath) ?>">View all appointments</a>
-            </header>
-            <?php if ($appointments === null): ?>
-                <?= $failure('Today’s appointments are temporarily unavailable.') ?>
-            <?php elseif (!$appointments['rows']): ?>
-                <p class="dd-empty">No appointments scheduled for today.</p>
+    <section class="dd-card dd-table-full" aria-labelledby="dd-today">
+        <header class="dd-heading">
+            <h2 id="dd-today">Today’s appointments</h2>
+            <a href="<?= $e($appointmentPath) ?>">View all appointments</a>
+        </header>
+        <?php if ($appointments === null): ?>
+            <?= $failure('Today’s appointments are temporarily unavailable.') ?>
+        <?php else: ?>
+            <?= renderTable([
+                'id' => 'dashboard-today', 'title' => 'Today’s appointments', 'rows' => $appointments['rows'],
+                'header' => false, 'footer' => true,
+                'size' => 'small', 'variant' => 'minimal',
+                'emptyState' => ['title' => 'No appointments scheduled for today.', 'description' => ''],
+                'columns' => [
+                    ['key' => 'appointment_code', 'label' => 'Appointment ID'],
+                    ['key' => 'patient', 'label' => 'Patient'],
+                    ['key' => 'appointment_start', 'label' => 'Time', 'render' => static fn($value, $row) => $e($time($row))],
+                    ['key' => 'clinic', 'label' => 'Clinic'],
+                    ['key' => 'consultation_type', 'label' => 'Consultation type'],
+                    ['key' => 'status', 'label' => 'Status', 'render' => $badge],
+                ],
+                'actions' => static fn(array $row): array => [[
+                    'label' => 'View details', 'accessibleLabel' => 'View appointment ' . $row['appointment_code'],
+                    'url' => $detailUrl($row), 'variant' => 'outline',
+                ]],
+                'pagination' => [
+                    'enabled' => true,
+                    'pageSize' => 5,
+                    'pageSizeOptions' => [5],
+                ],
+            ]) ?>
+        <?php endif; ?>
+    </section>
+
+    <div class="dd-grid dd-grid--split">
+        <section class="dd-card" aria-labelledby="dd-next">
+            <h2 id="dd-next">Next appointment</h2>
+            <?php if ($upcoming === null): ?>
+                <?= isset($errors['upcoming']) ? $failure('The next appointment is temporarily unavailable.')
+                    : '<p class="dd-empty">Upcoming bookings require a doctor profile.</p>' ?>
+            <?php elseif ($next === null): ?>
+                <p class="dd-empty">No upcoming appointment.</p>
             <?php else: ?>
-                <?= renderTable([
-                    'id' => 'dashboard-today', 'title' => 'Today’s appointments', 'rows' => $appointments['rows'],
-                    'header' => false, 'footer' => false,
-                    'size' => 'small', 'variant' => 'minimal',
-                    'columns' => [
-                        ['key' => 'appointment_code', 'label' => 'Appointment ID'],
-                        ['key' => 'patient', 'label' => 'Patient'],
-                        ['key' => 'appointment_start', 'label' => 'Time', 'render' => static fn($value, $row) => $e($time($row))],
-                        ['key' => 'clinic', 'label' => 'Clinic'],
-                        ['key' => 'consultation_type', 'label' => 'Consultation type'],
-                        ['key' => 'status', 'label' => 'Status', 'render' => $badge],
-                    ],
-                    'actions' => static fn(array $row): array => [[
-                        'label' => 'View details', 'accessibleLabel' => 'View appointment ' . $row['appointment_code'],
-                        'url' => $detailUrl($row), 'variant' => 'outline',
-                    ]],
-                ]) ?>
+                <div class="dd-next">
+                    <span class="dd-icon"><i data-lucide="user-round" aria-hidden="true"></i></span>
+                    <div><strong><?= $e($next['patient']) ?></strong><small><?= $e($next['appointment_code']) ?></small></div>
+                    <?= $badge($next['status']) ?>
+                </div>
+                <dl class="dd-meta">
+                    <div><dt>Date</dt><dd><?= $e(doctorAppointmentTime($next)->format('D, j M Y')) ?></dd></div>
+                    <div><dt>Time</dt><dd><?= $e($time($next)) ?></dd></div>
+                    <div><dt>Clinic</dt><dd><?= $e($next['clinic']) ?></dd></div>
+                    <div><dt>Consultation</dt><dd><?= $e($next['consultation_type']) ?></dd></div>
+                </dl>
+                <a class="ui-btn ui-btn--primary ui-btn--small" href="<?= $e($detailUrl($next)) ?>">View appointment details</a>
             <?php endif; ?>
         </section>
 
-        <div class="dd-stack">
-            <section class="dd-card" aria-labelledby="dd-next">
-                <h2 id="dd-next">Next appointment</h2>
-                <?php if ($upcoming === null): ?>
-                    <?= isset($errors['upcoming']) ? $failure('The next appointment is temporarily unavailable.')
-                        : '<p class="dd-empty">Upcoming bookings require a doctor profile.</p>' ?>
-                <?php elseif ($next === null): ?>
-                    <p class="dd-empty">No upcoming appointment.</p>
-                <?php else: ?>
-                    <div class="dd-next">
-                        <span class="dd-icon"><i data-lucide="user-round" aria-hidden="true"></i></span>
-                        <div><strong><?= $e($next['patient']) ?></strong><small><?= $e($next['appointment_code']) ?></small></div>
-                        <?= $badge($next['status']) ?>
+        <section class="dd-card" aria-labelledby="dd-availability">
+            <header class="dd-heading">
+                <h2 id="dd-availability">Availability</h2>
+                <a href="/doctor/availability.php">Manage availability</a>
+            </header>
+            <?php if ($schedules === null): ?>
+                <?= isset($errors['availability']) ? $failure('Your availability is temporarily unavailable.')
+                    : '<p class="dd-empty">Availability requires a doctor profile.</p>' ?>
+            <?php elseif (!$schedules): ?>
+                <p class="dd-empty">No schedule configured. There are no active clinic assignments.</p>
+            <?php endif; ?>
+            <?php foreach ($schedules ?? [] as $clinic): ?>
+                <article class="dd-clinic">
+                    <div class="dd-heading">
+                        <h3><?= $e($clinic['name']) ?></h3>
+                        <?= renderBadge(['label' => $clinic['status'], 'color' => match ($clinic['status']) {
+                            'Scheduled' => 'success', 'On leave' => 'warning', default => 'neutral',
+                        }, 'size' => 'small']) ?>
                     </div>
-                    <dl class="dd-meta">
-                        <div><dt>Date</dt><dd><?= $e(doctorAppointmentTime($next)->format('D, j M Y')) ?></dd></div>
-                        <div><dt>Time</dt><dd><?= $e($time($next)) ?></dd></div>
-                        <div><dt>Clinic</dt><dd><?= $e($next['clinic']) ?></dd></div>
-                        <div><dt>Consultation</dt><dd><?= $e($next['consultation_type']) ?></dd></div>
+                    <p class="dd-muted"><?= $e($clinic['date']) ?> · <?= $e($clinic['timezone']) ?></p>
+                    <p><?= $clinic['hours']
+                        ? $e(availabilityTimes(array_map(static fn(array $shift): array => [
+                            'start' => $shift['start_time'], 'end' => $shift['end_time'],
+                        ], $clinic['hours'])))
+                        : 'No working hours scheduled.' ?></p>
+                    <dl class="dd-slots">
+                        <?php foreach ($clinic['counts'] as $status => $count): ?>
+                            <div><dt><?= $e(ucfirst($status)) ?></dt><dd><?= $count ?></dd></div>
+                        <?php endforeach; ?>
                     </dl>
-                    <a class="ui-btn ui-btn--primary ui-btn--small" href="<?= $e($detailUrl($next)) ?>">View appointment details</a>
-                <?php endif; ?>
-            </section>
-
-            <section class="dd-card" aria-labelledby="dd-availability">
-                <header class="dd-heading">
-                    <h2 id="dd-availability">Availability</h2>
-                    <a href="/doctor/availability.php">Manage availability</a>
-                </header>
-                <?php if ($schedules === null): ?>
-                    <?= isset($errors['availability']) ? $failure('Your availability is temporarily unavailable.')
-                        : '<p class="dd-empty">Availability requires a doctor profile.</p>' ?>
-                <?php elseif (!$schedules): ?>
-                    <p class="dd-empty">No schedule configured. There are no active clinic assignments.</p>
-                <?php endif; ?>
-                <?php foreach ($schedules ?? [] as $clinic): ?>
-                    <article class="dd-clinic">
-                        <div class="dd-heading">
-                            <h3><?= $e($clinic['name']) ?></h3>
-                            <?= renderBadge(['label' => $clinic['status'], 'color' => match ($clinic['status']) {
-                                'Scheduled' => 'success', 'On leave' => 'warning', default => 'neutral',
-                            }, 'size' => 'small']) ?>
-                        </div>
-                        <p class="dd-muted"><?= $e($clinic['date']) ?> · <?= $e($clinic['timezone']) ?></p>
-                        <p><?= $clinic['hours']
-                            ? $e(availabilityTimes(array_map(static fn(array $shift): array => [
-                                'start' => $shift['start_time'], 'end' => $shift['end_time'],
-                            ], $clinic['hours'])))
-                            : 'No working hours scheduled.' ?></p>
-                        <dl class="dd-slots">
-                            <?php foreach ($clinic['counts'] as $status => $count): ?>
-                                <div><dt><?= $e(ucfirst($status)) ?></dt><dd><?= $count ?></dd></div>
-                            <?php endforeach; ?>
-                        </dl>
-                        <?php if (!$clinic['counts']['available']): ?><p class="dd-muted">No available slots remain.</p><?php endif; ?>
-                    </article>
-                <?php endforeach; ?>
-            </section>
-        </div>
+                    <?php if (!$clinic['counts']['available']): ?><p class="dd-muted">No available slots remain.</p><?php endif; ?>
+                </article>
+            <?php endforeach; ?>
+        </section>
     </div>
 
-    <div class="dd-grid">
+    <div class="dd-grid dd-grid--split">
         <section class="dd-card" aria-labelledby="dd-upcoming">
             <header class="dd-heading"><h2 id="dd-upcoming">Upcoming appointments</h2><a href="<?= $e($appointmentPath) ?>">View all</a></header>
             <?php if ($upcoming === null): ?>
@@ -206,7 +208,9 @@ $next = $upcoming[0] ?? null;
 
         <section class="dd-card" id="notifications" aria-labelledby="dd-notifications">
             <h2 id="dd-notifications">Recent notifications</h2>
-            <?php if ($notificationError !== null): ?><p role="alert"><?= $e($notificationError) ?></p><?php endif; ?>
+            <?php if ($notificationError !== null): ?>
+                <p role="alert" data-alert-feedback="error" data-alert-title="Unable to update notifications"><?= $e($notificationError) ?></p>
+            <?php endif; ?>
             <?php if ($notifications === null): ?>
                 <?= $failure('Notifications are temporarily unavailable.') ?>
             <?php elseif (!$notifications): ?>
@@ -225,7 +229,8 @@ $next = $upcoming[0] ?? null;
                                 <?php endif; ?>
                                 <small><?= $notification['is_read'] ? 'Read' : 'Unread' ?></small>
                                 <?php if (!$notification['is_read']): ?>
-                                    <form method="post" action="<?= $e($dashboardUrl . '#notifications') ?>">
+                                    <form method="post" action="<?= $e($dashboardUrl . '#notifications') ?>"
+                                          data-alert-loading="Updating notification…">
                                         <?php availabilityForm('', ['notification' => $notification['id']]); ?>
                                         <?= availabilityButton('Mark as read', 'outline') ?>
                                     </form>
