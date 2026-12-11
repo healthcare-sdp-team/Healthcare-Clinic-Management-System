@@ -21,14 +21,14 @@ function m14Assert(bool $cond, string $label): void
     }
 }
 
-// 1. Verify Patient-scoped design tokens & dark navy sidebar in patient.css
+// 1. Verify Patient-scoped design tokens & shared sidebar alignment in patient.css + theme.css
 $css = file_get_contents(__DIR__ . '/../public/assets/css/patient.css');
 $themeCss = (string) file_get_contents(__DIR__ . '/../public/assets/css/theme.css');
 $feedbackCss = (string) file_get_contents(__DIR__ . '/../public/assets/css/patient-feedback.css');
-m14Assert(is_string($css) && str_contains($css, '--pat-sidebar: #102a43;') && str_contains($css, 'background: var(--pat-sidebar);'), 'M14-CSS-01: Approved Patient navy sidebar token is used');
+m14Assert(is_string($css) && str_contains($themeCss, '--sidebar-background: var(--surface);') && str_contains($css, '.dashboard.patient-shell'), 'M14-CSS-01: Approved shared sidebar surface token is preserved in patient-shell');
 m14Assert(str_contains($css, '--pat-primary: var(--primary);') && str_contains($themeCss, '--primary: #2563EB;'), 'M14-CSS-02: Patient primary resolves to the approved theme blue');
-m14Assert(str_contains($css, '--pat-success: #16a34a;') && str_contains($css, 'var(--pat-success)'), 'M14-CSS-03: Patient success styling uses its approved status token');
-m14Assert(str_contains($css, '.patient-shell .dashboard-sidebar'), 'M14-CSS-04: Sidebar override scoped strictly to .patient-shell');
+m14Assert(str_contains($css, '--pat-success: var(--success);') && str_contains($themeCss, '--success: #16A34A;') && str_contains($css, 'var(--pat-success)'), 'M14-CSS-03: Patient success styling uses its approved status token');
+m14Assert(str_contains($css, '.patient-shell .dashboard-topbar') && preg_match('/^\s*\.dashboard-sidebar\b/m', $css) !== 1, 'M14-CSS-04: Patient layout overrides scoped strictly to .patient-shell');
 m14Assert(str_contains($feedbackCss, '.patient-nav-progress.is-active') && str_contains($feedbackCss, '.patient-nav-progress.is-done'), 'M15-CSS-05: Navigation progress has visible active and completion states');
 m14Assert(preg_match('/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.patient-nav-progress\.is-active[^}]*transition:\s*none;/s', $feedbackCss) === 1, 'M14-CSS-06: Reduced motion disables navigation feedback transitions');
 
