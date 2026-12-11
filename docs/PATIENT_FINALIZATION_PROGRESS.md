@@ -70,5 +70,38 @@
   - `SUP004`: `type='system'`, `category='inquiry'`, `clinic_id=null`, `status='open'`, `subject='RC-TEST system question'`, `message_count=0`, `event_count=0`.
 - **Patient Support Source:** Clean and canonical (`submit_support_request` RPC, `support_submissions`, `support_messages`, `list_patient_support_status_history` RPC, `notifications.php` `support_submission` link). No Patient-owned defects found (`tests/pat-req-14-inbox-navigation.php` 12/12 PASS; `tests/m14-m15-ui-and-perf.php` 20/20 PASS).
 
+## AG03-SUP-FINAL Support Integration Verification (2026-12-11)
+- **`SUP008` Live System Inquiry Reconciliation (`xkpikqcytpfjezzgaxgf`, `EXIT: 0`):**
+  - `support_submissions`: `reference='SUP008'`, `subject='PSI04 Synthetic System Inquiry'`, `type='system'`, `category='inquiry'`, `clinic_id=null`, `status='open'`, `created_at='2026-12-11 10:32:25.253623+05:30'`, `message_count=0`, `event_count=0`, `resolved_at=null` (Admin reply & resolution pending).
+  - `notifications`: `type='support_submission_new'`, `reference_type='support_submission'`, `title='New support inquiry'`, `recipient_role='admin'`, `is_read=false`, `created_at='2026-12-11 10:32:25.253623+05:30'`.
+- **`PSI04 Synthetic Clinic Inquiry`:** `0` rows (unconsumed; ready for `Batticaloa Medical Centre`).
+- **Receptionist Support RPCs (`pg_proc` `EXIT: 0`):** `reception_list_inquiries`, `reception_inquiry_detail`, `reception_reply_inquiry`, `reception_update_inquiry` all deployed and used by `app/views/receptionist/inquiries.php` & `inquiry.php`.
+- **Fresh Regression:** `tests/pat-req-14-inbox-navigation.php` 12/12 PASS; `tests/m14-m15-ui-and-perf.php` 20/20 PASS; `php -l` 6/6 support files PASS.
+
+## AG04 Final Verification & Sign-Off (2026-12-11)
+- **User-Confirmed Manual Acceptance:** Project operator confirmed manual functional and integration testing of the Patient module and required cross-role workflows passed.
+- **Hosted Support Reconciliation (`xkpikqcytpfjezzgaxgf`, `EXIT: 0`):**
+  - Baseline comparison (vs `7` submissions, `2` messages, `11` status events, `13` notifications): now `8` submissions (+1 `SUP008`), `2` messages (+0), `11` status events (+0), `14` support notifications (+1 `support_submission_new` to `admin`).
+  - `SUP008` (`PSI04 Synthetic System Inquiry`): `status='open'`, `message_count=0`, `event_count=0`, `resolved_at=null`.
+  - `PSI04 Synthetic Clinic Inquiry`: `0` rows recorded in `support_submissions`.
+- **Fresh Regression Summary:**
+  - `php -l`: `20/20` Patient-owned PHP files PASS (`0` errors).
+  - `node --check`: `2/2` Patient JS files (`patient-dirty-forms.js`, `patient-feedback.js`) PASS.
+  - `15/15` Patient/shared mocked PHP suites PASS (`auth-login-limiter-recovery` 16/16, `auth-shared-optimization-mocked` 18/18, `m11-4f-auth-clear-regression` 29/29, `m13-feedback-and-recovery` 18/18, `m14-m15-ui-and-perf` 20/20, `pat-profile-cache-security` 6/6, `pat-req-14-inbox-navigation` 12/12, `patient-booking-recovery-mocked` 16/16, `patient-bulk-notifications` PASS, `patient-preferences-mocked` 52/52, `patient-profile-edit` PASS, `patient-read-bundles-mocked` 19/19, `patient-registration-mocked` 31/31, `patient-reschedule-and-filters-mocked` 45/45, `patient-services-directory-mocked` 22/22).
+  - `tests/patient-dirty-forms.cjs`: PASS.
+  - `tests/patient-booking-reschedule-notifications.sql` on `supabase_db_fsi03-c9b481973671`: PASS (rolled back).
+- **Protected Source Ownership Audit:** `342/342` protected files unchanged (`0` changed, `0` missing).
+## AG05 Code Freeze & Git Handover Preparation (2026-12-11)
+- **Git Baseline Note:** `tests/m14-m15-ui-and-perf.php` and the initial `docs/PATIENT_FINALIZATION_PROGRESS.md` were committed in `1921350d34c5fd8eba46cac58f0ae4a0c30ce40d` (`docs: add patient finalization progress and UI performance test suite`). Current pending working-tree file: `docs/PATIENT_FINALIZATION_PROGRESS.md`.
+- **Evidence Classification:**
+  - *User-Confirmed Manual Acceptance:* **PASS** (operator confirmed Patient & required cross-role workflows).
+  - *Automated Mocked/Syntax Regression:* `15/15` PHP suites PASS, `20/20` Patient PHP syntax PASS, `2/2` Patient JS syntax PASS, `20/20` UI regression (`tests/m14-m15-ui-and-perf.php`) PASS, `tests/patient-dirty-forms.cjs` PASS.
+  - *Isolated Database Tests:* `tests/patient-booking-reschedule-notifications.sql` (`supabase_db_fsi03-c9b481973671`) PASS; `tests/patient-appointment-reminders.sql` **BLOCKED** (requires `m21_reminder_test` DB); `tests/m11-system-support-parity.sql` **BLOCKED** (`pg_temp.fixture_id` prerequisite).
+  - *Independently Verified Hosted Evidence (`xkpikqcytpfjezzgaxgf`):* `SUP008` (`PSI04 Synthetic System Inquiry`) exists with `status='open'` and Admin notification `support_submission_new`, without a recorded reply (`message_count=0`, `event_count=0`, `resolved_at=null`). `PSI04 Synthetic Clinic Inquiry` has `0` rows in `support_submissions`. `APR11–APR15` were **not** independently verified in hosted DB records.
+- **Protected Source Audit:** `342/342` protected files unchanged (`0` changed, `0` missing).
+- **Proposed Git Commit (awaiting explicit approval):**
+  - File: `docs/PATIENT_FINALIZATION_PROGRESS.md`
+  - Message: `test(patient): finalize regression verification and document acceptance`
+
 ## Continuation Point
-- All Patient-owned work and regression checks are complete. Awaiting team owner resolution of external Admin/DB blockers and manual browser/PSI06 acceptance.
+- Patient code freeze complete. Awaiting explicit user approval to stage and commit `docs/PATIENT_FINALIZATION_PROGRESS.md`. External Admin/Doctor/DB blockers remain tracked for their respective owners.
