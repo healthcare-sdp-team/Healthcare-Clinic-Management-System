@@ -183,6 +183,7 @@ function renderDoctorAppointments(array $data, array $query, callable $url, Date
                 'description' => $calendar ? 'Choose another date or clear your filters.' : 'Clear your filters or try a different search.'],
         ]) ?>
     </section>
+    <?= $calendar ? renderCalendarAssets('/assets') : '' ?>
     <?php
 }
 
