@@ -218,6 +218,67 @@ $$;
 
 RESET ROLE;
 
+-- FIX01: Verify Doctor reads using the bookings above, then restore the fixture.
+SAVEPOINT fix01;
+
+UPDATE public.consultation_types SET name = 'Renamed initial consultation'
+WHERE id = pg_temp.fid('ctype');
+
+INSERT INTO auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+VALUES (pg_temp.fid('other-doctor'), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+    'pf02-other-doctor@example.test', '{"provider":"email","providers":["email"]}', '{}', now(), now());
+INSERT INTO auth.sessions (id, user_id, created_at, updated_at, not_after)
+VALUES (pg_temp.fid('other-doctor-session'), pg_temp.fid('other-doctor'), now(), now(), now() + interval '1 hour');
+INSERT INTO public.user_accounts (id, role, status, must_change_password)
+VALUES (pg_temp.fid('other-doctor'), 'doctor', 'active', false);
+INSERT INTO public.doctor_profiles (id, account_id, doctor_code, full_name, registration_number, specialisations, is_public)
+VALUES (pg_temp.fid('other-doctor-profile'), pg_temp.fid('other-doctor'), 'DOC992', 'Dr. FIX01 Tester',
+    'SLMC-992', ARRAY['General Medicine'], false);
+
+SELECT pg_temp.set_actor('doctor');
+SET LOCAL ROLE authenticated;
+DO $fix01$
+DECLARE
+    typed_id uuid := pg_temp.fid('req-typed-1');
+    legacy_id uuid := pg_temp.fid('req-legacy-1');
+    type_id uuid := pg_temp.fid('ctype');
+    appointments jsonb := public.list_doctor_appointments(page_size => 50);
+    filtered jsonb := public.list_doctor_appointments(type_filter => type_id);
+BEGIN
+    IF public.get_doctor_appointment_details(typed_id)->>'consultation_type' IS DISTINCT FROM 'Initial consultation'
+        OR NOT (appointments->'rows' @> jsonb_build_array(jsonb_build_object(
+            'id', typed_id, 'type_id', type_id, 'consultation_type', 'Initial consultation')))
+    THEN RAISE EXCEPTION 'FIX01: Doctor RPCs did not return the saved consultation type'; END IF;
+
+    IF public.get_doctor_appointment_details(legacy_id)->>'consultation_type' IS DISTINCT FROM 'Not recorded'
+        OR NOT (appointments->'rows' @> jsonb_build_array(jsonb_build_object(
+            'id', legacy_id, 'type_id', NULL::uuid, 'consultation_type', 'Not recorded')))
+    THEN RAISE EXCEPTION 'FIX01: Legacy appointment is missing or mislabeled'; END IF;
+
+    IF appointments->'types' IS DISTINCT FROM jsonb_build_object(type_id::text, 'Renamed initial consultation')
+    THEN RAISE EXCEPTION 'FIX01: Dropdown must use the consultation type UUID and catalog label'; END IF;
+
+    IF filtered->>'total' IS DISTINCT FROM '1'
+        OR NOT (filtered->'rows' @> jsonb_build_array(jsonb_build_object('id', typed_id)))
+        OR public.list_doctor_appointments(type_filter => pg_temp.fid('hc-service'))->>'total' IS DISTINCT FROM '0'
+    THEN RAISE EXCEPTION 'FIX01: Filter must match the saved type UUID'; END IF;
+END;
+$fix01$;
+RESET ROLE;
+
+SELECT pg_temp.set_actor('other-doctor');
+SET LOCAL ROLE authenticated;
+DO $fix01_access$
+BEGIN
+    IF public.get_doctor_appointment_details(pg_temp.fid('req-typed-1')) IS NOT NULL
+        OR public.list_doctor_appointments(type_filter => pg_temp.fid('ctype'))->>'total' IS DISTINCT FROM '0'
+        OR public.list_doctor_appointments()->'types' IS DISTINCT FROM '{}'::jsonb
+    THEN RAISE EXCEPTION 'FIX01: Another doctor can access appointment data or filter options'; END IF;
+END;
+$fix01_access$;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT fix01;
+
 -- 4. TEST 4: Patient Rescheduling (1st reschedule, stale retry, 2nd reschedule, unauthorized reschedule)
 SELECT pg_temp.set_actor('patient');
 SET LOCAL ROLE authenticated;
