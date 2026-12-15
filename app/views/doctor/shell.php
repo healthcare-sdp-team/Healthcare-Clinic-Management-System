@@ -54,30 +54,34 @@ function renderDoctorPage(
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= dashboardEscape($title) ?><?= $workspacePage ? '' : ' | Doctor' ?> | Healthcare Clinic</title>
+    <?php if ($activePage === 'availability'): ?>
+    <?= renderDashboardAssets('doctor', ['doctor-dashboard-css', 'availability-css', 'availability-js', 'calendar-js']) ?>
+    <?php else: ?>
     <link rel="stylesheet" href="/assets/css/theme.css">
     <link rel="stylesheet" href="/assets/css/components.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
     <link rel="stylesheet" href="/assets/css/doctor-dashboard.css">
+    <?php endif; ?>
     <?php require __DIR__ . '/../alert-assets.php'; ?>
     <?php if ($activePage === 'notifications'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-notifications.css">
     <script defer src="/assets/js/doctor-notifications.js"></script>
     <?php elseif ($activePage === 'profile'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-profile.css">
-    <script defer src="/assets/js/doctor-profile.js"></script>
+    <script defer src="/assets/js/doctor-profile.js?v=<?= (int) filemtime(__DIR__ . '/../../../public/assets/js/doctor-profile.js') ?>"></script>
     <?php elseif ($activePage === 'dashboard'): ?>
     <?= renderChartAssets('/assets') ?>
     <script defer src="/assets/js/table.js"></script>
-    <?php elseif ($workspacePage): ?>
+    <?php elseif ($workspacePage && $activePage !== 'availability'): ?>
     <link rel="stylesheet" href="/assets/css/availability.css">
-    <?php if ($activePage !== 'availability'): ?>
     <link rel="stylesheet" href="/assets/css/doctor-appointments.css">
     <?php endif; ?>
-    <?php endif; ?>
+    <?php if ($activePage !== 'availability'): ?>
     <script defer src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
     <script defer src="/assets/js/layout.js"></script>
     <?php if ($workspacePage): ?>
     <script defer src="/assets/js/doctor-<?= $activePage ?>.js"></script>
+    <?php endif; ?>
     <?php endif; ?>
 </head>
 <body>
