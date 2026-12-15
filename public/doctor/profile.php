@@ -426,7 +426,7 @@ if ($profile !== null) {
 
 } elseif ($notice !== null) {
 
-    $content = '<p role="status">'
+    $content = '<p role="alert" data-alert-feedback="warning" data-alert-title="Profile edit expired">'
         . dashboardEscape($notice)
         . '</p>'
         . $content;

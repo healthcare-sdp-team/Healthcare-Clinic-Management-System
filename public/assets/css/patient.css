@@ -1707,13 +1707,16 @@
 
 .patient-service-card__meta dt {
     color: var(--pat-text-muted);
+    white-space: nowrap;
 }
 
 .patient-service-card__meta dd {
+    min-width: 0;
     margin: 0;
     font-weight: 500;
     color: var(--pat-text-primary);
     text-align: right;
+    overflow-wrap: anywhere;
 }
 
 .patient-service-card__actions {
@@ -2428,7 +2431,7 @@
 
 .patient-support-detail__reference {
     margin: 0;
-    color: #64748b;
+    color: var(--pat-text-secondary, #334155);
     font-size: 14px;
 }
 
@@ -2604,7 +2607,8 @@
 
 .support-next-steps a {
     color: #2563eb;
-    text-decoration: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 .support-next-steps a:hover {
@@ -2809,7 +2813,7 @@
 }
 
 .patient-shell .patient-table th {
-    color: var(--text-secondary);
+    color: var(--pat-text-secondary);
     font-size: var(--font-size-xs);
 }
 
@@ -3044,6 +3048,10 @@
 .patient-shell .patient-notification--unread {
     background: #f1f7ff;
     border-inline-start: 3px solid var(--primary);
+}
+
+.patient-shell .patient-notification--unread .type-caption {
+    color: var(--pat-text-secondary);
 }
 
 .patient-shell :is(.appointment-card-header, .appointment-detail-hero, .doctor-detail-header,

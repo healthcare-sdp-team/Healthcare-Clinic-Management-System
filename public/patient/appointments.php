@@ -45,9 +45,11 @@ try {
         $patientName = trim($profile['full_name']) ?: $patientName;
 
         $bookedTypes = $patientService->getBookedConsultationTypes(array_column($appointmentsBundle['appointments'], 'id'));
+        $utc = new DateTimeZone('UTC');
         foreach ($appointmentsBundle['appointments'] as $record) {
             $start = (new DateTimeImmutable($record['appointment_start']))->setTimezone($timezone);
             $end = (new DateTimeImmutable($record['appointment_end']))->setTimezone($timezone);
+            $createdAt = $record['created_at'] ?? '';
             $appointments[] = [
                 'id' => $record['id'],
                 'reference' => $record['appointment_code'],
@@ -58,6 +60,9 @@ try {
                 'date' => $start->format('d M Y'),
                 'date_ymd' => $start->format('Y-m-d'),
                 'start_ts' => $start->getTimestamp(),
+                'created_sort' => is_string($createdAt) && $createdAt !== ''
+                    ? (new DateTimeImmutable($createdAt))->setTimezone($utc)->format('Y-m-d H:i:s.u')
+                    : '',
                 'time' => $start->format('g:i A') . ' – '
                     . $end->format($start->format('Y-m-d') === $end->format('Y-m-d') ? 'g:i A' : 'd M Y, g:i A'),
                 'start' => $start,
@@ -166,9 +171,15 @@ $nowTs = $now->getTimestamp();
 // Filter and sort appointments over the complete dataset before pagination.
 $sortedAppointments = $appointments;
 usort($sortedAppointments, static function (array $a, array $b) use ($sort): int {
-    $cmp = $sort === 'date_asc'
-        ? ($a['start_ts'] <=> $b['start_ts'])
-        : ($b['start_ts'] <=> $a['start_ts']);
+    // Keep missing creation times last in either direction.
+    $missing = ($a['created_sort'] === '') <=> ($b['created_sort'] === '');
+    if ($missing !== 0) {
+        return $missing;
+    }
+    $cmp = strcmp($a['created_sort'], $b['created_sort']);
+    if ($sort !== 'date_asc') {
+        $cmp = -$cmp;
+    }
     return $cmp !== 0 ? $cmp : strcmp((string) $a['reference'], (string) $b['reference']);
 });
 
@@ -545,6 +556,7 @@ ob_start();
                          data-service="<?= dashboardEscape((string) $appointment['service']) ?>"
                          data-date="<?= dashboardEscape((string) ($appointment['date_ymd'] ?? '')) ?>"
                          data-start-ts="<?= dashboardEscape((string) ($appointment['start_ts'] ?? 0)) ?>"
+                         data-created-sort="<?= dashboardEscape($appointment['created_sort']) ?>"
                          data-ref="<?= dashboardEscape((string) $appointment['reference']) ?>"<?= $isInitialMatch ? '' : ' style="display:none"' ?>>
 
                         <div class="appointment-card-header">
@@ -756,12 +768,14 @@ ob_start();
             const sort = sortSelect ? sortSelect.value : 'date_desc';
             const nowSec = Math.floor(Date.now() / 1000);
 
+            const compareText = (a, b) => a === b ? 0 : a < b ? -1 : 1;
             const sorted = cards.slice().sort((a, b) => {
-                const ta = Number(a.dataset.startTs || 0);
-                const tb = Number(b.dataset.startTs || 0);
-                const cmp = sort === 'date_asc' ? (ta - tb) : (tb - ta);
-                if (cmp !== 0) return cmp;
-                return (a.dataset.ref || '').localeCompare(b.dataset.ref || '');
+                const ta = a.dataset.createdSort;
+                const tb = b.dataset.createdSort;
+                const missing = Number(!ta) - Number(!tb);
+                if (missing !== 0) return missing;
+                const cmp = sort === 'date_asc' ? compareText(ta, tb) : compareText(tb, ta);
+                return cmp || compareText(a.dataset.ref, b.dataset.ref);
             });
 
             const matching = [];

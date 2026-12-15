@@ -6,6 +6,9 @@ $notice = $notice ?? '';
 $email = $email ?? '';
 $showResendVerification = $showResendVerification ?? false;
 $resendCooldownSeconds = $resendCooldownSeconds ?? 0;
+
+$passwordResetMessage = 'Your password has been updated successfully. You can now sign in using your new password.';
+
 $patientEntry = $patientEntry ?? false;
 $loginAction = $loginAction ?? '/auth/login.php';
 
@@ -45,11 +48,33 @@ ob_start();
           method="post"
           class="auth-form clinic-login__form"
           id="login-form"
+          data-alert-inline-loading
           novalidate>
 
-        <?php if ($notice !== ''): ?>
+        <!-- Password Reset Success Notification -->
+
+        <?php if (!empty($passwordResetSuccess)): ?>
 
             <p class="clinic-login__notice"
+               role="status"
+               data-alert-feedback="success"
+               data-alert-title="Password reset successful"
+               data-alert-duration="3500">
+
+                <?= authEscape($passwordResetMessage) ?>
+
+            </p>
+
+        <?php endif; ?>
+
+        <!-- Information Notification -->
+
+        <?php if ($notice !== '' && (empty($passwordResetSuccess) || $notice !== $passwordResetMessage)): ?>
+
+            <p class="clinic-login__notice"
+               data-alert-feedback="info"
+               data-alert-title="Sign-in information"
+               data-alert-duration="3500"
                role="status"
                aria-live="polite">
 
@@ -59,9 +84,14 @@ ob_start();
 
         <?php endif; ?>
 
+        <!-- Login Error Notification -->
+
         <?php if ($error !== ''): ?>
 
             <p class="clinic-login__error"
+               data-alert-feedback="error"
+               data-alert-title="Login Failed!"
+               data-alert-duration="3500"
                role="alert"
                aria-live="polite">
 
@@ -70,6 +100,8 @@ ob_start();
             </p>
 
         <?php endif; ?>
+
+        <!-- CSRF Protection -->
 
         <input type="hidden"
                name="csrf"
@@ -125,12 +157,14 @@ ob_start();
                 </label>
 
                 <?php if (!$patientEntry): ?>
-                <a class="clinic-login__link"
-                   href="/auth/forgot-password.php">
 
-                    Forgot password?
+                    <a class="clinic-login__link"
+                       href="/auth/forgot-password.php">
 
-                </a>
+                        Forgot password?
+
+                    </a>
+
                 <?php endif; ?>
 
             </div>
@@ -142,6 +176,7 @@ ob_start();
                      stroke="currentColor"
                      stroke-width="1.6"
                      stroke-linecap="round"
+                     stroke-linejoin="round"
                      aria-hidden="true">
 
                     <rect x="4" y="10"
@@ -223,12 +258,16 @@ ob_start();
 
     </form>
 
-    <?php if (!$patientEntry && $showResendVerification): ?>
+    <!-- Resend Verification Email Form -->
+
+    <?php if (!$patientEntry): ?>
 
         <form action="/auth/login.php"
               method="post"
               class="clinic-login__resend"
               id="resend-verification-form"
+              data-alert-inline-loading
+              <?= $showResendVerification ? '' : 'hidden' ?>
               data-cooldown="<?= (int) $resendCooldownSeconds ?>">
 
             <input type="hidden"
@@ -256,9 +295,13 @@ ob_start();
             <p id="resend-cooldown-text"
                class="clinic-login__resend-status"
                aria-live="polite">
+
                 <?php if ($resendCooldownSeconds > 0): ?>
+
                     You can request another email in <?= (int) $resendCooldownSeconds ?>s.
+
                 <?php endif; ?>
+
             </p>
 
         </form>
@@ -306,18 +349,9 @@ ob_start();
 
 <?php
 
-$authContent = ob_get_clean();
+// Load shared SweetAlert2 assets for all login roles.
+require __DIR__ . '/../alert-assets.php';
 
-if (!empty($passwordResetSuccess)) {
-    $authContent .= '<link rel="stylesheet" href="/assets/css/patient-feedback.css">'
-        . '<script defer src="/assets/js/patient-feedback.js"></script>'
-        . '<script>document.addEventListener("DOMContentLoaded", () => {'
-        . 'window.PatientFeedback?.showModal({'
-        . 'type: "success",'
-        . 'title: "Password Reset Successful",'
-        . 'message: "Your password has been updated successfully. You can now sign in using your new password.",'
-        . 'confirmText: "Back to Login"'
-        . '});});</script>';
-}
+$authContent = ob_get_clean();
 
 require __DIR__ . '/split-layout.php';

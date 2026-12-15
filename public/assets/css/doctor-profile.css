@@ -59,10 +59,10 @@
 }
 
 /* ==========================================================================
-   Toast (notice)
+   Preview notice
    ========================================================================== */
 
-.doctor-toast {
+.doctor-preview-notice {
     display: flex;
     align-items: center;
     gap: .65rem;
@@ -72,24 +72,12 @@
     font-weight: var(--font-weight-medium);
     line-height: 1.5;
     border: 1px solid;
-    animation: doctor-toast-in .3s ease-out;
+    animation: doctor-preview-notice-in .3s ease-out;
 }
 
-.doctor-toast svg { width: 1.15rem; height: 1.15rem; flex: none; stroke-width: 2; }
+.doctor-preview-notice svg { width: 1.15rem; height: 1.15rem; flex: none; stroke-width: 2; }
 
-.doctor-toast--success {
-    color: color-mix(in srgb, var(--dp-success) 90%, var(--text-primary));
-    background: var(--dp-success-bg);
-    border-color: color-mix(in srgb, var(--dp-success) 25%, transparent);
-}
-
-.doctor-toast--error {
-    color: var(--text-error, #b91c1c);
-    background: var(--dp-danger-bg);
-    border-color: color-mix(in srgb, var(--dp-danger) 25%, transparent);
-}
-
-@keyframes doctor-toast-in {
+@keyframes doctor-preview-notice-in {
     from { opacity: 0; transform: translateY(-6px); }
     to   { opacity: 1; transform: none; }
 }
@@ -1301,7 +1289,7 @@
     .doctor-picture,
     .doctor-editor,
     .doctor-form__actions,
-    .doctor-toast,
+    .doctor-preview-notice,
     .doctor-link {
         display: none !important;
     }
@@ -1330,13 +1318,13 @@
    Public preview page
    ========================================================================== */
 
-.doctor-toast--info {
+.doctor-preview-notice--info {
     color: color-mix(in srgb, var(--dp-primary) 90%, var(--text-primary));
     background: color-mix(in srgb, var(--dp-primary) 8%, var(--surface));
     border-color: color-mix(in srgb, var(--dp-primary) 25%, transparent);
 }
 
-.doctor-toast--info strong {
+.doctor-preview-notice--info strong {
     font-weight: var(--font-weight-semibold);
 }
 

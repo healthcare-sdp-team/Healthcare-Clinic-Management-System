@@ -296,7 +296,7 @@ function renderDoctorProfileEditor(array $editor): string
 
             <?php if ($editor['message'] !== ''): ?>
 
-                <p class="doctor-profile-error" role="alert">
+                <p class="doctor-profile-error" role="alert" data-alert-feedback="error" data-alert-title="Unable to save profile">
                     <?= dashboardEscape($editor['message']) ?>
                 </p>
 
@@ -564,7 +564,7 @@ function renderDoctorProfileEditor(array $editor): string
                     'size' => 'large',
                 ]) ?>
 
-                <a href="/doctor/profile.php" class="doctor-link">
+                <a href="/doctor/profile.php" class="doctor-link" data-doctor-profile-cancel>
                     Cancel
                 </a>
 
@@ -608,9 +608,8 @@ function renderDoctorProfile(
 
         <?php if ($notice !== null): ?>
             <div role="<?= $noticeIsError ? 'alert' : 'status' ?>"
-                 class="doctor-toast <?= $noticeIsError ? 'doctor-toast--error' : 'doctor-toast--success' ?>"
-                 data-doctor-toast>
-                <i data-lucide="<?= $noticeIsError ? 'alert-circle' : 'check-circle-2' ?>" aria-hidden="true"></i>
+                 data-alert-feedback="<?= $noticeIsError ? 'error' : 'toast' ?>"
+                 data-alert-title="Profile update">
                 <span><?= dashboardEscape($notice) ?></span>
             </div>
         <?php endif; ?>

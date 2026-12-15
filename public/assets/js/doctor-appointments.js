@@ -1,15 +1,4 @@
 (() => {
-    const confirmation = document.querySelector("[data-appointment-confirm]");
-    const dialog = confirmation?.querySelector("dialog");
-    if (dialog?.showModal && !document.querySelector(".av-error")) {
-        dialog.append(confirmation.querySelector(".appointment-confirm-panel"));
-        dialog.addEventListener("cancel", (event) => {
-            event.preventDefault();
-            window.location.assign(dialog.querySelector("[data-appointment-back]").href);
-        });
-        dialog.showModal();
-    }
-
     const forms = document.querySelectorAll("[data-appointment-submit]");
     for (const form of forms) {
         const reason = form.querySelector("textarea[name=reason]");

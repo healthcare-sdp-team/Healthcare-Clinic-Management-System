@@ -8,6 +8,13 @@ function renderDoctorPictureManagement(array $profile): string
 {
     $notice = $_SESSION['doctor_picture_notice'] ?? null;
     unset($_SESSION['doctor_picture_notice']);
+    $supportedFormats = 'Supported formats: JPG (JPEG), PNG, and WebP.';
+    $invalidFileToast = [
+        'title' => 'Invalid File Type!',
+        'message' => 'Please select a supported image file. ' . $supportedFormats,
+        'selectionMessage' => 'Only supported image files are allowed. Please select a valid image. ' . $supportedFormats,
+        'duration' => 3500,
+    ];
 
     $csrf = dashboardEscape(AuthService::csrf());
     $hasPicture = !empty($profile['profile_picture_path']);
@@ -39,10 +46,12 @@ function renderDoctorPictureManagement(array $profile): string
         </header>
 
         <?php if ($notice !== null): ?>
+            <?php $invalidFileType = $notice['invalidFileType'] ?? false; ?>
             <div role="<?= $notice['success'] ? 'status' : 'alert' ?>"
-                 class="doctor-toast <?= $notice['success'] ? 'doctor-toast--success' : 'doctor-toast--error' ?>">
-                <i data-lucide="<?= $notice['success'] ? 'check-circle-2' : 'alert-circle' ?>" aria-hidden="true"></i>
-                <span><?= dashboardEscape($notice['message']) ?></span>
+                 data-alert-feedback="<?= $notice['success'] ? 'toast' : 'error' ?>"
+                 data-alert-title="<?= dashboardEscape($invalidFileType ? $invalidFileToast['title'] : 'Profile picture update') ?>"
+                 <?php if ($invalidFileType): ?>data-alert-duration="<?= $invalidFileToast['duration'] ?>"<?php endif; ?>>
+                <span><?= dashboardEscape($invalidFileType ? $invalidFileToast['message'] : $notice['message']) ?></span>
             </div>
         <?php endif; ?>
 
@@ -72,11 +81,12 @@ function renderDoctorPictureManagement(array $profile): string
                     </div>
                 <?php else: ?>
                     <form action="/doctor/profile-picture.php" method="post" enctype="multipart/form-data"
-                          class="doctor-picture__form" data-doctor-picture-form data-picture-action="upload">
+                          class="doctor-picture__form" data-doctor-picture-form data-picture-action="upload" data-alert-loading="Uploading profile picture…"
+                          <?= $hasPicture ? 'data-confirm="Replace your current profile picture?" data-confirm-label="Replace picture"' : '' ?>>
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
                         <input type="hidden" name="picture_action" value="picture">
                         <input type="hidden" name="picture_ticket" value="<?= dashboardEscape($_SESSION['doctor_picture_intents']['picture']['operation']) ?>">
-                        <?= renderDoctorMediaPreview() ?>
+                        <?= renderDoctorMediaPreview($invalidFileToast) ?>
                         <div class="doctor-picture__actions">
                             <?= renderButton([
                                 'type' => 'submit',
@@ -91,11 +101,13 @@ function renderDoctorPictureManagement(array $profile): string
                     <?php if ($hasPicture): ?>
                         <form action="/doctor/profile-picture.php" method="post"
                               class="doctor-picture__form doctor-picture__form--danger"
-                              data-doctor-picture-form data-picture-action="remove">
+                              data-doctor-picture-form data-picture-action="remove" data-alert-loading="Removing profile picture…"
+                              data-confirm="Remove your current profile picture?" data-confirm-label="Remove picture"
+                              data-confirm-danger data-alert-check="confirm_remove">
                             <input type="hidden" name="csrf" value="<?= $csrf ?>">
                             <input type="hidden" name="picture_action" value="remove_picture">
                             <input type="hidden" name="picture_ticket" value="<?= dashboardEscape($_SESSION['doctor_picture_intents']['remove_picture']['operation']) ?>">
-                            <label class="doctor-picture__confirm">
+                            <label class="doctor-picture__confirm" data-alert-check-wrap>
                                 <input type="checkbox" name="confirm_remove" value="1" required>
                                 <span>I confirm I want to remove my current picture</span>
                             </label>
@@ -118,12 +130,15 @@ function renderDoctorPictureManagement(array $profile): string
     return doctorProfileCard(ob_get_clean(), 'doctor-profile-card--picture');
 }
 
-function renderDoctorMediaPreview(): string
+function renderDoctorMediaPreview(array $invalidFileToast): string
 {
     ob_start();
     ?>
     <section class="doctor-upload" aria-labelledby="media-picture-title"
-             data-doctor-media-preview="picture" data-media-live>
+             data-doctor-media-preview="picture" data-media-live
+             data-invalid-file-title="<?= dashboardEscape($invalidFileToast['title']) ?>"
+             data-invalid-file-message="<?= dashboardEscape($invalidFileToast['selectionMessage']) ?>"
+             data-invalid-file-duration="<?= (int) $invalidFileToast['duration'] ?>">
         <h3 id="media-picture-title" class="doctor-upload__title">Upload new picture</h3>
         <label for="media-picture-input" class="doctor-upload__dropzone">
             <span class="doctor-upload__icon" aria-hidden="true"><i data-lucide="image"></i></span>
@@ -133,7 +148,7 @@ function renderDoctorMediaPreview(): string
             </span>
             <input type="file" id="media-picture-input" class="doctor-upload__input"
                    name="media[]" required aria-describedby="media-picture-hint"
-                   accept="image/jpeg,image/png,image/webp">
+                   data-allowed-image-types="image/jpeg,image/png,image/webp">
         </label>
         <img class="doctor-upload__preview" alt="Selected profile image preview" hidden>
         <ul class="doctor-upload__list" data-doctor-media-files aria-label="Selected files"></ul>

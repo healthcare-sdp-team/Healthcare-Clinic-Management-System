@@ -10,7 +10,7 @@ require_once __DIR__ . '/../../components/ui/calendar.php';
 receptionPage('schedules', 'Doctor schedules', static function (): void {
     $start = availabilityDate(receptionDateOr($_GET, 'week', receptionToday()->format('Y-m-d')));
     $start = $start->modify('-' . ((int) $start->format('N') - 1) . ' days');
-    $end = $start->modify('+13 days');
+    $end = $start->modify('+6 days'); // one week: the calendar's own navigation is off, so it must match the fetched range
     $doctor = availabilityUuid(receptionText($_GET, 'doctor', 40));
     $data = receptionRpc('reception_schedule', ['p_from' => $start->format('Y-m-d'), 'p_to' => $end->format('Y-m-d'), 'p_doctor' => $doctor]);
 
@@ -36,14 +36,14 @@ receptionPage('schedules', 'Doctor schedules', static function (): void {
         <label>Week of <input type="date" name="week" value="<?= rcE($start->format('Y-m-d')) ?>"></label>
         <?= availabilityButton('Show', 'secondary') ?>
         <span class="av-inline">
-            <a href="?<?= rcE(http_build_query(['doctor' => $doctor, 'week' => $start->modify('-14 days')->format('Y-m-d')])) ?>">← Previous 2 weeks</a>
-            <a href="?<?= rcE(http_build_query(['doctor' => $doctor, 'week' => $start->modify('+14 days')->format('Y-m-d')])) ?>">Next 2 weeks →</a>
+            <a href="?<?= rcE(http_build_query(['doctor' => $doctor, 'week' => $start->modify('-7 days')->format('Y-m-d')])) ?>">← Previous week</a>
+            <a href="?<?= rcE(http_build_query(['doctor' => $doctor, 'week' => $start->modify('+7 days')->format('Y-m-d')])) ?>">Next week →</a>
         </span>
     </form>
-    <section class="av-card">
+    <section class="av-card rc-schedule">
         <p class="rc-muted"><?= rcE($start->format('j M') . ' – ' . $end->format('j M Y')) ?> (clinic time). Select a booked slot to open the booking.</p>
-        <?= renderCalendar(['events' => $events, 'initialDate' => $start->format('Y-m-d'), 'initialView' => 'timeGridWeek',
-            'views' => ['timeGridWeek', 'timeGridDay', 'listWeek'], 'timeZone' => 'Asia/Colombo', 'navigation' => false, 'todayButton' => false]) ?>
+        <?= renderCalendar(['events' => $events, 'initialDate' => $start->format('Y-m-d'), 'initialView' => 'listWeek',
+            'views' => ['listWeek', 'timeGridWeek'], 'timeZone' => 'Asia/Colombo', 'navigation' => false, 'todayButton' => false]) ?>
     </section>
     <?php
     renderReceptionistPage('schedules', 'Doctor schedules', 'Availability, bookings and leave', (string) ob_get_clean(),

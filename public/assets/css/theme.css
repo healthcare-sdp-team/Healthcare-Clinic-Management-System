@@ -19,16 +19,16 @@
     --surface: #FFFFFF;
 
     /* Application sidebar and mobile drawer */
-    --sidebar-background: #0F172A;
-    --sidebar-foreground: #F8FAFC;
-    --sidebar-muted: #CBD5E1;
-    --sidebar-icon: #CBD5E1;
-    --sidebar-border: #475569;
-    --sidebar-hover-background: #1E293B;
-    --sidebar-hover-foreground: #FFFFFF;
-    --sidebar-active-background: color-mix(in srgb, var(--primary) 55%, var(--sidebar-background));
-    --sidebar-active-foreground: #FFFFFF;
-    --sidebar-focus: #BFDBFE;
+    --sidebar-background: var(--surface);
+    --sidebar-foreground: var(--text-primary);
+    --sidebar-muted: var(--text-secondary);
+    --sidebar-icon: var(--text-secondary);
+    --sidebar-border: var(--border);
+    --sidebar-hover-background: var(--background);
+    --sidebar-hover-foreground: var(--primary-dark);
+    --sidebar-active-background: var(--primary-light);
+    --sidebar-active-foreground: var(--primary-dark);
+    --sidebar-focus: var(--primary);
 
     /* Typography */
     --text-primary: #0F172A;

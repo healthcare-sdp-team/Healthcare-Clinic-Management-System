@@ -14,6 +14,7 @@ receptionPage('appointments', 'Appointments', static function (): void {
     $doctor = availabilityUuid(receptionText($_GET, 'doctor', 40));
     $service = availabilityUuid(receptionText($_GET, 'service', 40));
 
+    receptionExpireUnconfirmed();
     $data = receptionRpc('reception_list_appointments', [
         'p_from' => $from, 'p_to' => $to, 'p_doctor' => $doctor, 'p_service' => $service, 'p_status' => $status,
     ]);

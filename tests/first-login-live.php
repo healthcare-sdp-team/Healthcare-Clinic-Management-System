@@ -43,12 +43,15 @@ function provision(string $path, #[SensitiveParameter] string $key, #[SensitiveP
 }
 
 function localPage(#[SensitiveParameter] CurlShareHandle $cookies, string $route,
-    #[SensitiveParameter] ?array $form = null): array
+    #[SensitiveParameter] ?array $form = null, bool $async = false): array
 {
     $options = [CURLOPT_SHARE => $cookies, CURLOPT_COOKIEFILE => ''];
     if ($form !== null) {
         $options[CURLOPT_POST] = true;
         $options[CURLOPT_POSTFIELDS] = http_build_query($form);
+    }
+    if ($async) {
+        $options[CURLOPT_HTTPHEADER] = ['Accept: application/json'];
     }
     return liveRequest(LOCAL_APP . $route, $options);
 }
@@ -152,17 +155,17 @@ function runDisposableRole(SupabaseClient $client, #[SensitiveParameter] string 
         'new_password' => $replacement, 'confirm_password' => $replacement];
     verifyLive(localPage($browser, '/auth/password-required.php', ['csrf' => 'invalid'] + $form)[0] === 403,
         'invalid CSRF denial');
-    [$status, $location, $feedback, $afterCookies] = localPage($browser, '/auth/password-required.php', $form);
-    if ($status !== 303 || $location !== $destination) {
+    [$status, $location, $feedback, $afterCookies] = localPage($browser, '/auth/password-required.php', $form, async: true);
+    if ($status !== 200 || $location !== '' || (json_decode($feedback, true)['destination'] ?? '') !== '/auth/login.php') {
         preg_match('/reference ([a-f0-9]{16})/', $feedback, $reference);
         throw new RuntimeException('password submission HTTP ' . $status
             . (isset($reference[1]) ? ' reference ' . $reference[1] : ''));
     }
-    verifyLive(clinicCookie($beforeCookies) !== '' && clinicCookie($afterCookies) !== ''
-        && clinicCookie($beforeCookies) !== clinicCookie($afterCookies), 'PHP session cookie rotation');
-    [$status, , $page] = localPage($browser, '/' . $role . '/index.php');
-    verifyLive($status === 200 && str_contains($page, 'Your password has been updated successfully.'),
-        'replacement PHP session and success notice');
+    $oldCookie = clinicCookie($beforeCookies);
+    verifyLive($oldCookie !== '' && clinicCookie($afterCookies) === '', 'PHP session cookie cleared');
+    verifyLive(localPage($browser, '/' . $role . '/index.php')[1] === $login, 'dashboard requires re-login');
+    verifyLive(liveRequest($destination, [CURLOPT_COOKIE => 'clinic_session=' . $oldCookie])[1] === $login,
+        'old PHP session replay denied');
     verifyLive($client->request('POST', $accessPath, (object) [], $oldToken) === false, 'old token business denial');
     statusDenied(fn () => authSessionFor($client, $email, $temporary), [400, 401, 403, 422], 'old password rejection');
     try {
@@ -181,7 +184,8 @@ function runDisposableRole(SupabaseClient $client, #[SensitiveParameter] string 
     verifyLive($client->request('POST', $accessPath, (object) [], $newToken) === true, 'new token business access');
     $refreshedToken = refreshLiveSession($client, $newSession['refresh_token']);
     verifyLive($client->request('POST', $accessPath, (object) [], $refreshedToken) === true, 'new token refresh access');
-    verifyLive(liveLogin(freshBrowser(), $email, $replacement)[1] === $destination, 'subsequent normal login');
+    verifyLive(liveLogin($browser, $email, $replacement)[1] === $destination, 'subsequent normal login');
+    [, , $page] = localPage($browser, '/' . $role . '/index.php');
     verifyLive(localPage($browser, '/auth/logout.php', ['csrf' => csrfFromPage($page)])[1] === $login, 'logout redirect');
     verifyLive(localPage($browser, '/' . $role . '/index.php')[1] === $login, 'dashboard denial after logout');
     $client->request('POST', '/auth/v1/logout?scope=local', null, $refreshedToken);

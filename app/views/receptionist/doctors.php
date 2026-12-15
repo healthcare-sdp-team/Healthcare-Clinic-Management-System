@@ -32,14 +32,17 @@ receptionPage('doctors', 'Doctors', static function (): void {
             ['key' => 'service_names', 'label' => 'Services here'],
             ['key' => 'here', 'label' => 'Status', 'render' => static fn($v, array $r): string => rcBadge((string) $r['here'],
                 ['active' => 'Active', 'inactive' => 'Account disabled', 'removed' => 'Removed'])
-                . ($r['must_change_password'] ? ' ' . renderBadge(['label' => 'First sign-in pending', 'status' => 'pending']) : '')],
+            ],
+            ['key' => 'visibility', 'label' => 'Patient visibility', 'render' => static fn($v, array $r): string => $r['here'] === 'removed'
+                ? '—' : rcVisibilityBadge((string) $r['visibility'])],
             ['key' => 'id', 'label' => 'Actions', 'render' => static function ($v, array $r): string {
                 $edit = '<a href="/receptionist/doctor-form.php?id=' . rawurlencode((string) $r['id']) . '">'
                     . ($r['here'] === 'removed' ? 'Re-activate' : 'Edit services') . '</a>';
                 if ($r['here'] === 'removed') {
                     return $edit;
                 }
-                return $edit . ' <form method="post" class="rc-inline" data-confirm="Remove this doctor from your clinic? Future bookings and schedules here must be resolved first.">'
+                return '<a href="/receptionist/doctor-review.php?id=' . rawurlencode((string) $r['id']) . '">Review</a> '
+                    . $edit . ' <form method="post" class="rc-inline" data-confirm="Remove this doctor from your clinic? Future bookings and schedules here must be resolved first.">'
                     . receptionFormFields('remove', ['doctor' => $r['id']]) . availabilityButton('Remove', 'danger') . '</form>';
             }],
         ],

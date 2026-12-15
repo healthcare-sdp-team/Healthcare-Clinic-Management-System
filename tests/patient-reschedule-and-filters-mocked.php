@@ -103,6 +103,19 @@ if (\$method === 'GET' && \$path === '/rest/v1/patient_profiles') {
 
 if (\$method === 'GET' && \$path === '/rest/v1/appointments') {
     \$rows = \$state['appointments'] ?? [];
+    if (!empty(\$state['use_appointment_rest_pages'])) {
+        \$total = count(\$rows);
+        \$cursor = \$_GET['appointment_code'] ?? '';
+        if (str_starts_with(\$cursor, 'gt.')) {
+            \$rows = array_values(array_filter(\$rows, static fn(array \$row): bool =>
+                strcmp(\$row['appointment_code'], substr(\$cursor, 3)) > 0
+            ));
+        }
+        \$rows = array_slice(\$rows, 0, (int) (\$_GET['limit'] ?? 100));
+        header('Content-Range: */' . \$total);
+        echo json_encode(\$rows);
+        exit;
+    }
     if (isset(\$state['dashboard_bundle'])) {
         foreach (['appointment_code', 'id'] as \$column) {
             if (isset(\$_GET[\$column])) {
@@ -500,6 +513,7 @@ for ($i = 1; $i <= 100; $i++) {
         'slot_id' => $origSlotId,
         'appointment_start' => '2026-12-10T09:00:00Z',
         'appointment_end' => '2026-12-10T09:30:00Z',
+        'created_at' => sprintf('2026-12-01T00:%02d:%02dZ', intdiv($i, 60), $i % 60),
         'status' => 'confirmed',
         'version' => 1,
         'doctor_name' => 'Dr. Nimal',
@@ -520,6 +534,12 @@ for ($i = 101; $i <= 105; $i++) {
         'slot_id' => $origSlotId,
         'appointment_start' => '2026-12-11T09:00:00Z',
         'appointment_end' => '2026-12-11T09:30:00Z',
+        'created_at' => match ($i) {
+            103 => '2026-12-02T05:30:00.000001+05:30',
+            104 => '2026-12-02T00:00:00.000001Z',
+            105 => '2026-12-02T00:00:00.000002Z',
+            default => sprintf('2026-12-01T00:01:%02dZ', $i % 60),
+        },
         'status' => 'pending',
         'version' => 1,
         'doctor_name' => 'Dr. Nimal',
@@ -528,6 +548,12 @@ for ($i = 101; $i <= 105; $i++) {
         'doctor_code' => 'DOC007',
     ];
 }
+$page2Appts[4]['appointment_start'] = '2026-12-10T08:00:00Z';
+$page2Appts[4]['appointment_end'] = '2026-12-10T08:30:00Z';
+$page2Appts[4]['clinic_name'] = 'Sorting Clinic';
+$page2Appts[4]['service_name'] = 'Sorting Service';
+$page2Appts[3]['clinic_name'] = 'Sorting Clinic';
+$page2Appts[3]['service_name'] = 'Sorting Service';
 $writeState([
     'bundle_page_1' => ['profile' => $profileRow, 'unread_count' => 0, 'appointments' => $page1Appts, 'has_more_appointments' => true],
     'bundle_page_2' => ['profile' => $profileRow, 'unread_count' => 0, 'appointments' => $page2Appts, 'has_more_appointments' => false],
@@ -550,7 +576,7 @@ m20Assert(
     && str_contains($apptsSrc, 'if ($dateFrom !== \'\' && $dateTo !== \'\' && $dateFrom > $dateTo)')
     && str_contains($apptsSrc, 'if (dateFrom && dateTo && dateFrom > dateTo)')
     && str_contains($apptsSrc, 'strcmp((string) $a[\'reference\'], (string) $b[\'reference\'])')
-    && str_contains($apptsSrc, 'localeCompare(b.dataset.ref || \'\')')
+    && str_contains($apptsSrc, 'compareText(a.dataset.ref, b.dataset.ref)')
     && str_contains($apptsSrc, 'max(1, min($totalPages, (int) $rawPage))')
     && str_contains($apptsSrc, 'dashboardEscape('),
     'FLT-02: Enhanced filters, date swap normalization, deterministic tie-breaking, 10/page pagination, and escaping present in PHP and JS'
@@ -764,6 +790,59 @@ m20Assert(
     && $apptsFiltered['status'] === 200
     && str_contains($apptsFiltered['body'], '<span id="appointment-result-count">5</span>'),
     'FLT-03: appointments.php HTTP pagination (10/page over 105 rows), out-of-range clamping, and reversed-date filter work end-to-end'
+);
+
+$visibleRefs = static function (array $response): array {
+    preg_match_all('/data-ref="(APT\d+)">/', $response['body'], $matches);
+    return $matches[1];
+};
+$getSortedPage = static fn(string $query = ''): array => $httpReq('GET', '/patient/appointments.php' . $query, $cookie);
+$newest = ['APT105', 'APT103', 'APT104', ...array_map(static fn(int $i): string => sprintf('APT%03d', $i), range(102, 96))];
+$oldest = array_map(static fn(int $i): string => sprintf('APT%03d', $i), range(1, 10));
+m20Assert(str_contains($apptsPage1['body'], '<option value="date_desc" selected>'), 'AS01: Newest First is selected by default');
+m20Assert($visibleRefs($apptsPage1) === $newest, 'AS02–AS04/AS06/AS13–AS14: Default sorts by creation before pagination, including precision and ties across API pages');
+m20Assert($visibleRefs($getSortedPage('?sort=date_asc')) === $oldest, 'AS05: Oldest First uses ascending creation time');
+m20Assert($visibleRefs($getSortedPage('?status=pending&sort=date_asc')) === ['APT101', 'APT102', 'APT103', 'APT104', 'APT105'], 'AS10: Status filter preserves ascending creation order');
+m20Assert($visibleRefs($getSortedPage('?clinic=Sorting+Clinic&service=Sorting+Service')) === ['APT105', 'APT104'], 'AS11: Clinic and service filters preserve descending creation order');
+m20Assert($visibleRefs($apptsFiltered) === ['APT101', 'APT102', 'APT103', 'APT104', 'APT105'], 'AS12: Reversed scheduled date range preserves creation order');
+m20Assert(
+    str_contains($apptsPage1['body'], '<span id="appointment-result-count">105</span>')
+    && count($visibleRefs($apptsPage999)) === 5
+    && array_intersect($visibleRefs($apptsPage999), $visibleRefs($apptsPage1)) === [],
+    'AS15/AS18: Counts and page boundaries remain accurate without duplicates'
+);
+m20Assert($visibleRefs($getSortedPage()) === $newest, 'AS16: Refresh preserves creation order');
+$noMatch = $getSortedPage('?search=No+synthetic+match');
+m20Assert($visibleRefs($noMatch) === [] && str_contains($noMatch['body'], '<span id="appointment-result-count">0</span>'), 'AS17: Empty filtered results remain empty');
+
+$changedRow = $page2Appts[4];
+foreach ([
+    'AS07 confirmation' => ['status' => 'confirmed', 'confirmed_at' => '2026-12-03T00:00:00Z'],
+    'AS08 rescheduling' => ['appointment_start' => '2026-12-30T12:00:00Z', 'appointment_end' => '2026-12-30T12:30:00Z'],
+    'AS09 cancellation' => ['status' => 'cancelled', 'cancelled_at' => '2026-12-04T00:00:00Z'],
+] as $case => $changes) {
+    $changedRow = array_replace($changedRow, $changes, ['updated_at' => '2026-12-04T00:00:00Z']);
+    $changedPage = array_replace($page2Appts, [4 => $changedRow]);
+    $writeState([
+        'bundle_page_1' => ['profile' => $profileRow, 'unread_count' => 0, 'appointments' => $page1Appts, 'has_more_appointments' => true],
+        'bundle_page_2' => ['profile' => $profileRow, 'unread_count' => 0, 'appointments' => $changedPage, 'has_more_appointments' => false],
+    ]);
+    m20Assert($visibleRefs($getSortedPage()) === $newest, $case . ' preserves creation order');
+}
+
+$writeState([
+    'profile' => $profileRow,
+    'appointments' => array_merge($page1Appts, $page2Appts),
+    'use_appointment_rest_pages' => true,
+    'overrides' => [
+        '/rest/v1/rpc/get_patient_appointments_bundle' => ['status' => 404, 'body' => ['code' => 'PGRST202']],
+    ],
+]);
+$fallbackPage = $getSortedPage();
+m20Assert(
+    $fallbackPage['status'] === 200 && $visibleRefs($fallbackPage) === $newest
+    && str_contains($fallbackPage['body'], '<span id="appointment-result-count">105</span>'),
+    'AS13–AS15: Active REST fallback includes the newest row from its second API page'
 );
 
 $labels = [

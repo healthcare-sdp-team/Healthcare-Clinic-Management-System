@@ -83,8 +83,7 @@ try {
         $appointment = availabilityRpc('get_doctor_appointment_details', ['appointment' => $id]);
         if (!$appointment) {
             http_response_code(404);
-            echo renderCard(['content' => '<h2>Appointment unavailable</h2><p><a href="' . dashboardEscape($url())
-                . '">Back to appointments</a></p>']);
+            echo renderCard(['content' => '<h2>Appointment unavailable</h2>' . renderAppointmentBackLink($url())]);
         } else {
             $history = [];
             $historyError = false;
@@ -114,5 +113,5 @@ try {
         . '">Reload appointment information</a></p>']);
 }
 
-availabilityShell('doctor', 'appointments', 'Appointments', 'Review your bookings and manage patient attendance.',
-    ob_get_clean(), $error, $id === null && $query['view'] === 'calendar' ? ['calendar-js'] : []);
+require_once __DIR__ . '/../../app/views/doctor/shell.php';
+renderDoctorWorkspace('appointments', 'Appointments', 'Review your bookings and manage patient attendance.', ob_get_clean(), $error);

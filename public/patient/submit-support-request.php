@@ -165,9 +165,9 @@ ob_start();
         </div>
 
         <div class="patient-support-request__field">
-            <label for="clinic_id">Relevant Clinic (optional)</label>
+            <label for="clinic_id">Relevant Clinic</label>
             <select id="clinic_id" name="clinic_id" aria-describedby="clinic_id-guidance" <?= isset($errors['clinic_id']) ? 'aria-invalid="true"' : '' ?>>
-                <option value="">Select a clinic (optional)</option>
+                <option value="">Select a clinic</option>
                 <?php foreach ($clinics as $clinic): ?>
                     <option value="<?= dashboardEscape($clinic['id']) ?>" <?= $formData['clinic_id'] === $clinic['id'] ? 'selected' : '' ?>>
                         <?= dashboardEscape($clinic['name']) ?>
@@ -179,16 +179,16 @@ ob_start();
             <?php elseif ($clinicOptionsUnavailable): ?>
                 <p id="clinic_id-guidance" class="field-hint" role="status">Clinic options could not be loaded. Reload this page if you need to link a clinic.</p>
             <?php else: ?>
-                <p id="clinic_id-guidance" class="field-hint">Leave blank to send an inquiry, complaint, or feedback to the Administrator inbox. Selecting a clinic marks the request as clinic-specific.</p>
+                <p id="clinic_id-guidance" class="field-hint">Leave blank to send an inquiry, complaint, or feedback to the System Administrator. Selecting a clinic routes the request to that clinic’s Receptionist inbox. Appointment-related requests require the appointment’s clinic.</p>
             <?php endif; ?>
         </div>
 
         <div class="patient-support-request__field">
-            <label for="appointment_id">Related Appointment (optional)</label>
+            <label for="appointment_id">Related Appointment</label>
             <select id="appointment_id" name="appointment_id" aria-describedby="appointment_id-guidance" <?= isset($errors['appointment_id']) ? 'aria-invalid="true"' : '' ?>>
-                <option value="">Select an appointment (optional)</option>
+                <option value="">Select an appointment</option>
                 <?php foreach ($appointments as $appt): ?>
-                    <option value="<?= dashboardEscape($appt['id']) ?>" <?= $formData['appointment_id'] === $appt['id'] ? 'selected' : '' ?>>
+                    <option value="<?= dashboardEscape($appt['id']) ?>" data-clinic-id="<?= dashboardEscape($appt['clinic_id'] ?? '') ?>" <?= $formData['appointment_id'] === $appt['id'] ? 'selected' : '' ?>>
                         <?= dashboardEscape($appt['reference']) ?> - <?= dashboardEscape($appt['doctor_name']) ?> on <?= dashboardEscape($appt['date']) ?>
                     </option>
                 <?php endforeach; ?>
@@ -198,7 +198,7 @@ ob_start();
             <?php elseif ($appointmentOptionsUnavailable): ?>
                 <p id="appointment_id-guidance" class="field-hint" role="status">Appointment options could not be loaded. Reload this page if you need to link an appointment.</p>
             <?php else: ?>
-                <p id="appointment_id-guidance" class="field-hint">Required for an appointment-related request. Its clinic must match the selection above.</p>
+                <p id="appointment_id-guidance" class="field-hint">For an appointment-related request, select its clinic above, then choose the appointment.</p>
             <?php endif; ?>
         </div>
 
