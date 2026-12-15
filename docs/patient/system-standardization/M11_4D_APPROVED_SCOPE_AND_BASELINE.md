@@ -1,0 +1,7 @@
+# M11.4D approved scope and baseline
+
+The main checkout is on `feature/patient` at `e5f3b45b030e1c4f179f06696527939bbfa5186d`. GitHub independently reported that Patient HEAD, Doctor `eab98ec5a11f6ab0cf34ab3c61141e75b31ab89b`, and Administrator `cfa40e244ae32e8278e9833d98b8dae4907705af`. The main checkout retains a local Supabase config edit and untracked email templates. The review checkout is `m11-4c-shared-ui-foundation`, branch `review/m11-4c-shared-ui-foundation`, at parent `91a8283cdfde92f0e881de2ea18a84c5e34368cf`. The separate Receptionist owner checkout remains at `149e5770ab1413ea6fbaad9adf360893d83d89d9`.
+
+The six approvals are Shared UI (UI-01 and applicable UI-02), Patient P-01, Doctor D-01, Administrator A-01, Administrator and Shared UI A-02, and Receptionist R-01. The exact owner scope is the [approval matrix](M11_4B_OWNER_APPROVAL_MATRIX.md) and [owner tranches](M11_4C_OWNER_REVIEW_PACKAGE.md). The Navy sidebar is explicitly approved. Receptionist route/service files used in this review are the existing owner snapshot, copied without a branch merge or migration replay. The UI adaptation is limited to its approved views and styles. No Shared Auth change, hosted write, deployment, or remote push is part of this review.
+
+Repository instructions required manual browser acceptance before staging. The requester explicitly accepted the 87-file review on 8 December 2026. The [closure record](M11_4D_CONTROLLED_CLOSURE.md) captures how the accepted worktree was verified and packaged.

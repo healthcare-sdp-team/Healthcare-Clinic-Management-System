@@ -221,31 +221,6 @@ ob_start();
         </div>
     </form>
 </section>
-<script>
-(() => {
-    const typeSelect = document.getElementById('request_type');
-    const clinicSelect = document.getElementById('clinic_id');
-    const appointmentSelect = document.getElementById('appointment_id');
-
-    function updateAppointmentOptions() {
-        const appointmentRelated = typeSelect.value === 'appointment_related';
-        const clinicId = clinicSelect.value;
-        clinicSelect.required = appointmentRelated;
-        appointmentSelect.disabled = !appointmentRelated || clinicId === '';
-        appointmentSelect.required = !appointmentSelect.disabled;
-        for (const option of appointmentSelect.options) {
-            if (option.value === '') continue;
-            option.disabled = appointmentSelect.disabled || option.dataset.clinicId !== clinicId;
-            option.hidden = option.disabled;
-            if (option.selected && option.disabled) appointmentSelect.value = '';
-        }
-    }
-
-    typeSelect.addEventListener('change', updateAppointmentOptions);
-    clinicSelect.addEventListener('change', updateAppointmentOptions);
-    updateAppointmentOptions();
-})();
-</script>
 <?php $content = ob_get_clean();
 
 $documentBody = renderPatientLayout($account, [

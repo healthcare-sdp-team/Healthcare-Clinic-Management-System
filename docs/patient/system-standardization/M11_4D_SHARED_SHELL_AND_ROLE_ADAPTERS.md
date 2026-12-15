@@ -1,0 +1,5 @@
+# M11.4D shared shell and role adapters
+
+`renderDashboardDocument()` provides the outer document, escaped title, approved assets and trusted rendered body. The pre-existing `renderDashboardLayout()` supplies the same sidebar, topbar, skip link, main, page heading, and landmarks to the four roles. The existing topbar provides account actions, notifications and breadcrumbs where the role supplies them.
+
+Patient calls `renderPatientDocument()` and `renderPatientLayout()` across all 16 pages. Doctor's existing shell selects profile, dashboard and workspace assets, including calendar assets when the route uses them. Administrator pages use the common document and either the portal adapter or direct dashboard options depending on their existing controller. Reception calls `renderReceptionistPage()` for its 12 HTML routes, with its existing clinic navigation and flash content. Presentation retains supplied scoped identity, notices, CSRF and destinations. Route guards and data reads stay in their existing controllers and services.
