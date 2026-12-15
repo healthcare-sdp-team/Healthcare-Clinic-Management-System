@@ -149,7 +149,6 @@ async function api(request, response) {
             return json(response, { total: 1, list_total: 1, by_status: { confirmed: 1 }, rows: [appointmentRow] });
         case '/rest/v1/rpc/admin_report_bookings':
             if (role !== 'admin') return json(response, {}, 403);
-            return json(response, { total: 1, distinct_patients: 1, by_status: { confirmed: 1 }, series: [], rows: [reportRow] });
             return json(response, {
                 total: 1, distinct_patients: 1, by_status: { confirmed: 1 },
                 series: [{ period: reportRow.created_at.slice(0, 10), count: 1 }], rows: [reportRow],
