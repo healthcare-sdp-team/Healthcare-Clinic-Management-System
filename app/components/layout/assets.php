@@ -44,7 +44,7 @@ function renderDashboardAssets(string $role, array $keys = []): string
         'doctor-profile-js' => ['/assets/js/doctor-profile.js', ['doctor', 'admin']],
         'admin-profile-js' => ['/assets/js/admin-profile.js', ['admin']],
         'doctor-appointments-js' => ['/assets/js/doctor-appointments.js', ['doctor']],
-        'availability-js' => ['/assets/js/availability.js', ['doctor']],
+        'availability-js' => ['/assets/js/doctor-availability.js', ['doctor']],
         'receptionist-js' => ['/assets/js/receptionist.js', ['receptionist']],
         // Workspace listeners must be installed before the calendar emits its first dates event.
         'calendar-library' => [DASHBOARD_CALENDAR_LIBRARY],

@@ -52,6 +52,27 @@ function bookingSlotLabel(
         . $end->setTimezone($timezone)->format('h:i A');
 }
 
+function logPatientBookingFailure(string $stage, Throwable $exception, ?string $rpc = null): void
+{
+    $status = $exception instanceof SupabaseException ? $exception->getCode() : 0;
+    $code = $exception instanceof SupabaseException ? $exception->apiCode : null;
+    $allowedCodes = ['22023', '23503', '23505', '23514', '23P01', '40001', '42501', 'PGRST202', 'PGRST301', 'PGRST503'];
+
+    try {
+        @error_log(sprintf(
+            '[patient_booking] time=%s stage=%s rpc=%s http=%s code=%s category=%s',
+            gmdate('c'),
+            $stage,
+            $rpc ?? 'none',
+            $status >= 100 && $status <= 599 ? (string) $status : 'none',
+            in_array($code, $allowedCodes, true) ? $code : 'none',
+            $exception instanceof SupabaseException ? 'supabase' : 'application'
+        ));
+    } catch (Throwable) {
+        // Diagnostics must never interrupt booking or recovery.
+    }
+}
+
 $doctorCode = bookingInput($input, 'code');
 $clinicServiceId = bookingInput($input, 'clinic_service');
 $consultationTypeId = bookingInput($input, 'consultation_type');
@@ -65,6 +86,10 @@ $requestId = bookingInput($input, 'request_id');
 $selectedDoctor = null;
 $selectedService = null;
 $selectedSlot = null;
+$historicalSlot = null;
+$retryBlocked = false;
+$recovering = false;
+$stage = 'booking_context';
 
 $services = [];
 $slots = [];
@@ -84,6 +109,11 @@ $confirmationDoctorName = '';
 $bookingUrl = '/patient/book-appointment.php?code='
     . rawurlencode($doctorCode);
 
+$pending = $_SESSION['patient_booking_preview'] ?? null;
+$pendingData = $pending['data'] ?? [];
+$unresolved = ($pendingData['account_id'] ?? null) === $account['id']
+    && ($pending['outcome_unknown'] ?? false) === true;
+
 if ($isPost) {
     AuthService::verifyCsrf();
 
@@ -92,7 +122,7 @@ if ($isPost) {
     $ownsPreview = ($pendingData['account_id'] ?? null) === $account['id']
         && ($pendingData['code'] ?? null) === $doctorCode;
 
-    if ($action === 'edit') {
+    if (!$unresolved && $action === 'edit') {
         $clinicServiceId = '';
         $consultationTypeId = '';
         $appointmentDate = '';
@@ -114,7 +144,7 @@ if ($isPost) {
             $error = 'This preview is no longer current. Please select your appointment again.';
         }
         $requestId = '';
-    } elseif (in_array($action, ['service', 'date', 'preview'], true)) {
+    } elseif (!$unresolved && in_array($action, ['service', 'date', 'preview'], true)) {
         if ($ownsPreview) {
             unset($_SESSION['patient_booking_preview']);
         }
@@ -129,7 +159,7 @@ if ($isPost) {
             $slotId = '';
         }
     }
-} else {
+} elseif (!$unresolved) {
     // Consume the saved confirmation before any other booking-page reads.
     $success = $_SESSION['patient_booking_success'] ?? null;
     if (is_array($success)
@@ -144,18 +174,18 @@ if ($isPost) {
             $appointmentReference = (new PatientService($account))
                 ->getAppointmentReferenceById($success['appointment_id']);
         } catch (Throwable $exception) {
-            error_log('Unable to load the reference for a saved patient booking.');
+            logPatientBookingFailure('booking_reference', $exception);
         }
     }
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
+if (!$unresolved && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['patient_ui_flash'])) {
     AuthService::csrf();
     session_write_close();
 }
 
 try {
-    if (!$bookingSucceeded) {
+    if (!$bookingSucceeded && !$unresolved) {
         $patientService = new PatientService($account);
         $patientService->prefetch(['profile', 'doctors', 'services', 'unread_count']);
         $profile = $patientService->getProfile();
@@ -211,8 +241,19 @@ try {
             ? $consultationTypes === []
             : isset($consultationTypes[$consultationTypeId]);
 
+        $loadAvailability = static function () use ($patientService, $clinicServiceId, $doctorCode, $appointmentDate, $slotId): array {
+            $dates = $patientService->getAvailableBookingDates($clinicServiceId, $doctorCode);
+            $daySlots = $dates[$appointmentDate] ?? [];
+            foreach ($daySlots as $slot) {
+                if (($slot['slot_id'] ?? '') === $slotId) {
+                    return [$dates, $daySlots, $slot];
+                }
+            }
+            return [$dates, $daySlots, null];
+        };
+
         // Confirm only a previously reviewed booking.
-        if ($isPost && $action === 'confirm') {
+        if ($isPost && in_array($action, ['confirm', 'recheck'], true)) {
 
             $pending = $_SESSION['patient_booking_preview']
                 ?? null;
@@ -241,52 +282,101 @@ try {
             } elseif (!$validConsultationType) {
                 $error = 'Please select an available consultation type and preview the appointment again.';
             } else {
+                $historicalSlot = $pending['slot_times'] ?? null;
+                $appointmentId = null;
+                $recovering = ($pending['recheck_required'] ?? false) || $action === 'recheck';
 
-                $appointmentId =
-                    $patientService->bookAppointment(
-                        $requestId,
-                        $slotId,
-                        $clinicServiceId,
-                        $reason,
-                        $consultationTypeId !== '' ? $consultationTypeId : null
+                if ($recovering) {
+                    $stage = 'retry_availability';
+                    [$availableDates, $slots, $selectedSlot] = $loadAvailability();
+                    $availabilityLoaded = true;
+                    if ($selectedSlot !== null && $action === 'recheck') {
+                        $showPreview = true;
+                    }
+                }
+
+                if ($action === 'confirm' && (!$recovering || $selectedSlot !== null)) {
+                    $rpc = $consultationTypeId === '' ? 'book_doctor_appointment' : 'book_doctor_appointment_with_type';
+                    $_SESSION['patient_booking_preview']['outcome_unknown'] = true;
+                    try {
+                        $appointmentId = $patientService->bookAppointment(
+                            $requestId,
+                            $slotId,
+                            $clinicServiceId,
+                            $reason,
+                            $consultationTypeId !== '' ? $consultationTypeId : null
+                        );
+                    } catch (Throwable $exception) {
+                        logPatientBookingFailure('booking_submission', $exception, $rpc);
+                        $code = $exception instanceof SupabaseException ? $exception->apiCode : null;
+                        $status = $exception->getCode();
+                        // A known database rejection rolled back the request. A missing or
+                        // ambiguous response must be reconciled by its original request ID.
+                        $rejected = $exception instanceof InvalidArgumentException
+                            || ($exception instanceof SupabaseException && in_array($status, [400, 403, 409, 422], true)
+                                && in_array($code, ['22023', '23503', '23514', '23P01', '40001', '42501'], true));
+                        if ($rejected) {
+                            unset($_SESSION['patient_booking_preview']['outcome_unknown']);
+                            $_SESSION['patient_booking_preview']['recheck_required'] = true;
+                            $recovering = true;
+                            $availabilityLoaded = false;
+                            $selectedSlot = null;
+                            $error = $code === '22023'
+                                ? 'The booking selection was declined. Check the clinic service and consultation type before trying again.'
+                                : 'The appointment could not be booked. Review your selection before trying again.';
+                            http_response_code(match ($code) {
+                                '40001', '23P01' => 409,
+                                '42501' => 403,
+                                default => 422,
+                            });
+                        } else {
+                            $unresolved = true;
+                        }
+                    }
+                }
+
+                if ($appointmentId !== null) {
+                    $_SESSION['patient_booking_success'] = [
+                        'account_id' => $account['id'],
+                        'code' => $doctorCode,
+                        'appointment_id' => $appointmentId,
+                        'doctor_name' => $selectedDoctor['full_name'] ?? '',
+                        'patient_name' => $patientName,
+                    ];
+
+                    unset($_SESSION['patient_booking_preview']);
+
+                    PatientFlash::push(
+                        $account['id'],
+                        'success',
+                        'Appointment Booked',
+                        'Your appointment request was submitted and is pending confirmation.'
                     );
 
-                $_SESSION['patient_booking_success'] = [
-                    'account_id' => $account['id'],
-                    'code' => $doctorCode,
-                    'appointment_id' => $appointmentId,
-                    'doctor_name' => $selectedDoctor['full_name'] ?? '',
-                    'patient_name' => $patientName,
-                ];
-
-                unset($_SESSION['patient_booking_preview']);
-
-                PatientFlash::push(
-                    $account['id'],
-                    'success',
-                    'Appointment Booked',
-                    'Your appointment request was submitted and is pending confirmation.'
-                );
-
-                header('Location: ' . $bookingUrl, true, 303);
-                exit;
+                    header('Location: ' . $bookingUrl, true, 303);
+                    exit;
+                }
             }
         }
 
         // Load all available dates for the selected doctor and service.
-        if ($selectedService !== null) {
-            $availableDates = $patientService->getAvailableBookingDates(
-                $clinicServiceId, $doctorCode
-            );
+        if (!$unresolved && !$availabilityLoaded && $selectedService !== null) {
+            $stage = $recovering ? 'retry_availability' : 'availability';
+            [$availableDates, $slots, $selectedSlot] = $loadAvailability();
             $availabilityLoaded = true;
-            $slots = $availableDates[$appointmentDate] ?? [];
         }
 
-        foreach ($slots as $slot) {
-
-            if (($slot['slot_id'] ?? '') === $slotId) {
-                $selectedSlot = $slot;
-                break;
+        if ($recovering && !$unresolved) {
+            if ($selectedSlot !== null) {
+                $showPreview = true;
+            } else {
+                unset($_SESSION['patient_booking_preview']);
+                $slotId = '';
+                $error = 'The previously selected time slot is no longer available. Please select another time.';
+                if ($slots === []) {
+                    $appointmentDate = '';
+                    $error = 'The previously selected time slot is no longer available. Please select another date and time.';
+                }
             }
         }
 
@@ -333,6 +423,16 @@ try {
                         'request_id' => $requestId,
                     ],
                     'expires_at' => time() + 900,
+                    'slot_times' => [
+                        'start_at' => $selectedSlot['start_at'],
+                        'end_at' => $selectedSlot['end_at'],
+                    ],
+                    'labels' => [
+                        'Doctor' => $selectedDoctor['full_name'] ?? '',
+                        'Clinic' => $selectedService['clinic_name'] ?? '',
+                        'Healthcare Service' => $selectedService['service_name'] ?? '',
+                        'Consultation Type' => $consultationTypes[$consultationTypeId] ?? '',
+                    ],
                 ];
                 if ($consultationTypeId !== '') {
                     $_SESSION['patient_booking_preview']['data']['consultation_type'] = $consultationTypeId;
@@ -343,66 +443,43 @@ try {
         }
     }
 
-} catch (InvalidArgumentException $exception) {
-
-    http_response_code($isPost ? 422 : 400);
-    $error = $exception->getMessage();
-
-} catch (SupabaseException $exception) {
-
-    error_log('Patient booking Supabase request failed.');
-
-    if ($exception->apiCode === '40001') {
-
-        http_response_code(409);
-        $error = 'This appointment slot is no longer available. '
-            . 'Please select another slot.';
-
-    } elseif ($exception->apiCode === '22023' && getenv('CLINIC_PATIENT_CONSULTATION_TYPES_ENABLED') === '1') {
-
-        http_response_code(422);
-        $error = 'The booking selection is no longer valid. Please check the clinic service and consultation type.';
-
-    } else {
-
-        $status = $exception->getCode();
-        http_response_code(in_array($status, [401, 403], true) ? $status : 503);
-        $error = 'Unable to complete the request. '
-            . 'Please try again.';
-
-        // Preserve the same request ID for uncertain booking results.
-        if ($isPost && $action === 'confirm') {
-
-            $pending = $_SESSION['patient_booking_preview']
-                ?? null;
-
-            if (
-                is_array($pending) &&
-                ($pending['data']['request_id'] ?? null)
-                    === $requestId &&
-                ($pending['data']['account_id'] ?? null)
-                    === $account['id'] &&
-                ($pending['expires_at'] ?? 0) >= time()
-            ) {
-                $showPreview = true;
-            }
-        }
-    }
-
-    if ($selectedDoctor === null) {
-        $loadError = true;
-    }
-
 } catch (Throwable $exception) {
+    $invalidInput = $exception instanceof InvalidArgumentException && $stage === 'booking_context';
+    http_response_code($invalidInput ? ($isPost ? 422 : 400) : 503);
+    logPatientBookingFailure($stage, $exception);
 
-    http_response_code(503);
-    error_log('Patient appointment booking failed.');
-
-    $error = 'Unable to process your request. '
-        . 'Please try again later.';
+    $error = $invalidInput
+        ? 'The booking information is invalid. Please review your selection.'
+        : 'Unable to process your request. Please try again later.';
+    if ($stage === 'retry_availability') {
+        $error = 'We could not verify whether your selected time is still available. Check availability before confirming.';
+        $retryBlocked = true;
+        $showPreview = true;
+    }
 
     if ($selectedDoctor === null) {
         $loadError = true;
+    }
+}
+
+if ($unresolved) {
+    $pending = $_SESSION['patient_booking_preview'];
+    $pendingData = $pending['data'];
+    $bookingUrl = '/patient/book-appointment.php?code=' . rawurlencode($pendingData['code']);
+    try {
+        $appointmentReference = (new PatientService($account))->getAppointmentReferenceById($pendingData['request_id']);
+    } catch (Throwable $exception) {
+        logPatientBookingFailure('booking_reconciliation', $exception);
+    }
+    if ($appointmentReference !== null) {
+        unset($_SESSION['patient_booking_preview']);
+        $unresolved = false;
+        $bookingSucceeded = true;
+        $confirmationDoctorName = $pending['labels']['Doctor'] ?? '';
+        $error = '';
+    } else {
+        http_response_code(503);
+        $error = 'We could not verify whether the booking was completed. Check its status before making another booking. If the status remains unavailable, contact the clinic.';
     }
 }
 
@@ -438,10 +515,16 @@ $doctorSpecialisations = implode(
     $selectedDoctor['specialisations'] ?? []
 );
 
+$scrollInput = bookingInput($_POST, 'booking_scroll_y');
+$restoreBookingScroll = $isPost && !$bookingSucceeded
+    && in_array($action, ['service', 'date', 'preview', 'edit', 'recheck', 'confirm'], true)
+    && preg_match('/\A[0-9]{1,6}\z/', $scrollInput) === 1;
+
 ob_start();
 ?>
 
-<div class="patient-dashboard">
+<div class="patient-dashboard" id="patient-booking"
+     <?= $restoreBookingScroll ? 'data-scroll-y="' . (int) $scrollInput . '" data-booking-action="' . dashboardEscape($action) . '"' : '' ?>>
 
     <div class="doctor-detail-navigation">
 
@@ -463,7 +546,7 @@ ob_start();
 
     <?php if ($error !== ''): ?>
 
-        <section class="booking-card" role="alert">
+        <section class="booking-card" id="booking-error" role="alert" tabindex="-1">
 
             <p class="booking-error-text">
                 <?= dashboardEscape($error) ?>
@@ -473,7 +556,25 @@ ob_start();
 
     <?php endif; ?>
 
-    <?php if ($loadError): ?>
+    <?php if ($unresolved): ?>
+
+        <section class="booking-preview">
+            <h2>Previous Booking Request</h2>
+            <div class="booking-preview-details">
+                <?php foreach (($pending['labels'] ?? []) + [
+                    'Appointment Date' => $pendingData['appointment_date'],
+                    'Requested Time' => isset($pending['slot_times']) ? bookingSlotLabel($pending['slot_times'], $timezone) : '',
+                    'Reason for Visit' => $pendingData['reason'],
+                ] as $label => $value): ?>
+                    <?php if ($value !== ''): ?>
+                        <div><span><?= dashboardEscape($label) ?></span><strong><?= dashboardEscape($value) ?></strong></div>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </div>
+            <a class="ui-btn ui-btn--outline ui-btn--medium" href="<?= dashboardEscape($bookingUrl) ?>">Check Booking Status</a>
+        </section>
+
+    <?php elseif ($loadError): ?>
 
         <div class="doctor-empty">
 
@@ -603,7 +704,7 @@ ob_start();
                     <i data-lucide="clipboard-check"></i>
                 </div>
 
-                <h2>Review Your Appointment</h2>
+                <h2 id="booking-review-title" tabindex="-1">Review Your Appointment</h2>
 
                 <div class="booking-preview-details">
 
@@ -643,15 +744,15 @@ ob_start();
                     </div>
 
                     <div>
-                        <span>Time Slot</span>
+                        <span><?= $retryBlocked ? 'Previously Selected Time' : 'Time Slot' ?></span>
                         <strong>
                             <?= dashboardEscape(
-                                $selectedSlot !== null
+                                ($selectedSlot ?? $historicalSlot) !== null
                                     ? bookingSlotLabel(
-                                        $selectedSlot,
+                                        $selectedSlot ?? $historicalSlot,
                                         $timezone
                                     )
-                                    : 'Previously selected slot'
+                                    : 'Time unavailable'
                             ) ?>
                         </strong>
                     </div>
@@ -696,23 +797,34 @@ ob_start();
                     <?php endforeach; ?>
 
                     <div class="booking-review-actions">
-                        <?= renderButton([
-                            'text' => 'Edit Appointment',
-                            'type' => 'submit',
-                            'variant' => 'outline',
-                            'size' => 'medium',
-                            'name' => 'action',
-                            'value' => 'edit',
-                        ]) ?>
+                        <?php if ($retryBlocked): ?>
+                            <?= renderButton([
+                                'text' => 'Check Availability',
+                                'type' => 'submit',
+                                'variant' => 'outline',
+                                'size' => 'medium',
+                                'name' => 'action',
+                                'value' => 'recheck',
+                            ]) ?>
+                        <?php else: ?>
+                            <?= renderButton([
+                                'text' => 'Edit Appointment',
+                                'type' => 'submit',
+                                'variant' => 'outline',
+                                'size' => 'medium',
+                                'name' => 'action',
+                                'value' => 'edit',
+                            ]) ?>
 
-                        <?= renderButton([
-                            'text' => 'Confirm Appointment',
-                            'type' => 'submit',
-                            'variant' => 'primary',
-                            'size' => 'medium',
-                            'name' => 'action',
-                            'value' => 'confirm',
-                        ]) ?>
+                            <?= renderButton([
+                                'text' => 'Confirm Appointment',
+                                'type' => 'submit',
+                                'variant' => 'primary',
+                                'size' => 'medium',
+                                'name' => 'action',
+                                'value' => 'confirm',
+                            ]) ?>
+                        <?php endif; ?>
                     </div>
 
                 </form>
@@ -725,7 +837,7 @@ ob_start();
 
                 <section class="booking-card">
 
-                    <h2>Appointment Details</h2>
+                    <h2 id="booking-details-title" tabindex="-1">Appointment Details</h2>
 
                     <p class="booking-description">
                         Select a service to view available dates and times.
@@ -1034,6 +1146,46 @@ ob_start();
 
 <script>
     (function () {
+        const booking = document.getElementById('patient-booking');
+        booking.querySelectorAll('form[method="post"]').forEach((form) => {
+            form.addEventListener('submit', () => {
+                let position = form.elements.namedItem('booking_scroll_y');
+                if (!position) {
+                    position = document.createElement('input');
+                    position.type = 'hidden';
+                    position.name = 'booking_scroll_y';
+                    form.append(position);
+                }
+                position.value = String(Math.max(0, Math.round(window.scrollY)));
+            });
+        });
+
+        if (booking.dataset.scrollY !== undefined) {
+            requestAnimationFrame(() => {
+                if (!booking.isConnected) return;
+                const action = booking.dataset.bookingAction;
+                const candidates = ['#booking-error', '#booking-review-title'];
+                if (action === 'service') candidates.push('#consultation-type', '#appointment-date');
+                if (action === 'date') candidates.push('#slot-id', '#appointment-date');
+                candidates.push('#booking-details-title');
+                const target = candidates.map((selector) => booking.querySelector(selector))
+                    .find((element) => element && element.getClientRects().length);
+                const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                let top = Math.min(Number(booking.dataset.scrollY), maxScroll);
+                if (target) {
+                    const bounds = target.getBoundingClientRect();
+                    const targetTop = bounds.top + window.scrollY;
+                    const relativeTop = targetTop - top;
+                    const headerBottom = document.querySelector('.dashboard-topbar')?.getBoundingClientRect().bottom ?? 0;
+                    if (relativeTop < Math.max(16, headerBottom + 8) || relativeTop + bounds.height > window.innerHeight - 16) {
+                        top = Math.min(maxScroll, Math.max(0, targetTop - window.innerHeight / 3));
+                    }
+                    target.focus({ preventScroll: true });
+                }
+                window.scrollTo({ top, behavior: 'instant' });
+            });
+        }
+
         const dateSelect = document.getElementById('appointment-date');
         const dataNode = document.getElementById('booking-slots-data');
         const scheduleEl = document.getElementById('booking-time-schedule');

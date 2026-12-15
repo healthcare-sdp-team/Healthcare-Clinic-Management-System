@@ -233,6 +233,7 @@ final class AuthService
                     || !in_array($account['role'], self::PASSWORD_CHANGE_ROLES, true)) {
                     throw new AuthDenied();
                 }
+                $originalAccess = $_SESSION['auth']['access'];
                 $stage = 'rpc_preflight';
                 $this->client->assertPasswordCompletionConfigured();
                 $stage = 'account_identity';
@@ -292,8 +293,6 @@ final class AuthService
                         if ($completed['must_change_password']) {
                             throw new RuntimeException('Password completion was not confirmed.');
                         }
-                        $_SESSION['password_change_notice'] = true;
-                        return $completed;
                     } catch (Throwable $failure) {
                         if ($installed && isset($_SESSION['auth'])) {
                             $_SESSION['auth']['restricted'] = true;
@@ -307,6 +306,10 @@ final class AuthService
                 } finally {
                     $this->revoke($proof['access']);
                 }
+                $stage = 'session_termination';
+                $this->revoke($originalAccess);
+                $this->logout();
+                return $completed;
             });
         } catch (Throwable $failure) {
             $cause = $failure->getPrevious() ?? $failure;

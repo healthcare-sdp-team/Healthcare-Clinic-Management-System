@@ -1,0 +1,96 @@
+.doctor-notifications,
+.doctor-notifications__list {
+    display: grid;
+    gap: 1rem;
+}
+
+.doctor-notifications__summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 1rem;
+}
+
+.doctor-notifications__controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem .75rem;
+}
+
+.doctor-notifications__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.doctor-notifications__item {
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    padding: clamp(.75rem, 2vw, 1.25rem);
+}
+
+.doctor-notifications__item--unread {
+    border-inline-start: 3px solid var(--primary);
+    background: color-mix(in srgb, var(--primary) 5%, var(--surface));
+}
+
+.doctor-notifications__icon {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--radius-md);
+    color: var(--primary-dark);
+    background: var(--primary-light);
+}
+
+.doctor-notifications__icon--green {
+    color: var(--text-success);
+    background: color-mix(in srgb, var(--text-success) 11%, var(--surface));
+}
+
+.doctor-notifications__icon--red {
+    color: var(--text-error);
+    background: color-mix(in srgb, var(--text-error) 11%, var(--surface));
+}
+
+.doctor-notifications__icon--orange {
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--warning) 24%, var(--surface));
+}
+
+.doctor-notifications__icon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.doctor-notifications__body {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.doctor-notifications__body h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.doctor-notifications__body p { margin: .25rem 0 .5rem; }
+.doctor-notifications__actions { margin-top: .75rem; }
+
+.doctor-notifications__meta,
+.doctor-notifications__status {
+    color: var(--text-secondary);
+    font-size: .875rem;
+}
+
+.doctor-notifications__item--unread .doctor-notifications__status::before {
+    display: inline-block;
+    width: .45rem;
+    height: .45rem;
+    margin-inline-end: .375rem;
+    border-radius: 50%;
+    background: var(--primary);
+    content: "";
+}

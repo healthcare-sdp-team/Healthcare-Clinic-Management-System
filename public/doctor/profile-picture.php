@@ -18,6 +18,7 @@ AuthService::verifyCsrf();
 
 $message = 'Unable to update profile picture.';
 $success = false;
+$invalidFileType = false;
 
 try {
     // Get the authenticated access token.
@@ -167,6 +168,7 @@ try {
             !is_string($mime) ||
             !in_array($mime, $allowedTypes, true)
         ) {
+            $invalidFileType = true;
             throw new InvalidArgumentException(
                 'Only JPEG, PNG and WebP images are allowed.'
             );
@@ -179,6 +181,7 @@ try {
             $imageInfo === false ||
             ($imageInfo['mime'] ?? null) !== $mime
         ) {
+            $invalidFileType = true;
             throw new InvalidArgumentException(
                 'Invalid image file.'
             );
@@ -303,6 +306,7 @@ try {
 $_SESSION['doctor_picture_notice'] = [
     'message' => $message,
     'success' => $success,
+    'invalidFileType' => $invalidFileType,
 ];
 
 // Return to the profile page.
