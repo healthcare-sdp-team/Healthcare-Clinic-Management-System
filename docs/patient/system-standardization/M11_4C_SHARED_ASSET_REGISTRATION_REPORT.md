@@ -1,5 +1,0 @@
-# M11.4C shared asset registration
-
-`renderDashboardAssets(string $role, array $keys = []): string` accepts application-owned keys. It selects theme, components, layout CSS, Lucide and layout JS by default. The catalogue orders shared CSS before role CSS and Lucide before dependent scripts. It rejects unknown roles, unknown keys, arbitrary paths and keys unavailable to the selected role. It deduplicates keys and URLs while composing one document. URLs use the existing root-relative convention and existing pinned Lucide URL.
-
-The Patient dashboard is the sole migrated consumer of the document registry. Patient feedback and dirty-form scripts still come from the existing Patient adapter to retain their current placement and PJAX lifecycle. Calendar and chart loaders still have legacy ownership. The Doctor profile asset key deduplicated in the PHP fixture. Actual Doctor profile pages still have their legacy tag duplication. Browser listener and request-level deduplication across role consumers has not been verified.

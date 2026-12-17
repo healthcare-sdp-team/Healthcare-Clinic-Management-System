@@ -1,3 +1,0 @@
-# M11.4D Doctor D-01
-
-The Doctor shell and two inner profile paths both emitted the classic deferred profile script. The second declaration of the top-level `const DP_BOOT` caused redeclaration. The shell now selects the registry key once for both Profile and Public Preview. The two inner script tags were removed. Headless Chrome observed one script tag, one request, and zero newly uncaught JavaScript errors on each authenticated mock route. Both rendered the fixture Doctor. Business form actions, role guard, public-preview semantics and media paths remain in the existing controller. Live media writes and duplicate functional listener coverage across every profile action were outside the observed result.

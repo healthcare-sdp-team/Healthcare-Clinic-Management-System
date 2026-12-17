@@ -1,5 +1,0 @@
-# M11.4D data and navigation
-
-The [existing data matrix](M11_4B_ACTUAL_DATA_LOADING_MATRIX.md) specifies direct services and RPCs for each of the 55 routes. The review diff does not change these invocations or their request parameters. Canonical services own profile identity, appointments and assignment, role-scoped dashboard statistics, clinic views, consultations and support. Shared renderers receive presentation data only.
-
-All four authenticated dashboard fixtures displayed the same synthetic reference APT001 through their existing role-specific entry points. Patient HTTP regression exercises directory, support, notification, reschedule, cancellation, and owned published consultation/prescription behavior with mocks. Administrator monitoring exercises the mocked list; Receptionist scope is simulated by the fixture; the two Doctor profile routes exercise profile reads. This is neither deployed RLS evidence nor proof of genuine hosted three-role overlap or clinical acceptance. Historic APT038 and SUP001 acceptance remain distinct evidence.
